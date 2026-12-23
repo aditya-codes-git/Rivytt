@@ -130,16 +130,17 @@ function registerDesktopActions() {
   const profileFile = join(app.getPath('userData'), 'profiles.json');
   let profiles = {};
   try { profiles = JSON.parse(readFileSync(profileFile, 'utf8')); } catch { /* Start with an empty local registry. */ }
-  const showProfiles = () => Object.entries(profiles).map(([id, value]) => ({ id, name: value.name || id, plan: value.plan, verifiedAt: value.verifiedAt }));
+  const showProfiles = () => Object.entries(profiles).map(([id, value]) => ({ id, provider:value.provider||'codex', name: value.name || id, plan: value.plan, verifiedAt: value.verifiedAt }));
   const saveProfiles = () => {
     writeFileSync(profileFile + '.tmp', JSON.stringify(profiles, null, 2));
     renameSync(profileFile + '.tmp', profileFile);
   };
   const rememberProfile = verified => {
-    const existing = Object.keys(profiles).find(key => profiles[key].account === verified.account);
+    const provider=verified.provider||'codex';
+    const existing = Object.keys(profiles).find(key => profiles[key].account === verified.account&&(profiles[key].provider||'codex')===provider);
     if (!existing && Object.keys(profiles).length >= 8) throw new Error('At most eight profiles can be registered');
     const id = existing || 'login-' + randomUUID().slice(0, 8);
-    profiles[id] = { ...verified, name: profiles[id]?.name || 'ChatGPT account ' + (Object.keys(profiles).length + (existing ? 0 : 1)), verifiedAt: Date.now() };
+    profiles[id] = { ...verified, provider, name: profiles[id]?.name || (provider==='antigravity'?'Google · '+verified.email:'ChatGPT account ' + (Object.keys(profiles).length + (existing ? 0 : 1))), verifiedAt: Date.now() };
     saveProfiles();
     return showProfiles();
   };
@@ -169,6 +170,7 @@ function registerDesktopActions() {
     return selectedRepository;
   });
   handle('profiles', showProfiles);
+  handle('connect-antigravity',async()=>rememberProfile(await operation({action:'antigravity-account'})));
   const workspace = createWorkspace({ conversations, runStore, operation, open, profiles: () => profiles,
     projects: join(app.getPath('userData'), 'projects'),
     chooseProject: async () => {
@@ -212,14 +214,14 @@ function registerDesktopActions() {
   withInput('verify-profile', async input => {
     const profile = profiles[input.id];
     if (!profile) throw new Error('Choose an existing account');
-    const verified = await operation({ action: 'profile', home: profile.home, credentials: profile.credentials });
+    const verified = await operation(profile.provider==='antigravity'?{action:'antigravity-account'}:{ action: 'profile', home: profile.home, credentials: profile.credentials });
     if (profile.account !== verified.account) throw new Error('This login now belongs to another account. Add it separately.');
     profiles[input.id] = { ...profile, ...verified, verifiedAt: Date.now() }; saveProfiles(); return showProfiles();
   });
   withInput('forget-profile', async input => {
     if (!profiles[input.id]) throw new Error('Choose an existing account');
     const answer = await dialog.showMessageBox(window, { type: 'question', message: 'Remove this account from Rivytt?',
-      detail: 'This removes its saved selection. Existing run policies and Codex credentials remain available.',
+      detail: 'This removes its saved selection. Existing run policies and provider sign-ins remain available.',
       buttons: ['Remove account', 'Keep account'], defaultId: 1, cancelId: 1 });
     if (answer.response === 0) { delete profiles[input.id]; saveProfiles(); }
     return showProfiles();

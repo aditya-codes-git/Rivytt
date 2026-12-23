@@ -35,7 +35,7 @@ function launch(journal: Journal, lease: Lease) {
 }
 
 export async function work(journal: Journal, runId: string, adapters: readonly Adapter[], signal: AbortSignal) {
-  const eligible = journal.localOnly(runId) ? adapters.filter(adapter => adapter !== 'codex') : adapters;
+  const eligible = journal.localOnly(runId) ? adapters.filter(adapter => adapter !== 'codex' && adapter !== 'antigravity') : adapters;
   while (!signal.aborted) {
     recover(journal);
     let lease;

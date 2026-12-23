@@ -2,7 +2,8 @@ import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { readAccount } from '../src/codex-profile.ts';
-import { findCodex, propose, reply } from '../src/planner/provider.ts';
+import { findCodex, propose, reply, proposalSchema } from '../src/planner/provider.ts';
+import { readGoogleAccount, generateGoogle, findAntigravity } from '../src/antigravity.ts';
 import { compileDraft, parseScope, planningContext } from '../src/planner/draft.ts';
 import { discover } from '../src/planner/repository.ts';
 import { loadDraft } from '../src/planner/cli.ts';
@@ -25,7 +26,7 @@ process.once('message', async message => {
   try {
     let result;
     if (message.action === 'chat') {
-      if (!message.profile) throw new Error('Select a connected ChatGPT account');
+      if (!message.profile) throw new Error('Select a connected provider account');
       if (!Array.isArray(message.messages) || message.messages.length > 8 || message.messages.some(item => typeof item.text !== 'string' || !safeText(item.text))) throw new Error('Conversation contains sensitive or invalid text');
       if (message.brief && !safeText(JSON.stringify(message.brief))) throw new Error('Conversation summary contains sensitive text');
       const repo = message.repository ? projectRepository(message.repository) : undefined;
@@ -33,7 +34,15 @@ process.once('message', async message => {
       if (paths.length > 24) throw new Error('Select at most 24 context files');
       const sources = paths.map(path => { if (!repo) throw new Error('No project context selected'); return repo.read(path); });
       if (sources.reduce((total, item) => total + Buffer.byteLength(item.text), 0) > 65536) throw new Error('Selected context exceeds 64 KiB');
-      result = await reply({ project: message.name, messages: message.messages, brief: message.brief, sources, execution: message.execution }, message.profile);
+      const context={ project: message.name, messages: message.messages, brief: message.brief, sources, execution: message.execution };
+      if(message.profile.provider==='antigravity'){
+        const output=await generateGoogle({...context,instruction:'Discuss the latest user request. The answer field must contain your answer text, not an embedded JSON object.'},
+          {type:'object',properties:{answer:{type:'string'}},required:['answer'],additionalProperties:false},message.profile.account,{launcher:message.profile.launcher});
+        result=output.value;
+        if(!result||typeof result.answer!=='string'||result.answer.length>12000||Object.keys(result).join(',')!=='answer'||!safeText(result.answer))throw new Error('Invalid Antigravity conversation response');
+      }else result = await reply(context, message.profile);
+    } else if(message.action==='antigravity-account'){
+      result=await readGoogleAccount();
     } else if (message.action === 'source-control') {
       result = sourceControl(message.repository, message.input, join(message.projects, 'source-backups'));
     } else if (message.action === 'folder-validate') {
@@ -55,7 +64,7 @@ process.once('message', async message => {
         const text = await response.text();
         if (text.length < 256 * 1024 && response.ok) ollama = JSON.parse(text).models?.slice(0, 20).map(model => String(model.name).slice(0, 100)) ?? [];
       } catch { /* Ollama is optional and never falls back to a cloud endpoint. */ }
-      result = { git: available(findGit), codex: available(findCodex), node: process.versions.node, ollama };
+      result = { git: available(findGit), codex: available(findCodex), antigravity:available(findAntigravity), node: process.versions.node, ollama };
     } else if (message.action === 'login-config') {
       result = { launcher: findCodex(), env: chatgptEnvironment() };
     } else if (message.action === 'export') {
@@ -93,8 +102,11 @@ process.once('message', async message => {
         contractChecks: inputScope.finalChecks, frozenPaths: [], maxRepairs: 3,
       } };
       const scope = parseScope(approvedScope, repo);
-      const proposal = message.proposal ?? await propose({ ...planningContext(repo, message.goal, scope), conversation: message.history ?? [] }, undefined, { profile: message.profile });
-      const draft = compileDraft(repo, message.goal, scope, proposal, message.proposal ? 'imported' : 'codex-chatgpt');
+      const context={ ...planningContext(repo, message.goal, scope), conversation: message.history ?? [] };
+      const proposal = message.proposal ?? (message.profile?.provider==='antigravity'
+        ?(await generateGoogle({...context,instruction:'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.'},proposalSchema,message.profile.account,{launcher:message.profile.launcher})).value
+        :await propose(context, undefined, { profile: message.profile }));
+      const draft = compileDraft(repo, message.goal, scope, proposal, message.proposal ? 'imported' : message.profile?.provider==='antigravity'?'antigravity-google':'codex-chatgpt');
       const file = join(directory, 'draft.json');
       writeNewJson(file, draft);
       result = { file, directory, base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions, request: draft.request,

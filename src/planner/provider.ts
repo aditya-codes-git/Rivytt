@@ -11,7 +11,7 @@ import { safeText } from '../security.ts';
 
 const stringArray = { type: 'array', items: { type: 'string' } };
 const object = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
-const schema = object({ version: { type: 'integer', enum: [1] }, questions: stringArray, tasks: { type: 'array', items: object({
+export const proposalSchema = object({ version: { type: 'integer', enum: [1] }, questions: stringArray, tasks: { type: 'array', items: object({
   id: { type: 'string' }, goal: { type: 'string' }, acceptance: stringArray, dependsOn: stringArray,
   readPaths: stringArray, checks: stringArray, edits: { type: 'array', items: object({ path: { type: 'string' }, after: { type: ['string', 'null'] } }) },
 }) } });
@@ -59,7 +59,7 @@ async function generate(context: unknown, model: string | undefined, options: { 
       throw new InvalidInput('Codex CLI must be signed in with ChatGPT. Run codex login and choose ChatGPT.');
     }
     const schemaPath = join(cwd, 'proposal.schema.json');
-    writeFileSync(schemaPath, JSON.stringify(conversation ? object({ answer: { type: 'string' } }) : schema), { flag: 'wx', mode: 0o600 });
+    writeFileSync(schemaPath, JSON.stringify(conversation ? object({ answer: { type: 'string' } }) : proposalSchema), { flag: 'wx', mode: 0o600 });
     const stream = new CodexEvents(codexTextItem);
     const stderr: Buffer[] = [];
     const exec = command('-c', chatgptLoginMethod, '-c', 'model_provider="openai"',

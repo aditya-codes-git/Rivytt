@@ -40,7 +40,7 @@ export function parsePlan(value: unknown, policy: Policy): Plan {
     const task = parseTask(input.task, policy);
     const assigned = task.input.adapter === 'codex' && task.input.profile ? policy.codexProfiles?.get(task.input.profile) : undefined;
     const profileResource = assigned ? ['codex-' + createHash('sha256')
-      .update(assigned.account).digest('hex').slice(0, 56)] : [];
+      .update(assigned.account).digest('hex').slice(0, 56)] : task.input.adapter==='antigravity'&&policy.antigravityAccount?['google-'+policy.antigravityAccount.slice(0,56)]:[];
     return { task, dependsOn: names(input.dependsOn ?? [], `${task.id}.dependsOn`),
       resources: [...new Set([...names(input.resources ?? [], `${task.id}.resources`), ...profileResource])],
       maxRetries: integer(input.maxRetries ?? 0, 0, 5, `${task.id}.maxRetries`) };

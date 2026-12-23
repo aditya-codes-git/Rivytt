@@ -4,11 +4,12 @@ import { parseOllama, workloads } from './ollama/config.ts';
 import type { LocalWork, OllamaPolicy, Workload } from './ollama/config.ts';
 import { safeText, sensitivePath } from './security.ts';
 
-export type Adapter = 'fake' | 'deterministic' | 'codex' | 'ollama';
+export type Adapter = 'fake' | 'deterministic' | 'codex' | 'antigravity' | 'ollama';
 export type Capability = 'fixture' | 'command' | 'reasoning' | 'provider-read-only' | 'local-inference' | LocalWork;
 export type Outcome = 'passed' | 'failed' | 'blocked_auth' | 'blocked_capacity' | 'blocked_local' | 'cancelled' | 'timed_out' | 'unresolved';
 export const capabilities: Record<Adapter, readonly Capability[]> = {
   fake: ['fixture'], deterministic: ['command'], codex: ['reasoning', 'provider-read-only'],
+  antigravity: ['reasoning', 'provider-read-only'],
   ollama: ['local-inference', 'summary', 'code', 'provider-read-only'],
 };
 
@@ -20,6 +21,7 @@ export type CodexProfile = { home: string; account: string; credentials: 'file' 
 export type TaskInput = { adapter: 'fake'; scenario: FakeCase }
   | { adapter: 'deterministic'; command: string }
   | { adapter: 'codex'; expectedValue: string; profile?: string }
+  | { adapter: 'antigravity'; expectedValue: string }
   | { adapter: 'ollama'; purpose: LocalWork; expectedValue?: string };
 export type Task = {
   version: 1; id: string; goal: string; readPaths: string[]; writePaths: [];
@@ -28,7 +30,7 @@ export type Task = {
 };
 export type Policy = {
   workspace: string; commands: Map<string, Command>; checks: Map<string, Check>;
-  codex?: Command; codexProfiles?: Map<string, CodexProfile>; ollama?: OllamaPolicy; localOnly?: boolean; sandbox?: 'node-read-only'; maxTimeoutMs: number; maxOutputBytes: number;
+  codex?: Command; codexProfiles?: Map<string, CodexProfile>; antigravity?:Command; antigravityAccount?:string; ollama?: OllamaPolicy; localOnly?: boolean; sandbox?: 'node-read-only'; maxTimeoutMs: number; maxOutputBytes: number;
 };
 export type WorkerResult = { version: 1; value: string };
 export type WorkerEvent = { type: string; kind: 'lifecycle' | 'item' | 'unknown' | 'provider_error' };
@@ -111,7 +113,7 @@ export function readJson(file: string): unknown {
 }
 
 export function parsePolicy(value: unknown, file: string): Policy {
-  const data = fields(value, 'policy', ['version', 'workspace', 'commands', 'checks', 'codex', 'codexProfiles', 'ollama', 'localOnly', 'sandbox', 'maxTimeoutMs', 'maxOutputBytes']);
+  const data = fields(value, 'policy', ['version', 'workspace', 'commands', 'checks', 'codex', 'codexProfiles', 'antigravity', 'ollama', 'localOnly', 'sandbox', 'maxTimeoutMs', 'maxOutputBytes']);
   version(data.version, 'policy');
   if (data.localOnly !== undefined && typeof data.localOnly !== 'boolean') invalid('policy.localOnly must be boolean');
   if (data.sandbox !== undefined && data.sandbox !== 'node-read-only') invalid('Unsupported policy sandbox');
@@ -146,6 +148,16 @@ export function parsePolicy(value: unknown, file: string): Policy {
     return { home, account: row.account, credentials: row.credentials };
   });
   if (codexProfiles && (!launcher || !codexProfiles.size || codexProfiles.size > 8)) invalid('Profiles require a Codex launcher and 1–8 entries');
+  let antigravity:Command|undefined,antigravityAccount:string|undefined;
+  if(data.antigravity!==undefined){
+    const row=fields(data.antigravity,'policy.antigravity',['nativeExecutable','nodeEntry','account']);
+    if((row.nativeExecutable===undefined)===(row.nodeEntry===undefined))invalid('Antigravity requires exactly one nativeExecutable or nodeEntry');
+    antigravity=row.nativeExecutable!==undefined?command({executable:row.nativeExecutable,args:[]},'policy.antigravity',base)
+      :{executable:process.execPath,args:[resolve(base,string(row.nodeEntry,'policy.antigravity.nodeEntry'))]};
+    if(row.nativeExecutable==='node')invalid('Antigravity native executable must be absolute');
+    if(typeof row.account!=='string'||!/^[a-f0-9]{64}$/.test(row.account))invalid('Antigravity requires a verified Google account fingerprint');
+    antigravityAccount=row.account;
+  }
   const checks = entries(data.checks, 'policy.checks', (entry, label) => {
     const check = fields(entry, label, ['command', 'stdoutEquals', 'verifyResult']);
     if (check.verifyResult !== undefined && typeof check.verifyResult !== 'boolean') invalid(`${label}.verifyResult must be boolean`);
@@ -156,7 +168,7 @@ export function parsePolicy(value: unknown, file: string): Policy {
   let ollama: OllamaPolicy | undefined;
   try { if (data.ollama !== undefined) ollama = parseOllama(data.ollama); }
   catch (error) { return invalid((error as Error).message); }
-  return { workspace, commands, checks, codex: launcher, codexProfiles, ollama, localOnly: data.localOnly === true,
+  return { workspace, commands, checks, codex: launcher, codexProfiles, antigravity, antigravityAccount, ollama, localOnly: data.localOnly === true,
     ...(data.sandbox === 'node-read-only' && { sandbox: data.sandbox }),
     maxTimeoutMs: integer(data.maxTimeoutMs, 'policy.maxTimeoutMs', 50, 300_000),
     maxOutputBytes: integer(data.maxOutputBytes, 'policy.maxOutputBytes', 1024, 1_048_576) };
@@ -203,6 +215,11 @@ function parseInput(value: unknown, policy: Policy): TaskInput {
     if (!profile && policy.codexProfiles) invalid('Select an explicit Codex profile');
     return { adapter, expectedValue: string(input.expectedValue, 'task.input.expectedValue', 512), ...(profile && { profile }) };
   }
+  if(adapter==='antigravity'){
+    const input=fields(value,'task.input',['adapter','expectedValue']);
+    if((!policy.antigravity||!policy.antigravityAccount)&&!policy.localOnly)invalid('Antigravity requires an explicit launcher and Google account fingerprint');
+    return {adapter,expectedValue:string(input.expectedValue,'task.input.expectedValue',512)};
+  }
   if (adapter === 'ollama') {
     const input = fields(value, 'task.input', ['adapter', 'purpose', 'expectedValue']);
     if (!policy.ollama) invalid('Ollama adapter requires a loopback policy and benchmark profile');
@@ -220,7 +237,7 @@ export function parseTask(value: unknown, policy: Policy): Task {
   let workload = workloads.find(work => work === data.workload);
   if (data.workload !== undefined && !workload) invalid('Unsupported task workload');
   if (raw.adapter === 'route') {
-    const route = fields(raw, 'routing input', ['adapter','workload','command','expectedValue','profile']);
+    const route = fields(raw, 'routing input', ['adapter','workload','command','expectedValue','profile','provider']);
     workload = workloads.find(work => work === route.workload);
     if (!workload) invalid('Unsupported routing workload');
     if (data.workload !== undefined && data.workload !== workload) invalid('Conflicting task workload');
@@ -228,13 +245,19 @@ export function parseTask(value: unknown, policy: Policy): Task {
       invalid('Routing options do not match the workload');
     }
     if (workload === 'verify' || workload === 'lookup') selected = { adapter: 'deterministic', command: route.command };
-    else if (workload === 'reasoning') selected = { adapter: 'codex', expectedValue: route.expectedValue, ...(route.profile !== undefined && { profile: route.profile }) };
+    else if (workload === 'reasoning') {
+      const provider=route.provider??(policy.codex?'codex':policy.antigravity?'antigravity':'codex');
+      if(provider!=='codex'&&provider!=='antigravity')invalid('Unknown reasoning provider');
+      if(provider==='antigravity'&&route.profile!==undefined)invalid('Codex profiles cannot be assigned to Antigravity');
+      selected={adapter:provider,expectedValue:route.expectedValue,...(route.profile!==undefined&&{profile:route.profile})};
+    }
     else selected = { adapter: 'ollama', purpose: workload, expectedValue: route.expectedValue };
   }
   const input = parseInput(selected, policy);
   if (raw.adapter === 'route' && raw.profile !== undefined && workload !== 'reasoning') invalid('Profile requires the reasoning workload');
+  if(raw.adapter==='route'&&raw.provider!==undefined&&workload!=='reasoning')invalid('Provider requires the reasoning workload');
   if (workload && (workload === 'verify' || workload === 'lookup' ? input.adapter !== 'deterministic'
-    : workload === 'reasoning' ? input.adapter !== 'codex' : input.adapter !== 'ollama' || input.purpose !== workload)) invalid('Task workload and adapter disagree');
+    : workload === 'reasoning' ? !['codex','antigravity'].includes(input.adapter) : input.adapter !== 'ollama' || input.purpose !== workload)) invalid('Task workload and adapter disagree');
   const required = input.adapter === 'ollama' ? capabilities.ollama.filter(item => item !== (input.purpose === 'summary' ? 'code' : 'summary')) : capabilities[input.adapter];
   const requiredCapabilities = unique(list(data.requiredCapabilities, 'task.requiredCapabilities', 8).map(value => {
     const capability = required.find(candidate => candidate === value);

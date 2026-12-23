@@ -9,7 +9,7 @@ import { recover, withArtifacts, work } from './work.ts';
 
 export const scheduleUsage = `Durable scheduling:
   node src/cli.ts schedule submit --db <file> --policy <file> --plan <file>
-  node src/cli.ts schedule work --db <file> --run <id> [--adapters fake,deterministic,codex,ollama|none] [--local-only]
+  node src/cli.ts schedule work --db <file> --run <id> [--adapters fake,deterministic,codex,antigravity,ollama|none] [--local-only]
   node src/cli.ts schedule status|pause|resume|cancel --db <file> --run <id>
   node src/cli.ts schedule events --db <file> --run <id> [--after <sequence>]`;
 
@@ -100,7 +100,7 @@ export async function schedule(args: string[]): Promise<number> {
       process.on('SIGTERM', stop);
       if (process.platform === 'win32') process.on('SIGBREAK', stop);
       try {
-        const eligible = values.has('local-only') ? adapters.filter(adapter => adapter !== 'codex') : adapters;
+        const eligible = values.has('local-only') ? adapters.filter(adapter => adapter !== 'codex' && adapter !== 'antigravity') : adapters;
         const result = await work(journal, runId, eligible as Adapter[], abort.signal);
         output(withArtifacts(journal.path, result));
         if (abort.signal.aborted) return 130;

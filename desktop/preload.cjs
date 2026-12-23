@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('rivyttDesktop', {
   chooseRepository: () => ipcRenderer.invoke('desktop:repository'),
   addProfile: () => ipcRenderer.invoke('desktop:add-profile'),
   profiles: () => ipcRenderer.invoke('desktop:profiles'),
+  connectAntigravity: () => ipcRenderer.invoke('desktop:connect-antigravity'),
   importProfiles: () => ipcRenderer.invoke('desktop:import-profiles'),
   draft: value => ipcRenderer.invoke('desktop:draft', value),
   submitDraft: () => ipcRenderer.invoke('desktop:submit-draft'),

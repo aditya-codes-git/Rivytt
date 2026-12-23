@@ -30,7 +30,7 @@ const states: Record<TaskState, readonly TaskState[]> = {
   blocked: ['pending', 'cancelled'], passed: [], failed: [], cancelled: [], skipped: [],
 };
 const retryReasons = new Set(['launch_lease_expired', 'worker_exit_nonzero', 'invalid_worker_result', 'timed_out',
-  'codex_invalid_result', 'unexpected_codex_value']);
+  'codex_invalid_result', 'unexpected_codex_value', 'antigravity_invalid_result', 'unexpected_antigravity_value']);
 
 const ready = `FROM tasks t WHERE t.run_id = ? AND t.current=1 AND t.state IN ('pending','retry_wait')
   AND NOT EXISTS (SELECT 1 FROM dependencies d JOIN tasks prerequisite
@@ -41,10 +41,10 @@ const resourceCondition = (phases: string) => `AND NOT EXISTS (
     JOIN attempts a ON a.run_id = held.run_id AND a.task_id = held.task_id
   WHERE wanted.run_id = t.run_id AND wanted.task_id = t.id
     AND a.phase IN ${phases})
-  AND (t.adapter NOT IN ('ollama','codex') OR NOT EXISTS (
+  AND (t.adapter NOT IN ('ollama','codex','antigravity') OR NOT EXISTS (
     SELECT 1 FROM attempts a JOIN tasks held ON held.run_id=a.run_id AND held.id=a.task_id
     WHERE held.adapter=t.adapter AND a.phase IN ${phases}
-      AND (t.adapter='ollama' OR json_extract(t.task_json,'$.input.profile') IS NULL
+      AND (t.adapter IN ('ollama','antigravity') OR json_extract(t.task_json,'$.input.profile') IS NULL
         OR json_extract(held.task_json,'$.input.profile') IS NULL)))`;
 const availableResources = resourceCondition("('leased','running','reported','quarantined')");
 const noQuarantinedResources = resourceCondition("('quarantined')");
@@ -179,7 +179,7 @@ export class Journal {
   claim(runId: string, adapters: readonly Adapter[]): Lease | undefined {
     return this.transaction(now => {
       const run = this.requireRun(runId);
-      const eligible = this.localOnly(runId) ? adapters.filter(adapter => adapter !== 'codex') : adapters;
+      const eligible = this.localOnly(runId) ? adapters.filter(adapter => adapter !== 'codex' && adapter !== 'antigravity') : adapters;
       if (run.cancelled_at !== null || run.paused_at !== null || !eligible.length || this.activeCount(runId) >= run.max_parallel) return undefined;
       const marks = eligible.map(() => '?').join(',');
       const task = this.get<TaskRow>(`SELECT t.* ${ready} ${availableResources}

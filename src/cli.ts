@@ -39,7 +39,7 @@ async function main(args: string[]) {
   const [taskFile] = values.task;
   const policy = parsePolicy(readJson(policyFile), policyFile);
   const task = parseTask(readJson(taskFile), policy);
-  if ((values['local-only'] || policy.localOnly) && task.input.adapter === 'codex') throw new InvalidInput('Local-only execution cannot dispatch Codex');
+  if ((values['local-only'] || policy.localOnly) && ['codex','antigravity'].includes(task.input.adapter)) throw new InvalidInput('Local-only execution cannot dispatch cloud workers');
   const reportPath = values.report?.[0];
   let reportFile: number | undefined;
   if (reportPath !== undefined) {

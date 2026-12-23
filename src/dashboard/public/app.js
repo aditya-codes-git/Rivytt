@@ -59,7 +59,7 @@ function runState(data) {
   if (data.git?.verdict === 'failed') return 'Regression failed';
   if (data.git?.steps.some(step => step.conflict)) return 'Merge conflict';
   if (data.git && data.state === 'passed') return data.coordinator ? 'Integrating' : 'Task checks passed';
-  if (data.localOnly && data.state === 'pending' && !data.coordinator && data.tasks.some(task => task.adapter === 'codex')) {
+  if (data.localOnly && data.state === 'pending' && !data.coordinator && data.tasks.some(task => ['codex','antigravity'].includes(task.adapter))) {
     return 'Pending · local-only';
   }
   return label(data.state);

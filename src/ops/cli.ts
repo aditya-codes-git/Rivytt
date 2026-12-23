@@ -37,7 +37,7 @@ export function inspect(journal: Journal, runId: string) {
     } catch { /* Report a broken receipt without using its data. */ }
     return { id: row.id, task: row.task_id, fence: row.fence, revision: row.plan_revision, phase: row.phase,
       adapter: task.input.adapter, workload: task.workload, outcome: row.outcome, reason: row.reason, claimedAt: row.claimed_at,
-      profile: task.input.adapter === 'codex' ? task.input.profile : undefined, authentication: artifact?.worker?.authentication,
+      profile: task.input.adapter === 'codex' ? task.input.profile : task.input.adapter==='antigravity'?'google':undefined, authentication: artifact?.worker?.authentication,
       queueWaitMs: Math.max(0, row.claimed_at - Math.max(status.createdAt, operational.waits.find(item => item.task === row.task_id)?.readyAt ?? 0)),
       launchMs: row.started_at === null ? null : row.started_at - row.claimed_at,
       durationMs: row.ended_at === null ? null : row.ended_at - (row.started_at ?? row.claimed_at),

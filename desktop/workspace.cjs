@@ -126,7 +126,7 @@ module.exports = function workspace(services) {
       if (row.messages.some(message => message.requestId === input.requestId)) return view(row);
       if (input.mode === 'plan' && row.run) throw new Error('Start a new task to prepare another executable plan');
       const profile = profiles()[input.profile];
-      if (!profile && !input.proposal) throw new Error('Connect and select a ChatGPT account first');
+      if (!profile && !input.proposal) throw new Error('Connect and select a Google or ChatGPT account first');
       if (input.mode === 'plan' && (!row.selection.checks.length || !(row.selection.writePaths.length || row.selection.newPaths.length))) {
         row.contextSuggestion = await operation({ action: 'context-suggestion', repository: row.project, goal: input.text });
         conversations.save(); return view(row);
@@ -141,6 +141,7 @@ module.exports = function workspace(services) {
         if (row.title === 'New task') row.title = input.text.trim().slice(0, 100);
         pending = conversations.message(row, 'assistant', input.mode === 'plan' ? 'Preparing a scoped plan…' : 'Thinking…');
         pending.status = 'pending'; conversations.save();
+        pending.provider=profile?.provider||'codex';
         if (input.mode === 'ask') {
           const result = await operation({ action: 'chat', repository: row.importedScheduler ? undefined : row.project,
             name: row.name, messages: history(row).filter(message => message.text !== pending.text), selection: row.selection, profile,

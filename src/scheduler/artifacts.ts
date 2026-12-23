@@ -28,6 +28,8 @@ function validated(bytes: Buffer, lease: Lease, task: Task) {
     || report.worker.process.exitCode !== 0 || report.worker.process.stopReason || report.worker.process.spawnError
     || (task.input.adapter === 'fake' && !report.worker.result)
     || (task.input.adapter === 'codex' && report.worker.result?.value !== task.input.expectedValue)
+    || (task.input.adapter === 'antigravity' && (report.worker.result?.value !== task.input.expectedValue
+      ||report.worker.authentication?.provider!=='antigravity'||!report.worker.authentication.before||!report.worker.authentication.after))
     || (task.input.adapter === 'codex' && task.input.profile && (!report.worker.authentication?.before
       || !report.worker.authentication.after || report.worker.authentication.profile !== task.input.profile))
     || (task.input.adapter === 'ollama' && (!report.worker.result || !report.worker.inference?.digest
