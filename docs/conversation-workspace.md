@@ -1,6 +1,8 @@
-# Rivytt 0.4.0 conversation workspace
+# Rivytt 0.5.0 conversation workspace
 
 Open Rivytt from its desktop or Start Menu shortcut. Close an older window before opening the updated installation.
+
+Version 0.5.0 adds Antigravity through your Google OAuth login. No Codex account or executable is required for Google planning, discussion, or reasoning workers. In Accounts, choose **Connect Google** to reuse the official CLI login, or **Sign in with Google** for browser authentication. Select Antigravity in the composer. See [Google setup and provider boundaries](antigravity.md).
 
 Version 0.4.0 supports project folders without repositories and adds manual Source Control. See [folder projects and Source Control](folders-and-source-control.md) for snapshot application, restore, commits, branches, remotes, and boundaries.
 
@@ -12,7 +14,7 @@ The inspector opens and closes without remounting its content. A moving tab indi
 
 ## Start work
 
-1. Connect an existing ChatGPT login using the account button at the bottom left. Select the account explicitly in the composer.
+1. Connect your Google login through Antigravity or your ChatGPT login through Codex using Accounts. Select the account explicitly in the composer. Neither provider requires an API key.
 2. Choose a project folder and describe the change using **Plan change**. A repository is optional. If context is missing, Rivytt suggests files locally. Review the suggestions in Context, choose independent Node checks, and approve the selection. No source is sent to a model during local scope suggestions.
 3. Send the request. Review the proposed plan, exact changes, acceptance criteria, and dependencies in the conversation. Clarifications stay in the same thread.
 4. Approve the plan to create a private run. This runs approved baseline checks in an isolated copy. Choose **Start work** to execute tasks.

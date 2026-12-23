@@ -1,5 +1,28 @@
 # Conversation workspace verification
 
+## 0.5.0 Google Antigravity without Codex
+
+Live checks used the existing Google OAuth session through official Antigravity CLI 1.6.1. A schema-checked discussion returned the expected reply. A real Google-generated edit plan compiled and ran against independent fixture checks, reaching `review_required` without creating an owner repository. A durable Google reasoning worker passed its independent answer check and sealed artifact validation with the same account verified before and after generation. No API key or Codex policy was supplied.
+
+The installed desktop acceptance starts with an empty account registry and removes Codex executables from its test PATH. It confirms Codex is unavailable, connects and verifies Google through the visible account controls, selects Antigravity, and obtains a live reply. The remaining edit workflow uses explicitly imported fixture proposals: approved context, three dependent tasks, independent reviews, exact-commit approval, private publication, explicit folder apply, restore, and history reopening. It also covers dark/light appearance, reduced motion, sidebar persistence, keyboard controls, long-history paging, and renderer isolation. This distinction prevents imported edits from being represented as live model output.
+
+Regression results: 27 passed and one host-gated skip in the provider/conversation/scheduler suite; both native Windows cancellation and worker-tree checks then passed separately. Six Ollama/local-only routing tests passed. The final two provider-contract tests and TypeScript checks passed after fixing the CLI's schema-finalization chat wrapper. Those contract tests cover identity changes, OAuth rejection, stripped API/ADC credentials, isolated settings, strict denied tools, quota classification, malformed/duplicate events, split UTF-8, deadlines, cancellation, account-slot serialization, local-only exclusion, and missing authentication evidence. Wrapped replies are unwrapped only when they match the original answer; intentionally requested JSON text remains intact.
+
+The integration reuses Windows Credential Manager through the official CLI with isolated homes and empty working directories. No token files are copied. Browser reauthentication is available but was not forced by logging out the existing user. OAuth identity is verified; the CLI status does not independently certify the paid Pro tier. Antigravity provides discussion, bounded plans, and read-only reasoning. Approved edits and checks retain Rivytt's local isolated execution and review controls. No unrestricted IDE tool execution or provider fallback is enabled.
+
+- [Google setup and boundaries](antigravity.md)
+- [Live reply](../.desktop/verification/antigravity-live-reply.json)
+- [Live plan](../.desktop/verification/antigravity-live-plan.json)
+- [Live durable worker](../.desktop/verification/antigravity-live-worker.json)
+- [Installed Google-only acceptance](../.desktop/verification/antigravity-installed.json)
+- [Provider, conversation and scheduler regressions](../.desktop/verification/antigravity-regression.log)
+- [Final provider contract checks](../.desktop/verification/antigravity-contract-final.log)
+- [Native Windows cancellation](../.desktop/verification/antigravity-windows-recovery.log)
+- [Local-only and Ollama regressions](../.desktop/verification/antigravity-local-regression.log)
+- [Installation and shortcuts](../.desktop/verification/antigravity-delivery.json)
+
+All workload changes used disposable fixtures. IPShakti was neither read nor changed and remains opt-in.
+
 ## 0.4.0 folder projects and manual Source Control
 
 Seven backend regressions passed: existing Git discovery and lifecycle/export/backup/restore, conversation/provider boundaries, manual Source Control, folder inventory, and full non-Git folder execution/application. Folder tests inject an interruption after a file write, resume from the durable journal, reject concurrent owner changes, restore original bytes, and verify that no owner `.git` was created. Manual tests cover initial commits, edited-file unstaging before the first commit, branches, stale status, discard backups, push, fast-forward pull, and rejection of diverged push/pull. All remotes are local fixture bare repositories; external hosting authentication was not exercised.
