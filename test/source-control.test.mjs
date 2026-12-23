@@ -25,7 +25,9 @@ test('manual Source Control stages, commits, branches, pushes, pulls and guards 
   call('init');assert.equal(status.unborn,true);
   const git=new ManualGit(owner);git.run(['config','user.name','Source fixture']);git.run(['config','user.email','source@local.invalid']);git.run(['config','core.autocrlf','false']);
   writeFileSync(join(owner,'a.txt'),'one\n');status=sourceStatus(owner);
-  assert.equal(call('diff',{path:'a.txt'}).diff,'one\n');call('stage',{path:'a.txt'});call('unstage',{path:'a.txt'});assert.equal(readFileSync(join(owner,'a.txt'),'utf8'),'one\n');
+  assert.equal(call('diff',{path:'a.txt'}).diff,'one\n');call('stage',{path:'a.txt'});
+  writeFileSync(join(owner,'a.txt'),'edited after staging\n');status=sourceStatus(owner);call('unstage',{path:'a.txt'});
+  assert.equal(readFileSync(join(owner,'a.txt'),'utf8'),'edited after staging\n');writeFileSync(join(owner,'a.txt'),'one\n');status=sourceStatus(owner);
   call('stage',{path:'a.txt'});call('commit',{message:'Initial source fixture'});assert.ok(status.head);
   call('create-branch',{branch:'feature/source'});assert.equal(status.branch,'feature/source');call('switch-branch',{branch:'main'});
   writeFileSync(join(owner,'a.txt'),'dirty\n');status=sourceStatus(owner);

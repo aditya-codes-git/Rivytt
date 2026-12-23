@@ -7,6 +7,7 @@ import { gitPath } from '../src/git/plan.ts';
 import { operatorEnvironment, redact, sensitivePath, safeText } from '../src/security.ts';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+const scrub = value => redact(value.replace(/(https?:\/\/)[^/@\s]+@/gi, '$1[credentials]@'));
 export function branchName(value) {
   if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$/.test(value)
     || value.includes('..') || value.includes('//') || value.endsWith('/') || value.endsWith('.') || value.endsWith('.lock')) throw new Error('Enter a valid branch name');
@@ -29,7 +30,7 @@ export class ManualGit {
       ...this.filterKeys.flatMap(key => ['-c', key + '=' + (key.endsWith('.required') ? 'false' : '')]), ...args],
     { cwd: this.root, env, input, shell: false, windowsHide: true, timeout: network ? 90000 : 30000, maxBuffer: 8 * 1024 * 1024 });
     if (result.error) throw new Error('Git operation failed: ' + result.error.message);
-    if (!allow.includes(result.status)) throw new Error(redact(result.stderr.toString('utf8').trim()).slice(0, 1800) || 'Git operation failed');
+    if (!allow.includes(result.status)) throw new Error(scrub(result.stderr.toString('utf8').trim()).slice(0, 1800) || 'Git operation failed');
     return { code: result.status, bytes: result.stdout, text: result.stdout.toString('utf8').trim() };
   }
 }
@@ -38,7 +39,10 @@ export function gitLocation(path) {
   let git;
   try { git = new ManualGit(root); } catch { return { root, git: false, unborn: false }; }
   const result = git.run(['rev-parse', '--show-toplevel'], { allow: [0, 128] });
-  if (result.code !== 0) return { root, git: false, unborn: false };
+  if (result.code !== 0) {
+    if (git.run(['rev-parse', '--is-bare-repository'], { allow: [0,128] }).text === 'true') throw new Error('Choose a project working folder, not a bare Git repository');
+    return { root, git: false, unborn: false };
+  }
   const actual = realpathSync(result.text);
   if (relative(actual, root) !== '') return { root, git: false, unborn: false, parentRepository: true };
   const repo = new ManualGit(actual);
@@ -55,7 +59,7 @@ function regularPath(root, path, missing = false) {
   }
   return current;
 }
-const publicUrl = value => redact(value.replace(/(https?:\/\/)[^/@\s]+@/gi, '$1[credentials]@'));
+const publicUrl = scrub;
 export function sourceStatus(path) {
   const location = gitLocation(path);
   if (!location.git) return { ...location, available: (() => { try { findGit(); return true; } catch { return false; } })(), files: [], branches: [], remotes: [], token: hash(location.root) };
@@ -122,7 +126,7 @@ export function sourceControl(path, input, backups) {
       if (!lstatSync(full).isFile() || lstatSync(full).size > 1024 * 1024) throw new Error('Preview supports regular files up to 1 MiB');
       diff = readFileSync(full, 'utf8');
     } else diff = git.run(['diff', '--no-ext-diff', '--no-textconv', ...(input.staged ? ['--cached'] : []), '--', selected.path]).text;
-    return { path: selected.path, diff: redact(diff).slice(0, 256 * 1024), truncated: diff.length > 256 * 1024 };
+    return { path: selected.path, diff: diff.includes('\0') ? 'Binary file preview unavailable.' : scrub(diff).slice(0, 256 * 1024), truncated: diff.length > 256 * 1024 };
   }
   if (['stage','commit','discard','create-branch','switch-branch','pull'].includes(command)) {
     const paths = ['stage','discard'].includes(command) ? [selected.path] : git.run(['ls-files', '-z']).bytes.toString('utf8').split('\0').filter(Boolean);
@@ -130,7 +134,7 @@ export function sourceControl(path, input, backups) {
   }
   if (command === 'stage') git.run(['add', '--', selected.path]);
   if (command === 'unstage') {
-    if (before.unborn) git.run(['rm', '--cached', '--ignore-unmatch', '--', selected.path]);
+    if (before.unborn) git.run(['rm', '--cached', '--force', '--ignore-unmatch', '--', selected.path]);
     else git.run(['restore', '--staged', '--', selected.path]);
   }
   if (command === 'commit') {

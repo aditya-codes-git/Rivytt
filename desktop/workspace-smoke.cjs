@@ -1,4 +1,4 @@
-const { writeFileSync, readFileSync } = require('node:fs');
+const { writeFileSync, readFileSync, existsSync } = require('node:fs');
 const { join } = require('node:path');
 const { createHash } = require('node:crypto');
 
@@ -24,7 +24,7 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
       writeFileSync(smokeFile + '.' + view + '.png',image.toPNG());
     } catch (error) { captureWarnings.push({view,reason:error.message}); } finally {clearTimeout(timer);}
   };
-  const snapshot = () => ['api.mjs','web.mjs','owner-notes.txt','owner-untracked.txt','.git/index'].map(file=>createHash('sha256').update(readFileSync(join(setupSmoke.repository,file))).digest('hex'));
+  const snapshot = () => ['api.mjs','web.mjs','owner-notes.txt','owner-untracked.txt','.git/index'].map(file=>existsSync(join(setupSmoke.repository,file))?createHash('sha256').update(readFileSync(join(setupSmoke.repository,file))).digest('hex'):'missing');
   const audit = async stage => {
     if (!setupSmoke.axePath) return;
     await evaluate('Promise.all(document.getAnimations().filter(animation=>Number.isFinite(animation.effect?.getComputedTiming().endTime)).map(animation=>animation.finished.catch(()=>{})))');
@@ -140,6 +140,16 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
       await wait('[...document.querySelectorAll("button")].some(item=>item.textContent.trim()==="Approve private publication"&&item.disabled)&&![...document.querySelectorAll("button")].find(item=>item.textContent.trim()==="Start work")?.disabled');
       await click('Start work');await wait('document.querySelector(".execution-card h2")?.textContent==="Verified result published"');
       phase('published');await capture('published');
+      if(setupSmoke.folderWorkflow){
+        if(JSON.stringify(snapshot())!==JSON.stringify(owner)||existsSync(join(setupSmoke.repository,'.git')))throw new Error('Folder changed before apply');
+        await click('Apply verified changes to folder');
+        await wait('document.querySelector(".success")?.textContent.includes("Verified changes applied to your folder")');
+        if(!readFileSync(join(setupSmoke.repository,'api.mjs'),'utf8').includes('return 2'))throw new Error('Verified folder content not applied');
+        await click('Restore folder backup');
+        await wait('document.querySelector(".success")?.textContent.includes("Original folder files restored")');
+        if(JSON.stringify(snapshot())!==JSON.stringify(owner)||existsSync(join(setupSmoke.repository,'.git')))throw new Error('Folder restore did not preserve original bytes');
+        phase('folder-apply-restore-no-owner-git');
+      }
     }
     const id=conversations.rows[0].id;
     await window.reload();await wait('document.querySelector("#composer")!==null');
@@ -167,7 +177,42 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
       await evaluate('document.querySelector(".modal button[aria-label=\\"Close dialog\\"]").click();true');
       await audit('long-history-effects-off');phase('long-history-paging-shortcut-effects-off');
     }
+    if(setupSmoke.sourceRepository){
+      const sourceReady=()=>wait('document.querySelector("button[aria-label=\\"Refresh Source Control\\"]")&&!document.querySelector("button[aria-label=\\"Refresh Source Control\\"]").disabled');
+      const {spawnSync}=require('node:child_process');
+      const rawGit=args=>{const result=spawnSync(setupSmoke.gitExecutable,['-C',setupSmoke.sourceRepository,...args],{windowsHide:true,encoding:'utf8',timeout:30000});if(result.status!==0)throw new Error(result.stderr||'Fixture Git failed');return result.stdout.trim();};
+      dialog.showOpenDialog=async()=>({canceled:false,filePaths:[setupSmoke.sourceRepository]});
+      await evaluate('document.querySelector(".topbar .project-picker").click();true');
+      await wait('document.querySelector("#composer")&&!document.querySelector("#composer").disabled');
+      await evaluate('document.querySelector(".topbar button[aria-label=\\"Source Control\\"]").click();true');
+      await wait('[...document.querySelectorAll("button")].some(item=>item.textContent.trim()==="Initialize repository"&&!item.disabled)');
+      await audit('folder-source-control');await capture('source-folder');
+      await click('Initialize repository');await wait('document.querySelector(".source-branch")?.textContent.includes("No commits yet")');
+      await sourceReady();phase('manual-repository-initialized');
+      rawGit(['config','user.name','Native source fixture']);rawGit(['config','user.email','fixture@local.invalid']);rawGit(['config','core.autocrlf','false']);
+      await wait('document.querySelector("button[aria-label=\\"Stage file.txt\\"]")&&!document.querySelector("button[aria-label=\\"Stage file.txt\\"]").disabled');
+      await evaluate('document.querySelector("button[aria-label=\\"Stage file.txt\\"]").click();true');
+      await wait('document.querySelector("button[aria-label=\\"Unstage file.txt\\"]")&&!document.querySelector("button[aria-label=\\"Unstage file.txt\\"]").disabled');
+      await capture('source-staged');phase('manual-file-staged');
+      await fill('#commit-message','Native Source Control fixture');await click('Commit staged changes');
+      await wait('document.querySelector(".source-notice")?.textContent.includes("Commit recorded locally")');
+      await sourceReady();phase('manual-commit-created');
+      await evaluate('document.querySelector(".source-branches").open=true;true');await fill('input[aria-label="New branch name"]','feature/native');
+      await click('Create & switch branch');await wait('document.querySelector(".source-branch")?.textContent==="feature/native"');
+      await sourceReady();phase('manual-branch-created');
+      await evaluate('document.querySelector(".source-remotes details").open=true;true');
+      await fill('input[aria-label="Remote URL"]','file:///'+setupSmoke.sourceRemote.replaceAll('\\','/'));await click('Add remote');
+      await wait('[...document.querySelectorAll("button")].some(item=>item.textContent.trim()==="Push"&&!item.disabled)');
+      await click('Push');await wait('document.querySelector(".source-notice")?.textContent==="Push completed."');
+      await sourceReady();phase('manual-pushed');
+      await click('Fetch');await wait('document.querySelector(".source-notice")?.textContent==="Fetched remote refs."');
+      await sourceReady();
+      await click('Pull');await wait('document.querySelector(".source-notice")?.textContent==="Fast-forward pull completed."');
+      await sourceReady();
+      if(rawGit(['rev-parse','HEAD'])!==rawGit(['--git-dir='+setupSmoke.sourceRemote,'rev-parse','refs/heads/feature/native']))throw new Error('Native push did not publish the fixture branch');
+      await audit('manual-source-control');await capture('source-control');phase('manual-init-stage-commit-branch-push-fetch-pull');
+    }
     writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,conversation:id,reviewedAndPublished:Boolean(setupSmoke.execute),originalPreserved:true,isolated:true,phases,captureWarnings,accessibility},null,2));
-  }catch(error){writeFileSync(smokeFile,JSON.stringify({passed:false,reason:error.message,stack:error.stack,phases,captureWarnings,accessibility},null,2));process.exitCode=1;}
+  }catch(error){await capture('failure');writeFileSync(smokeFile,JSON.stringify({passed:false,reason:error.message,stack:error.stack,phases,captureWarnings,accessibility},null,2));process.exitCode=1;}
   finally {await closeRuntime();app.exit(process.exitCode||0);}
 };
