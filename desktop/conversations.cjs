@@ -37,7 +37,7 @@ module.exports = class Conversations {
     row.messages.push(message); row.updatedAt = Date.now(); this.save(); return message;
   }
   public(row) {
-    const { project, draft, run, pendingSubmission, ...view } = row;
+    const { project, draft, run, pendingSubmission, folderRun, ...view } = row;
     return { ...view, hasRun: Boolean(run), plan: draft ? { base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions } : undefined };
   }
   list() { return this.rows.map(row => ({ id: row.id, title: row.title, name: row.name, updatedAt: row.updatedAt, hasRun: Boolean(row.run) })); }

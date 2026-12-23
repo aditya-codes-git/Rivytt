@@ -1,10 +1,10 @@
-import { discover } from '../src/planner/repository.ts';
+import { projectRepository } from './folder.mjs';
 
 export function inspectProject(path) {
-  const repo = discover(path);
+  const repo = projectRepository(path);
   const checks = [...repo.files.keys()].filter(file => /(?:\.(?:test|spec)\.[cm]?js$|(?:^|\/)(?:check|test)[^/]*\.[cm]?js$)/i.test(file));
   const files = [...repo.files.keys()].filter(file => !checks.includes(file)).slice(0, 2000);
-  return { root: repo.root, base: repo.base, branch: repo.branch, dirty: repo.dirty,
+  return { root: repo.root, base: repo.base, branch: repo.branch, dirty: repo.dirty, kind: repo.kind, git: repo.git, unborn: repo.unborn,
     files, checks: checks.slice(0, 80), omitted: repo.overview.omitted,
     total: repo.files.size, truncated: files.length + checks.length < repo.files.size };
 }
@@ -23,7 +23,7 @@ export function guidedScope(selection) {
 }
 
 export function suggestContext(path, request) {
-  const repo = discover(path), info = inspectProject(path);
+  const repo = projectRepository(path), info = inspectProject(path);
   const words = [...new Set(String(request).toLowerCase().match(/[a-z][a-z0-9]{2,}/g) ?? [])]
     .filter(word => !['the','and','with','this','that','from','into','please'].includes(word));
   const candidates = info.files.filter(file => /\.(?:[cm]?js|tsx?|jsx|css|html)$/.test(file)).slice(0, 100)

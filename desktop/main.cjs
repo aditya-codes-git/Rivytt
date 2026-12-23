@@ -172,7 +172,7 @@ function registerDesktopActions() {
   const workspace = createWorkspace({ conversations, runStore, operation, open, profiles: () => profiles,
     projects: join(app.getPath('userData'), 'projects'),
     chooseProject: async () => {
-      const result = await dialog.showOpenDialog(window, { title: 'Choose a Git project', properties: ['openDirectory'] });
+      const result = await dialog.showOpenDialog(window, { title: 'Choose a project folder', properties: ['openDirectory'] });
       return result.canceled ? null : result.filePaths[0];
     },
     confirm: async (message, detail) => (await dialog.showMessageBox(window, { type: 'question', message, detail,
@@ -383,6 +383,7 @@ async function start() {
       if (row.pendingSubmission.planHash && (recovered.planHash !== row.pendingSubmission.planHash || recovered.base !== row.pendingSubmission.base)) throw new Error('Recovered submission does not match the approved plan');
       const remembered = runStore.remember('state', path, row.title);
       row.run = { kind: 'state', path, runId: recovered.runId, historyId: remembered.id };
+      if (row.pendingSubmission.folderDirectory) row.folderRun = row.pendingSubmission.folderDirectory;
       conversations.message(row, 'system', 'Recovered the approved private run after an interrupted submission. Choose Start work to continue.', 'run');
     } catch {
       row.draft = undefined; row.revision++;

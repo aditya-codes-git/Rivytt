@@ -18,6 +18,8 @@ import { readEvidence } from '../src/git/quality.ts';
 import { createArchive, readArchive, restoreArchive } from '../src/ops/archive.ts';
 import { chatgptEnvironment } from '../src/codex-auth.ts';
 import { inspectProject, guidedScope, suggestContext } from './project.mjs';
+import { projectRepository, snapshotFolder, validateFolderSnapshot, applyFolder } from './folder.mjs';
+import { sourceControl } from './source-control.mjs';
 
 process.once('message', async message => {
   try {
@@ -26,12 +28,18 @@ process.once('message', async message => {
       if (!message.profile) throw new Error('Select a connected ChatGPT account');
       if (!Array.isArray(message.messages) || message.messages.length > 8 || message.messages.some(item => typeof item.text !== 'string' || !safeText(item.text))) throw new Error('Conversation contains sensitive or invalid text');
       if (message.brief && !safeText(JSON.stringify(message.brief))) throw new Error('Conversation summary contains sensitive text');
-      const repo = message.repository ? discover(message.repository) : undefined;
+      const repo = message.repository ? projectRepository(message.repository) : undefined;
       const paths = [...new Set([...(message.selection?.readPaths ?? []), ...(message.selection?.writePaths ?? [])])];
       if (paths.length > 24) throw new Error('Select at most 24 context files');
       const sources = paths.map(path => { if (!repo) throw new Error('No project context selected'); return repo.read(path); });
       if (sources.reduce((total, item) => total + Buffer.byteLength(item.text), 0) > 65536) throw new Error('Selected context exceeds 64 KiB');
       result = await reply({ project: message.name, messages: message.messages, brief: message.brief, sources, execution: message.execution }, message.profile);
+    } else if (message.action === 'source-control') {
+      result = sourceControl(message.repository, message.input, join(message.projects, 'source-backups'));
+    } else if (message.action === 'folder-validate') {
+      validateFolderSnapshot(message.directory, message.repository); result = { valid: true };
+    } else if (message.action === 'folder-apply') {
+      result = applyFolder(message.directory, message.path, message.repository, message.commit, message.restore === true);
     } else if (message.action === 'context-suggestion') {
       result = suggestContext(message.repository, message.goal);
     } else if (message.action === 'run-info') {
@@ -75,7 +83,10 @@ process.once('message', async message => {
       const account = await readAccount(launcher, home, message.credentials);
       result = { home, account: account.account, plan: account.plan, credentials: message.credentials, launcher };
     } else if (message.action === 'draft') {
-      const repo = discover(message.repository);
+      const directory = join(message.projects, randomUUID());
+      mkdirSync(directory, { recursive: true });
+      const folder = projectRepository(message.repository).kind === 'folder';
+      const repo = discover(folder ? snapshotFolder(message.repository, directory) : message.repository);
       const inputScope = message.selection ? guidedScope(message.selection) : message.scope;
       const approvedScope = { ...inputScope, quality: inputScope.quality ?? {
         requirements: message.goal.match(/[\s\S]{1,1024}/g)?.filter(value => value.trim()) ?? [],
@@ -84,11 +95,10 @@ process.once('message', async message => {
       const scope = parseScope(approvedScope, repo);
       const proposal = message.proposal ?? await propose({ ...planningContext(repo, message.goal, scope), conversation: message.history ?? [] }, undefined, { profile: message.profile });
       const draft = compileDraft(repo, message.goal, scope, proposal, message.proposal ? 'imported' : 'codex-chatgpt');
-      const directory = join(message.projects, randomUUID());
-      mkdirSync(directory, { recursive: true });
       const file = join(directory, 'draft.json');
       writeNewJson(file, draft);
-      result = { file, directory, base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions, request: draft.request };
+      result = { file, directory, base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions, request: draft.request,
+        ...(folder && { folderDirectory: directory }) };
     } else if (message.action === 'submit-draft') {
       const draft = loadDraft(message.file);
       result = submitGit(join(message.directory, 'run'), draft.repository, draft.plan, draft);

@@ -1,11 +1,12 @@
 const { join, basename } = require('node:path');
-const { readFileSync } = require('node:fs');
+const { readFileSync, existsSync } = require('node:fs');
 const { createHash } = require('node:crypto');
 const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 
 module.exports = function workspace(services) {
   const { conversations, runStore, operation, profiles } = services;
   const busy = new Set();
+  const projectBusy = new Set();
   let serial = Promise.resolve();
   const runtime = (row, action, payload) => {
     const next = serial.then(async () => {
@@ -17,7 +18,15 @@ module.exports = function workspace(services) {
     });
     serial = next.catch(() => {}); return next;
   };
-  const view = row => ({ ...conversations.public(row), busy: busy.has(row.id) });
+  const view = row => {
+    let folderApplication;
+    const file = row.folderRun && join(row.folderRun, 'folder-apply.json');
+    if (file && existsSync(file)) {
+      const record = JSON.parse(readFileSync(file, 'utf8'));
+      folderApplication = { state: record.state, commit: record.commit, files: record.rows.length };
+    }
+    return { ...conversations.public(row), folderMode: Boolean(row.folderRun || row.projectKind === 'folder'), folderApplication, busy: busy.has(row.id) };
+  };
   const history = row => row.messages.filter(message => ['user','assistant'].includes(message.role) && message.status !== 'pending')
     .slice(-8).map(({ role, text }) => ({ role, text: text.slice(0, 1800) }));
   return async (input) => {
@@ -28,6 +37,7 @@ module.exports = function workspace(services) {
       if (!project) return null;
       const info = await operation({ action: 'repository', repository: project });
       const row = conversations.create(info.root);
+      row.projectKind = info.kind || 'git'; conversations.save();
       return { conversation: view(row), repository: info };
     }
     if (action === 'import') {
@@ -46,7 +56,51 @@ module.exports = function workspace(services) {
     if (action === 'get') return view(row);
     if (action === 'repository') {
       if (row.importedScheduler) return null;
-      return operation({ action: 'repository', repository: row.project });
+      const info = await operation({ action: 'repository', repository: row.project });
+      if (!row.run && row.projectKind !== info.kind) { row.projectKind = info.kind; conversations.save(); }
+      return info;
+    }
+    if (action === 'source-control') {
+      if (row.importedScheduler) throw new Error('Open a project folder to use Source Control');
+      const command = input.command;
+      const readOnly = ['status','diff'].includes(command);
+      if (projectBusy.has(row.project) || (!readOnly && conversations.rows.some(other => other.project === row.project && busy.has(other.id)))) throw new Error('A project action is already running');
+      if (!readOnly) projectBusy.add(row.project);
+      try {
+        const request = { command, token: input.token, path: input.path, staged: input.staged, message: input.message,
+          branch: input.branch, remote: input.remote, url: input.url };
+        if (['push','discard','pull'].includes(command)) {
+          const status = await operation({ action: 'source-control', repository: row.project, input: { command: 'status' }, projects: services.projects });
+          if (status.token !== input.token) throw new Error('Project changed. Refresh Source Control before retrying.');
+          const target = command === 'push' ? status.remotes.find(remote => remote.name === input.remote)?.push : row.project;
+          if (!await services.confirm(command === 'push' ? 'Push this branch?' : command === 'pull' ? 'Pull with fast-forward only?' : 'Discard this file change?',
+            command === 'push' ? `${status.branch} to ${target || 'selected remote'}, branch ${input.branch || status.branch}. No force push.`
+              : command === 'discard' ? `${input.path}. A recoverable file backup is saved before discarding.` : 'Working tree must be clean. Diverged history will be left unchanged.')) return { ...status, cancelled: true };
+        }
+        const result = await operation({ action: 'source-control', repository: row.project, input: request, projects: services.projects });
+        if (!readOnly) for (const other of conversations.rows.filter(other => other.project === row.project && !other.run)) {
+          other.draft = undefined; other.revision++; delete other.contextSuggestion;
+          other.projectKind = result.git && !result.unborn ? 'git' : 'folder';
+        }
+        if (!readOnly) conversations.save();
+        return result;
+      } finally { if (!readOnly) projectBusy.delete(row.project); }
+    }
+    if (action === 'folder-apply' || action === 'folder-restore') {
+      if (!row.folderRun || !row.run || busy.has(row.id) || projectBusy.has(row.project)) throw new Error('Select a completed folder run');
+      projectBusy.add(row.project); busy.add(row.id);
+      try {
+        const snapshot = await runtime(row, '');
+        const commit = snapshot.git?.published;
+        if (!commit || commit !== input.commit) throw new Error('Review the exact published result before applying it');
+        const restore = action === 'folder-restore';
+        if (!await services.confirm(restore ? 'Restore folder files from backup?' : 'Apply verified changes to your folder?',
+          `Commit ${commit}. Changed files are checked against the saved snapshot. Concurrent edits are preserved; backups stay in Rivytt data.`)) return view(row);
+        const result = await operation({ action: 'folder-apply', directory: row.folderRun, path: row.run.path,
+          repository: row.project, commit, restore });
+        conversations.message(row, 'system', `${restore ? 'Restored folder backup' : 'Applied verified folder changes'} (${result.files} files). Backup: ${result.backup}`, 'action');
+        return view(row);
+      } finally { projectBusy.delete(row.project); busy.delete(row.id); }
     }
     if (action === 'snapshot') return runtime(row, '');
     if (action === 'review-packet') {
@@ -54,7 +108,7 @@ module.exports = function workspace(services) {
       return runtime(row, '/review/' + input.task);
     }
     if (action === 'gate') return runtime(row, '/gate');
-    if (busy.has(row.id)) throw new Error('This conversation is still preparing a response');
+    if (busy.has(row.id) || projectBusy.has(row.project)) throw new Error('This project is still preparing a response or Source Control action');
     if (action === 'context') {
       if (row.run) throw new Error('The running plan has frozen context. Start a new task to change scope.');
       const selection = input.selection;
@@ -63,7 +117,7 @@ module.exports = function workspace(services) {
         if (!Array.isArray(selection?.[name]) || selection[name].length > 32 || selection[name].some(value => typeof value !== 'string' || value.length > 256)) throw new Error('Invalid context selection');
       }
       if (new Set([...selection.readPaths, ...selection.writePaths]).size > 24 || selection.checks.length > 16) throw new Error('Select at most 24 source files and 16 checks');
-      if ([...selection.readPaths, ...selection.writePaths].some(path => !info.files.includes(path)) || selection.checks.some(path => !info.checks.includes(path))) throw new Error('Context must use the discovered committed files');
+      if ([...selection.readPaths, ...selection.writePaths].some(path => !info.files.includes(path)) || selection.checks.some(path => !info.checks.includes(path))) throw new Error('Context must use the discovered eligible files');
       row.selection = selection; delete row.contextSuggestion; row.draft = undefined; row.revision++; conversations.save(); return view(row);
     }
     if (action === 'send') {
@@ -116,11 +170,13 @@ module.exports = function workspace(services) {
     if (action === 'approve-plan') {
       if (row.run || !row.draft?.plan || input.revision !== row.revision) throw new Error('Review the current plan before approving it');
       if (digest(row.draft.file) !== row.draft.hash) throw new Error('The draft changed after preview. Prepare a new plan.');
+      if (row.draft.folderDirectory) await operation({ action: 'folder-validate', directory: row.draft.folderDirectory, repository: row.project });
       if (!await services.confirm('Create this private run?', 'Approved baseline checks will run in a private copy. Start work afterward to execute tasks.')) return view(row);
       busy.add(row.id);
       try {
         row.pendingSubmission = { path: join(row.draft.directory, 'run'), approvedAt: Date.now(), base: row.draft.base,
-          planHash: createHash('sha256').update(JSON.stringify(row.draft.plan)).digest('hex') };
+          planHash: createHash('sha256').update(JSON.stringify(row.draft.plan)).digest('hex'),
+          ...(row.draft.folderDirectory && { folderDirectory: row.draft.folderDirectory }) };
         conversations.save();
         let run;
         try { run = await operation({ action: 'submit-draft', file: row.draft.file, directory: row.draft.directory }); }
@@ -132,6 +188,7 @@ module.exports = function workspace(services) {
         }
         const remembered = runStore.remember('state', run.directory, row.title);
         row.run = { kind: 'state', path: run.directory, runId: run.runId, historyId: remembered.id };
+        if (row.draft.folderDirectory) row.folderRun = row.draft.folderDirectory;
         delete row.pendingSubmission;
         conversations.message(row, 'system', 'Private run created. Baseline checks are recorded. Choose Start work to execute the plan.', 'run');
       } finally { busy.delete(row.id); conversations.save(); }
