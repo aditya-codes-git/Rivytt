@@ -1,6 +1,8 @@
-# Rivytt 0.3.2 conversation workspace
+# Rivytt 0.4.0 conversation workspace
 
 Open Rivytt from its desktop or Start Menu shortcut. Close an older window before opening the updated installation.
+
+Version 0.4.0 supports project folders without repositories and adds manual Source Control. See [folder projects and Source Control](folders-and-source-control.md) for snapshot application, restore, commits, branches, remotes, and boundaries.
 
 Version 0.3.2 uses a compact 40-pixel header. Application tools sit at the top left, with the Rivytt logo below in the rounded project sidebar. The sidebar toggle collapses it to an icon rail and remembers the choice. Native Windows caption controls share the header color. Drag empty header space to move the window; use the application menu button for File, Edit, and View commands. Existing keyboard shortcuts remain available.
 
@@ -11,11 +13,11 @@ The inspector opens and closes without remounting its content. A moving tab indi
 ## Start work
 
 1. Connect an existing ChatGPT login using the account button at the bottom left. Select the account explicitly in the composer.
-2. Choose a Git project and describe the change using **Plan change**. If context is missing, Rivytt suggests files locally. Review the suggestions in Context, choose independent Node checks, and approve the selection. No source is sent to a model during local scope suggestions.
+2. Choose a project folder and describe the change using **Plan change**. A repository is optional. If context is missing, Rivytt suggests files locally. Review the suggestions in Context, choose independent Node checks, and approve the selection. No source is sent to a model during local scope suggestions.
 3. Send the request. Review the proposed plan, exact changes, acceptance criteria, and dependencies in the conversation. Clarifications stay in the same thread.
 4. Approve the plan to create a private run. This runs approved baseline checks in an isolated copy. Choose **Start work** to execute tasks.
 5. Inspect completed changes and record independent review findings. Start work again to integrate and verify the combined result.
-6. Approve the exact verified commit, then start work to publish its private branch. Your original checkout remains preserved.
+6. Approve the exact verified commit, then start work to publish its private branch. Your original checkout or folder remains preserved. Folder runs then offer **Apply verified changes to folder**, with a separate approval and a restore backup.
 
 Use **Ask / discuss** for conversation without execution. A conversational response cannot approve, run, or publish a change. Typed composer drafts are saved locally. Model context uses recent messages, an original-request brief, approved files, and current run facts; it does not resend an unlimited transcript.
 
@@ -40,7 +42,7 @@ CSS glass was selected instead of adding a WebGL component kit. All controls wor
 
 ## Boundaries
 
-The supported editing workflow remains committed Git source, bounded edits, and tracked JavaScript Node checks. It is not a general framework/test-runner adapter. Scope changes invalidate unsubmitted plans; running plans retain frozen scope. Start another task to change an executing plan.
+The supported editing workflow uses committed Git source or eligible folder snapshots, bounded edits, and JavaScript Node checks. It is not a general framework/test-runner adapter. Scope changes invalidate unsubmitted plans; running plans retain frozen scope. Start another task to change an executing plan. Git is needed for private execution and manual Source Control, but your project folder does not need its own repository. Folder opening and discussion do not initialize Git.
 
 Cloud planning/discussion uses the selected ChatGPT login through Codex, with identity checks before and after generation. There is no API-key workflow. Imported local-only scheduler runs block cloud discussion of their context. Local model routing remains policy-based in the advanced scheduler tools.
 

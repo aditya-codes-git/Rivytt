@@ -19,7 +19,7 @@ cpSync(process.execPath, join(app, 'runtime', 'node.exe'));
 const metadata = JSON.parse(readFileSync('package.json', 'utf8'));
 writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'rivytt', productName: 'Rivytt', version: metadata.version,
   type: 'module', main: 'desktop/main.cjs' }, null, 2));
-writeFileSync(join(target, 'Readme.txt'), 'Open Rivytt.exe. Connect ChatGPT in Accounts, then choose New task.\r\nSelect a committed Git project, files and checks, describe the outcome, and review the plan.\r\nUse Start work after creating the run. Review completed changes before approving private publication.\r\nExport verified results and back up runs from Home.\r\nKeep this folder together. Git and Codex CLI remain prerequisites. No API key is required.\r\nThis release is unsigned. Automatic updates are not active.\r\n');
+writeFileSync(join(target, 'Readme.txt'), 'Open Rivytt.exe and choose a project folder. The folder does not need a Git repository.\r\nConnect ChatGPT in Accounts for planning and discussion. Choose source files and independent Node checks before execution.\r\nFolder runs use private snapshots. Apply a verified result explicitly; file backups support restore.\r\nUse Source Control for optional repository initialization, staging, commits, branches, push, fetch and fast-forward pull.\r\nKeep this folder together. Git is required for private execution and Source Control; Codex CLI is required for ChatGPT workers. No API key is required.\r\nThis release is unsigned. Automatic updates are not active.\r\n');
 console.log(join(target, 'Rivytt.exe'));
 const files = [];
 function inventory(directory, prefix = '') {

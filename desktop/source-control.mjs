@@ -24,7 +24,7 @@ export class ManualGit {
   run(args, { allow = [0], input, network = false } = {}) {
     const env = { ...operatorEnvironment(true), GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never', GIT_OPTIONAL_LOCKS: '0', GIT_NO_REPLACE_OBJECTS: '1' };
     if (process.env.SSH_AUTH_SOCK) env.SSH_AUTH_SOCK = process.env.SSH_AUTH_SOCK;
-    const result = spawnSync(this.executable, ['--no-optional-locks', '-c', 'core.hooksPath=NUL', '-c', 'core.fsmonitor=false',
+    const result = spawnSync(this.executable, ['--no-optional-locks', '--literal-pathspecs', '-c', 'core.hooksPath=NUL', '-c', 'core.fsmonitor=false',
       '-c', 'commit.gpgSign=false', '-c', 'protocol.ext.allow=never', '-c', 'protocol.allow=never',
       '-c', 'protocol.file.allow=always', '-c', 'protocol.https.allow=always', '-c', 'protocol.http.allow=always', '-c', 'protocol.ssh.allow=always',
       ...this.filterKeys.flatMap(key => ['-c', key + '=' + (key.endsWith('.required') ? 'false' : '')]), ...args],

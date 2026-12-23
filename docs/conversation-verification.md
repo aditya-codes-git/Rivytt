@@ -1,5 +1,29 @@
 # Conversation workspace verification
 
+## 0.4.0 folder projects and manual Source Control
+
+Seven backend regressions passed: existing Git discovery and lifecycle/export/backup/restore, conversation/provider boundaries, manual Source Control, folder inventory, and full non-Git folder execution/application. Folder tests inject an interruption after a file write, resume from the durable journal, reject concurrent owner changes, restore original bytes, and verify that no owner `.git` was created. Manual tests cover initial commits, edited-file unstaging before the first commit, branches, stale status, discard backups, push, fast-forward pull, and rejection of diverged push/pull. All remotes are local fixture bare repositories; external hosting authentication was not exercised.
+
+Four capability/provider checks additionally passed, including native project binding, cancelled-push reporting, invalidating unsubmitted plans, lock release after failure, and the existing ChatGPT identity/API-key boundary. The final manual test passed after credential-safe Git error/preview changes, the unborn-unstage correction, and literal path handling. A separate literal-filename regression passed for staging, unstaging and discarding names containing bracket and exclusion characters without changing neighboring files. Its initial fixture incorrectly placed backups inside the working tree; the stale-state guard correctly rejected that fixture, and the corrected fixture uses an external backup directory. Bare repositories were separately checked and rejected as project working folders.
+
+Installed acceptance passed the full folder conversation, plan, baseline, task execution, independent fixture reviews, exact-commit approval, private publication, explicit apply, restore, and history reopening. It then exercised Source Control through its visible controls: optional initialization, staging, commit, branch creation, remote addition, push, fetch, and pull. Original folder files were restored, with no repository created in that folder. Source Control used a separate manual fixture. Automated axe checks reported zero violations on all seven audited screens, retaining one incomplete item per screen for human review.
+
+The packaging pass removed a duplicate obsolete Git-required warning and updated the bundled Readme. A focused installed smoke check opened a plain folder, confirmed optional initialization and absent owner Git metadata, and passed its accessibility checks. Full installed acceptance was repeated on the final build after literal-path hardening. Fixture proposals are offline; these checks do not claim a fresh live model-generated edit or an external-host push.
+
+- [Backend regressions](../.desktop/verification/folder-source-final-backend.log)
+- [Capability and provider checks](../.desktop/verification/source-capabilities.log)
+- [Final manual Git regression](../.desktop/verification/source-manual-final.log)
+- [Literal-filename regression](../.desktop/verification/source-literal-final.log)
+- [Folder crash/conflict/restore evidence](../.desktop/verification/folder-lifecycle.json)
+- [Installed full workflow](../.desktop/verification/folder-source-installed.json)
+- [Full-workflow installation](../.desktop/verification/folder-source-workflow-install.json)
+- [Earlier documentation-packaging equivalence checkpoint](../.desktop/verification/folder-source-equivalence.json)
+- [Final installed folder opening](../.desktop/verification/folder-open-installed.json)
+- [Current installation and shortcuts](../.desktop/verification/folder-source-delivery.json)
+- [Source Control preview](../.desktop/verification/folder-source-staged.png)
+
+See [folder projects and Source Control](folders-and-source-control.md) for supported operations and boundaries. The original checkout remains protected for Git agent runs; manual Source Control deliberately changes the selected checkout. Git is still an execution dependency, not a project-opening prerequisite. No source code or user data from IPShakti was used.
+
 ## 0.3.2 appearance and layout
 
 The installed 0.3.2 build passed the safe-fixture lifecycle through exact-commit review and publication, preserving original checkout files and the Git index. Additional checks cover the 40-pixel draggable header, application tools on the left, the logo inside a rounded sidebar, collapse persistence across reload, and dark-theme persistence. Inspector toggles retain the same DOM element; the hidden inspector is inert. Every selected tab retained its text color under native pointer hover. Emulated system reduced motion disabled both grid transitions and the moving tab indicator. Effects-off and 200% zoom checks also passed.

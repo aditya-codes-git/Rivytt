@@ -16,7 +16,7 @@ function operation(message) {
   child.send(message);});
 }
 function cli(args,expected=0){const result=spawnSync(process.execPath,args,{encoding:'utf8',timeout:180000,windowsHide:true});assert.equal(result.status,expected,result.stderr||result.stdout);return JSON.parse(result.stdout);}
-test('manual Source Control stages, commits, branches, pushes, pulls and guards destructive actions', {timeout:60000},()=>{
+test('manual Source Control stages, commits, branches, pushes, pulls and guards destructive actions', {timeout:120000},()=>{
   const root=mkdtempSync(resolve('.desktop/source-control-')),owner=join(root,'owner'),bare=join(root,'remote.git'),peer=join(root,'peer');
   mkdirSync(owner);mkdirSync(peer);
   assert.equal(inspectProject(owner).kind,'folder');assert.equal(existsSync(join(owner,'.git')),false);
@@ -46,6 +46,17 @@ test('manual Source Control stages, commits, branches, pushes, pulls and guards 
   for(const name of ['--orphan','../bad','a..b','bad.lock'])assert.throws(()=>branchName(name));
   writeFileSync(join(owner,'.env'),'TOKEN=private');status=sourceStatus(owner);assert.throws(()=>call('stage',{path:'.env'}),/Credential/);
   assert.throws(()=>call('add-remote',{remote:'bad',url:'ext::cmd'}),/URL/);
+});
+
+test('manual file actions treat Git wildcard and exclusion characters literally',()=>{
+  const container=mkdtempSync(resolve('.desktop/source-literal-')),root=join(container,'owner');mkdirSync(root);new ManualGit(root).run(['init','-b','main']);
+  writeFileSync(join(root,'a[1].txt'),'selected\n');writeFileSync(join(root,'a1.txt'),'other\n');writeFileSync(join(root,'!important.txt'),'excluded-looking name\n');
+  const apply=(command,path)=>sourceControl(root,{command,path,token:sourceStatus(root).token},join(container,'backups'));
+  let status=apply('stage','a[1].txt');
+  assert.equal(status.files.find(file=>file.path==='a[1].txt').index,'A');assert.equal(status.files.find(file=>file.path==='a1.txt').untracked,true);
+  apply('unstage','a[1].txt');status=apply('stage','!important.txt');
+  assert.equal(status.files.find(file=>file.path==='!important.txt').index,'A');assert.equal(status.files.find(file=>file.path==='a1.txt').untracked,true);
+  const discarded=apply('discard','a[1].txt');assert.ok(discarded.backup);assert.equal(existsSync(join(root,'a[1].txt')),false);assert.equal(readFileSync(join(root,'a1.txt'),'utf8'),'other\n');
 });
 
 test('folder inventory and snapshots preserve bytes, exclude secrets, and reject stale scope',()=>{

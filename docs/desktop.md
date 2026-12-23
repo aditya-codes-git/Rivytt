@@ -1,6 +1,6 @@
 # Windows desktop app
 
-Version 0.3.0 opens the conversation workspace. See the [current user guide](conversation-workspace.md) and [verification evidence](conversation-verification.md). The menus below also expose the existing advanced views.
+Version 0.4.0 opens the conversation workspace with optional project Git and manual Source Control. See the [current user guide](conversation-workspace.md), [folder and Git guide](folders-and-source-control.md), and [verification evidence](conversation-verification.md). The menus below also expose the existing advanced views.
 
 Open `dist/Rivytt/Rivytt.exe`. Keep the entire `Rivytt` folder together. The portable build includes Electron and Node.js 26. Git and the signed-in Codex CLI remain prerequisites for their workers.
 

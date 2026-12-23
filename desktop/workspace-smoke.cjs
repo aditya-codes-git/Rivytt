@@ -102,6 +102,14 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
     dialog.showMessageBox = async () => ({response:0});
     await click('Choose a project');
     await wait('document.querySelector("#composer")&&!document.querySelector("#composer").disabled');
+    if(setupSmoke.folderOpenOnly){
+      if(existsSync(join(setupSmoke.repository,'.git')))throw new Error('Opening a folder initialized Git');
+      if(await evaluate('document.querySelector(".inspector-body").textContent.includes("Commit JavaScript")'))throw new Error('Obsolete Git requirement text remains');
+      await evaluate('document.querySelector(".topbar button[aria-label=\\"Source Control\\"]").click();true');
+      await wait('[...document.querySelectorAll("button")].some(item=>item.textContent.trim()==="Initialize repository"&&!item.disabled)');
+      await audit('folder-open-source-control');await capture('folder-open');phase('folder-open-no-git-requirement');
+      writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,ownerGitCreated:false,phases,accessibility,captureWarnings},null,2));return;
+    }
     if (setupSmoke.importProfiles) {
       await click('Connect ChatGPT');await click('Find existing logins');
       await wait('document.querySelectorAll(".account-row").length===2');
