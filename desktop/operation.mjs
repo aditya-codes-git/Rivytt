@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { readAccount } from '../src/codex-profile.ts';
 import { findCodex, propose, reply, proposalSchema } from '../src/planner/provider.ts';
-import { readGoogleAccount, generateGoogle, findAntigravity } from '../src/antigravity.ts';
+import { readGoogleAccount, generateGoogle, findAntigravity, googleEnvironment } from '../src/antigravity.ts';
 import { compileDraft, parseScope, planningContext } from '../src/planner/draft.ts';
 import { discover } from '../src/planner/repository.ts';
 import { loadDraft } from '../src/planner/cli.ts';
@@ -43,6 +43,8 @@ process.once('message', async message => {
       }else result = await reply(context, message.profile);
     } else if(message.action==='antigravity-account'){
       result=await readGoogleAccount();
+    } else if(message.action==='antigravity-login-config'){
+      result={launcher:findAntigravity(),env:googleEnvironment(message.home)};
     } else if (message.action === 'source-control') {
       result = sourceControl(message.repository, message.input, join(message.projects, 'source-backups'));
     } else if (message.action === 'folder-validate') {

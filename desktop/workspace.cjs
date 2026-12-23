@@ -141,7 +141,7 @@ module.exports = function workspace(services) {
         if (row.title === 'New task') row.title = input.text.trim().slice(0, 100);
         pending = conversations.message(row, 'assistant', input.mode === 'plan' ? 'Preparing a scoped plan…' : 'Thinking…');
         pending.status = 'pending'; conversations.save();
-        pending.provider=profile?.provider||'codex';
+        pending.provider=input.proposal?'imported':profile?.provider||'codex';
         if (input.mode === 'ask') {
           const result = await operation({ action: 'chat', repository: row.importedScheduler ? undefined : row.project,
             name: row.name, messages: history(row).filter(message => message.text !== pending.text), selection: row.selection, profile,

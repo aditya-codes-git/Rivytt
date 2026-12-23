@@ -171,6 +171,23 @@ function registerDesktopActions() {
   });
   handle('profiles', showProfiles);
   handle('connect-antigravity',async()=>rememberProfile(await operation({action:'antigravity-account'})));
+  handle('begin-google-login',async()=>{
+    if(['waiting','verifying'].includes(login?.state))throw new Error('Finish or cancel the current sign-in');
+    if(Object.keys(profiles).length>=8)throw new Error('Remove an account before adding another');
+    const home=join(app.getPath('userData'),'google-login',randomUUID());mkdirSync(home,{recursive:true});
+    const config=await operation({action:'antigravity-login-config',home});
+    const child=spawn(config.launcher.executable,[...config.launcher.args,'login'],{cwd:home,env:config.env,windowsHide:true,shell:false,stdio:['ignore','ignore','ignore']});
+    const current=login={child,provider:'antigravity',state:'waiting',url:'',code:''};
+    current.timer=setTimeout(()=>{stopLogin();current.state='expired';},10*60*1000);
+    child.once('error',()=>{clearTimeout(current.timer);current.state='failed';});
+    child.once('close',async code=>{
+      clearTimeout(current.timer);if(current.state!=='waiting')return;if(code!==0){current.state='failed';return;}current.state='verifying';
+      try{while(operationBusy&&current.state==='verifying')await new Promise(resolve=>setTimeout(resolve,250));
+        if(current.state!=='verifying')return;const verified=await operation({action:'antigravity-account'});
+        if(current.state==='verifying'){rememberProfile(verified);current.state='complete';}
+      }catch{current.state='failed';}
+    });return {state:current.state};
+  });
   const workspace = createWorkspace({ conversations, runStore, operation, open, profiles: () => profiles,
     projects: join(app.getPath('userData'), 'projects'),
     chooseProject: async () => {
@@ -262,7 +279,7 @@ function registerDesktopActions() {
     });
     return { state: currentLogin.state };
   });
-  handle('login-status', () => ({ state: login?.state || 'idle', code: login?.code || '', url: login?.url || '' }));
+  handle('login-status', () => ({ state: login?.state || 'idle', provider:login?.provider||'codex', code: login?.code || '', url: login?.url || '' }));
   handle('cancel-login', () => { stopLogin(); return true; });
   handle('login-browser', async () => {
     if (login?.state !== 'waiting' || login.url !== 'https://auth.openai.com/codex/device') throw new Error('Wait for the sign-in link');

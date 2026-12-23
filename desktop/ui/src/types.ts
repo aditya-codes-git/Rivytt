@@ -1,9 +1,9 @@
-export type Profile = { id: string; name: string; plan: string; verifiedAt?: number };
+export type Profile = { id: string; name: string; plan: string; provider?:'codex'|'antigravity';verifiedAt?: number };
 export type Selection = { readPaths: string[]; writePaths: string[]; newPaths: string[]; checks: string[]; allowDelete?: boolean };
 export type Edit = { path: string; before: string | null; after: string | null };
 export type Task = { id: string; goal?: string; dependsOn: string[]; checks?: string[]; edits?: Edit[] };
 export type Plan = { base: string; plan: { tasks: Task[]; finalChecks: string[] } | null; intents: Record<string,{goal:string;acceptance:string[]}>; questions: string[] };
-export type Message = { id:string;role:string;text:string;kind:string;at:number;status?:string;plan?:Plan;revision?:number };
+export type Message = { id:string;role:string;text:string;kind:string;at:number;status?:string;plan?:Plan;revision?:number;provider?:string };
 export type Conversation = { id:string;name:string;title:string;messages:Message[];selection:Selection;revision:number;busy:boolean;hasRun:boolean;plan?:Plan; importedScheduler?:boolean;contextSuggestion?:Selection;folderMode?:boolean;folderApplication?:{state:string;commit:string;files:number} };
 export type Recent = {id:string;title:string;name?:string;kind?:string;updatedAt:number};
 export type Repository = {root:string;base:string;branch:string;dirty:boolean;files:string[];checks:string[];truncated:boolean;kind:'folder'|'git';git:boolean;unborn:boolean};
@@ -16,7 +16,8 @@ export type Packet = {task:string;commit:string;packetHash:string;diff:string;re
 export type Desktop = { windowTheme:(theme:'dark'|'light')=>Promise<void>;applicationMenu:()=>Promise<void>;workspace:(input:Record<string,unknown>)=>Promise<unknown>;profiles:()=>Promise<Profile[]>;recent:()=>Promise<Recent[]>;
   importProfiles:()=>Promise<Profile[]>;addProfile:()=>Promise<Profile[]|null>;renameProfile:(id:string,name:string)=>Promise<Profile[]>;
   verifyProfile:(id:string)=>Promise<Profile[]>;forgetProfile:(id:string)=>Promise<Profile[]>;
-  beginLogin:()=>Promise<unknown>;loginStatus:()=>Promise<{state:string;url:string;code:string}>;cancelLogin:()=>Promise<unknown>;loginBrowser:()=>Promise<unknown>;
-  readiness:()=>Promise<{git:boolean;codex:boolean;node:string;ollama:string[]}>;advanced:()=>Promise<unknown>;restore:()=>Promise<unknown>;
+  connectAntigravity:()=>Promise<Profile[]>;beginGoogleLogin:()=>Promise<unknown>;
+  beginLogin:()=>Promise<unknown>;loginStatus:()=>Promise<{state:string;url:string;code:string;provider?:string}>;cancelLogin:()=>Promise<unknown>;loginBrowser:()=>Promise<unknown>;
+  readiness:()=>Promise<{git:boolean;codex:boolean;antigravity:boolean;node:string;ollama:string[]}>;advanced:()=>Promise<unknown>;restore:()=>Promise<unknown>;
   backup:(id:string)=>Promise<{archive:string}|null>;exportResult:(id:string)=>Promise<{file:string}|null>};
 declare global { interface Window { rivyttDesktop:Desktop } }

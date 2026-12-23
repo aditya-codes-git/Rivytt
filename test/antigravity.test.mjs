@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, unlinkSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { generateGoogle, readGoogleAccount, AntigravityEvents, googleEnvironment } from '../src/antigravity.ts';
@@ -39,15 +39,23 @@ test('Google OAuth provider pins identity, isolates settings, strips API keys an
     assert.equal((await readGoogleAccount({launcher:f.launcher})).account,account);
     assert.deepEqual((await generateGoogle({request:'Return a reply'},schema,account,{launcher:f.launcher})).value,{answer:'GOOGLE_OK'});
     assert.ok(readFileSync(f.marker,'utf8').includes('"event":"user"'));
-    writeFileSync(f.mode,JSON.stringify({after:true}));await assert.rejects(generateGoogle({},schema,account,{launcher:f.launcher}),/account changed/);
+    unlinkSync(f.marker);writeFileSync(f.mode,JSON.stringify({after:true}));await assert.rejects(generateGoogle({},schema,account,{launcher:f.launcher}),/account changed during/);
     writeFileSync(f.mode,JSON.stringify({api:true}));await assert.rejects(generateGoogle({},schema,account,{launcher:f.launcher}),/Google OAuth/);
     writeFileSync(f.mode,JSON.stringify({quota:true}));await assert.rejects(generateGoogle({},schema,account,{launcher:f.launcher}),error=>error.kind==='blocked_capacity');
     writeFileSync(f.mode,JSON.stringify({tool:true}));await assert.rejects(generateGoogle({},schema,account,{launcher:f.launcher}),/stopped|Invalid/);
   }finally{for(const key of Object.keys(values))if(old[key]===undefined)delete process.env[key];else process.env[key]=old[key];}
   const stream=new AntigravityEvents();assert.throws(()=>stream.push(Buffer.from('{"event":"init","init":{"permission_mode":"always-proceed"}}\n')),/strict/);
+  const capacity=new AntigravityEvents();capacity.push(Buffer.from('{"event":"result","result":{"status":"ERROR","error":"quota exhausted"}}\n'));assert.throws(()=>capacity.finish(),error=>error.kind==='blocked_capacity');
+  const unicode=new AntigravityEvents();for(const byte of Buffer.from('{"event":"init","init":{"permission_mode":"strict"}}\n{"event":"result","result":{"status":"SUCCESS","response":"{\\"answer\\":\\"हाय 😀\\"}"}}\n'))unicode.push(Buffer.from([byte]));assert.deepEqual(unicode.finish(),{answer:'हाय 😀'});
+  const wrapped=new AntigravityEvents(),initial={answer:'Plain reply'},outer={answer:JSON.stringify(initial)};
+  wrapped.push(Buffer.from(JSON.stringify({event:'init',init:{permission_mode:'strict'}})+'\n'+JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify(initial)+'\n'+JSON.stringify(outer),structured_output:outer}})+'\n'));assert.deepEqual(wrapped.finish(),initial);
+  const intentional=new AntigravityEvents(),literal={answer:'{"answer":"User-requested JSON"}'};
+  intentional.push(Buffer.from(JSON.stringify({event:'init',init:{permission_mode:'strict'}})+'\n'+JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify(literal),structured_output:literal}})+'\n'));assert.deepEqual(intentional.finish(),literal);
   const duplicate=new AntigravityEvents();duplicate.push(Buffer.from('{"event":"init","init":{"permission_mode":"strict"}}\n{"event":"result","result":{"status":"SUCCESS","response":"{}"}}\n'));
   assert.throws(()=>duplicate.push(Buffer.from('{"event":"result","result":{}}\n')),/after/);
   assert.equal(googleEnvironment(f.root).GEMINI_API_KEY,undefined);
+  const cancelled=new AbortController();cancelled.abort();await assert.rejects(generateGoogle({},schema,account,{launcher:f.launcher,signal:cancelled.signal}),error=>error.kind==='cancelled');
+  await assert.rejects(generateGoogle({},schema,account,{launcher:f.launcher,timeoutMs:0}),error=>error.kind==='timed_out');
 });
 
 test('Antigravity reasoning works with no Codex policy, records account evidence and cannot dispatch in local-only runs',async()=>{

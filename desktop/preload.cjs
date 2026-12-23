@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('rivyttDesktop', {
   addProfile: () => ipcRenderer.invoke('desktop:add-profile'),
   profiles: () => ipcRenderer.invoke('desktop:profiles'),
   connectAntigravity: () => ipcRenderer.invoke('desktop:connect-antigravity'),
+  beginGoogleLogin: () => ipcRenderer.invoke('desktop:begin-google-login'),
   importProfiles: () => ipcRenderer.invoke('desktop:import-profiles'),
   draft: value => ipcRenderer.invoke('desktop:draft', value),
   submitDraft: () => ipcRenderer.invoke('desktop:submit-draft'),
