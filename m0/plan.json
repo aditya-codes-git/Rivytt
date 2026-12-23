@@ -1,0 +1,7 @@
+{
+  "tasks": [
+    { "id": "api", "dependsOn": [], "path": "api.mjs", "before": "feature('home', 'Home')", "after": "feature('home', 'Home'), feature('reports', 'Reports')" },
+    { "id": "web", "dependsOn": [], "path": "web.mjs", "before": "({ label }) => label", "after": "({ id, label }) => id === 'home' ? label.toUpperCase() : label" },
+    { "id": "verify", "dependsOn": ["api", "web"] }
+  ]
+}

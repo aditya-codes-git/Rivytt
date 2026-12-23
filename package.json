@@ -1,0 +1,32 @@
+{
+  "name": "rivytt",
+  "version": "0.3.2",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26 <27"
+  },
+  "scripts": {
+    "desktop": "npm run ui:build && electron desktop/main.cjs",
+    "desktop:build": "npm run ui:build && node desktop/build.mjs",
+    "ui:build": "node desktop/ui-assets.mjs && vite build --config desktop/ui/vite.config.ts && tsc --project desktop/ui/tsconfig.json",
+    "rivytt": "node src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts test/*.test.mjs",
+    "test:host": "node --test test/host.test.ts"
+  },
+  "devDependencies": {
+    "@fontsource-variable/urbanist": "5.3.1",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "axe-core": "4.14.1",
+    "electron": "45.8.2",
+    "typescript": "7.1.2",
+    "vite": "8.4.5"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

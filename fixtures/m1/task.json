@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "id": "fixture-read",
+  "goal": "Read the fixture value and verify the fixture independently.",
+  "readPaths": ["value.txt"],
+  "writePaths": [],
+  "requiredCapabilities": ["command"],
+  "timeoutMs": 8000,
+  "checks": ["verify_fixture"],
+  "input": { "adapter": "deterministic", "command": "read_fixture" }
+}

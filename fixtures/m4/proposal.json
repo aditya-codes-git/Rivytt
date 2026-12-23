@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "questions": [],
+  "tasks": [
+    {
+      "id": "api", "goal": "Use the updated item count.", "acceptance": ["The API returns two items."],
+      "dependsOn": [], "readPaths": ["api.mjs"], "checks": ["api.test.mjs"],
+      "edits": [{ "path": "api.mjs", "after": "export function count() {\n  return 2;\n}\n" }]
+    },
+    {
+      "id": "web", "goal": "Display the item count.", "acceptance": ["Two items display as Items 2."],
+      "dependsOn": ["api"], "readPaths": ["web.mjs"], "checks": ["web.test.mjs"],
+      "edits": [{ "path": "web.mjs", "after": "export function format(count) {\n  return `Items ${count}`;\n}\n" }]
+    },
+    {
+      "id": "notes", "goal": "Record the display behavior.", "acceptance": ["The text note records the new item label."],
+      "dependsOn": ["web"], "readPaths": [], "checks": ["web.test.mjs"],
+      "edits": [{ "path": "notes.txt", "after": "The item label is Items.\n" }]
+    }
+  ]
+}

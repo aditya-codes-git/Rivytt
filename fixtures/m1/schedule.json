@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "maxParallel": 2,
+  "tasks": [
+    {
+      "task": {
+        "version": 1, "id": "fixture-read", "goal": "Read the fixture value.",
+        "readPaths": ["value.txt"], "writePaths": [], "requiredCapabilities": ["command"],
+        "timeoutMs": 8000, "checks": ["verify_fixture"],
+        "input": { "adapter": "deterministic", "command": "read_fixture" }
+      }
+    },
+    {
+      "task": {
+        "version": 1, "id": "fixture-review", "goal": "Run a separate fixture worker.",
+        "readPaths": [], "writePaths": [], "requiredCapabilities": ["fixture"],
+        "timeoutMs": 8000, "checks": ["verify_fixture"],
+        "input": { "adapter": "fake", "scenario": "success" }
+      }
+    },
+    {
+      "dependsOn": ["fixture-read", "fixture-review"],
+      "task": {
+        "version": 1, "id": "fixture-final", "goal": "Verify the fixture after both prerequisites pass.",
+        "readPaths": ["value.txt"], "writePaths": [], "requiredCapabilities": ["fixture"],
+        "timeoutMs": 8000, "checks": ["verify_fixture"],
+        "input": { "adapter": "fake", "scenario": "success" }
+      }
+    }
+  ]
+}

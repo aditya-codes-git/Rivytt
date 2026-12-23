@@ -1,0 +1,7 @@
+{
+  "readPaths": ["api.mjs", "web.mjs"],
+  "writePaths": ["api.mjs", "web.mjs", "notes.txt"],
+  "checks": ["api.test.mjs", "web.test.mjs"],
+  "finalChecks": ["integration.test.mjs", "release.test.mjs"],
+  "maxParallel": 2
+}

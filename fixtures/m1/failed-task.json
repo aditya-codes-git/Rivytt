@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "id": "fixture-false-success",
+  "goal": "Exercise the independent verification failure path.",
+  "readPaths": ["value.txt"],
+  "writePaths": [],
+  "requiredCapabilities": ["fixture"],
+  "timeoutMs": 8000,
+  "checks": ["intentional_failure"],
+  "input": { "adapter": "fake", "scenario": "success" }
+}

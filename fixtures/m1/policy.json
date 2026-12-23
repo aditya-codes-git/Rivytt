@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "workspace": ".",
+  "maxTimeoutMs": 10000,
+  "maxOutputBytes": 16384,
+  "commands": {
+    "read_fixture": { "executable": "node", "args": ["-e", "process.stdout.write(require('node:fs').readFileSync('value.txt', 'utf8'))"] }
+  },
+  "checks": {
+    "verify_fixture": {
+      "command": { "executable": "node", "args": ["check.mjs"] },
+      "stdoutEquals": "M1_FIXTURE_OK"
+    },
+    "intentional_failure": {
+      "command": { "executable": "node", "args": ["check.mjs"] },
+      "stdoutEquals": "DIFFERENT_VALUE"
+    }
+  }
+}

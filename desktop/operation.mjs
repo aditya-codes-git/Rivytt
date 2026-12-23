@@ -1,0 +1,123 @@
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { randomUUID, createHash } from 'node:crypto';
+import { readAccount } from '../src/codex-profile.ts';
+import { findCodex, propose, reply } from '../src/planner/provider.ts';
+import { compileDraft, parseScope, planningContext } from '../src/planner/draft.ts';
+import { discover } from '../src/planner/repository.ts';
+import { loadDraft } from '../src/planner/cli.ts';
+import { submitGit } from '../src/git/cli.ts';
+import { parsePolicy, readJson } from '../src/contract.ts';
+import { parsePlan } from '../src/scheduler/plan.ts';
+import { Journal } from '../src/scheduler/journal.ts';
+import { writeNewJson } from '../src/git/state.ts';
+import { redact, safeText } from '../src/security.ts';
+import { findGit, Git } from '../src/git/repository.ts';
+import { readGitRun, IntegrationJournal } from '../src/git/state.ts';
+import { readEvidence } from '../src/git/quality.ts';
+import { createArchive, readArchive, restoreArchive } from '../src/ops/archive.ts';
+import { chatgptEnvironment } from '../src/codex-auth.ts';
+import { inspectProject, guidedScope, suggestContext } from './project.mjs';
+
+process.once('message', async message => {
+  try {
+    let result;
+    if (message.action === 'chat') {
+      if (!message.profile) throw new Error('Select a connected ChatGPT account');
+      if (!Array.isArray(message.messages) || message.messages.length > 8 || message.messages.some(item => typeof item.text !== 'string' || !safeText(item.text))) throw new Error('Conversation contains sensitive or invalid text');
+      if (message.brief && !safeText(JSON.stringify(message.brief))) throw new Error('Conversation summary contains sensitive text');
+      const repo = message.repository ? discover(message.repository) : undefined;
+      const paths = [...new Set([...(message.selection?.readPaths ?? []), ...(message.selection?.writePaths ?? [])])];
+      if (paths.length > 24) throw new Error('Select at most 24 context files');
+      const sources = paths.map(path => { if (!repo) throw new Error('No project context selected'); return repo.read(path); });
+      if (sources.reduce((total, item) => total + Buffer.byteLength(item.text), 0) > 65536) throw new Error('Selected context exceeds 64 KiB');
+      result = await reply({ project: message.name, messages: message.messages, brief: message.brief, sources, execution: message.execution }, message.profile);
+    } else if (message.action === 'context-suggestion') {
+      result = suggestContext(message.repository, message.goal);
+    } else if (message.action === 'run-info') {
+      const run = readGitRun(message.path); result = { repository: run.repository, runId: run.runId, base: run.base,
+        planHash: createHash('sha256').update(JSON.stringify(run.plan)).digest('hex') };
+    } else if (message.action === 'repository') {
+      result = inspectProject(message.repository);
+    } else if (message.action === 'readiness') {
+      const available = lookup => { try { lookup(); return true; } catch { return false; } };
+      let ollama = [];
+      try {
+        const response = await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(2000), redirect: 'error' });
+        const text = await response.text();
+        if (text.length < 256 * 1024 && response.ok) ollama = JSON.parse(text).models?.slice(0, 20).map(model => String(model.name).slice(0, 100)) ?? [];
+      } catch { /* Ollama is optional and never falls back to a cloud endpoint. */ }
+      result = { git: available(findGit), codex: available(findCodex), node: process.versions.node, ollama };
+    } else if (message.action === 'login-config') {
+      result = { launcher: findCodex(), env: chatgptEnvironment() };
+    } else if (message.action === 'export') {
+      const run = readGitRun(message.path), journal = new IntegrationJournal(run.state);
+      try {
+        const promotion = journal.promotion(), gate = journal.gate();
+        const git = new Git(run.state, run.git, run.stamp);
+        if (!promotion?.done || !gate || gate.verdict !== 'passed' || gate.commit !== promotion.new_oid
+          || git.readRef(run.branch) !== promotion.new_oid) throw new Error('Publish a verified result before exporting it');
+        readEvidence(run.state, JSON.parse(gate.evidence));
+        const bytes = git.git(['archive', '--format=zip', promotion.new_oid]).stdout;
+        writeFileSync(message.destination, bytes, { flag: 'wx', mode: 0o600 });
+        result = { file: message.destination, commit: promotion.new_oid, bytes: bytes.length };
+      } finally { journal.close(); }
+    } else if (message.action === 'backup') {
+      result = createArchive(message.path, message.destination, message.kind === 'state' ? 'git' : 'scheduler');
+    } else if (message.action === 'verify-backup') {
+      const archive = readArchive(message.path);
+      result = { original: archive.manifest.original, kind: archive.manifest.kind, files: archive.manifest.files.length, bytes: archive.bytes };
+    } else if (message.action === 'restore') {
+      result = restoreArchive(message.path, message.destination);
+    } else if (message.action === 'profile') {
+      const launcher = findCodex();
+      const home = realpathSync(message.home);
+      const account = await readAccount(launcher, home, message.credentials);
+      result = { home, account: account.account, plan: account.plan, credentials: message.credentials, launcher };
+    } else if (message.action === 'draft') {
+      const repo = discover(message.repository);
+      const inputScope = message.selection ? guidedScope(message.selection) : message.scope;
+      const approvedScope = { ...inputScope, quality: inputScope.quality ?? {
+        requirements: message.goal.match(/[\s\S]{1,1024}/g)?.filter(value => value.trim()) ?? [],
+        contractChecks: inputScope.finalChecks, frozenPaths: [], maxRepairs: 3,
+      } };
+      const scope = parseScope(approvedScope, repo);
+      const proposal = message.proposal ?? await propose({ ...planningContext(repo, message.goal, scope), conversation: message.history ?? [] }, undefined, { profile: message.profile });
+      const draft = compileDraft(repo, message.goal, scope, proposal, message.proposal ? 'imported' : 'codex-chatgpt');
+      const directory = join(message.projects, randomUUID());
+      mkdirSync(directory, { recursive: true });
+      const file = join(directory, 'draft.json');
+      writeNewJson(file, draft);
+      result = { file, directory, base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions, request: draft.request };
+    } else if (message.action === 'submit-draft') {
+      const draft = loadDraft(message.file);
+      result = submitGit(join(message.directory, 'run'), draft.repository, draft.plan, draft);
+    } else if (message.action === 'submit-schedule') {
+      const raw = readJson(message.policyFile);
+      const original = parsePolicy(raw, message.policyFile);
+      const used = message.plan.tasks.filter(row => row.task?.input?.adapter === 'codex' || row.task?.input?.workload === 'reasoning')
+        .map(row => row.task.input.profile).filter(Boolean);
+      const configured = Object.fromEntries([...new Set(used)].map(id => {
+        const profile = message.profiles?.[id] ?? raw.codexProfiles?.[id];
+        if (!profile) throw new Error('Unknown task login profile');
+        return [id, { home: profile.home, account: profile.account, credentials: profile.credentials }];
+      }));
+      const launcher = original.codex ?? (used.length ? findCodex() : undefined);
+      const policyFile = message.database + '.policy.json';
+      const pinned = { ...raw, workspace: original.workspace, commands: Object.fromEntries(original.commands),
+        checks: Object.fromEntries(original.checks), ...(launcher && { codex: launcher.args.length
+          ? { nodeEntry: launcher.args[0] } : { nativeExecutable: launcher.executable } }),
+        ...(used.length && { codexProfiles: configured }) };
+      const policy = parsePolicy(pinned, policyFile);
+      const plan = parsePlan(message.plan, policy);
+      writeNewJson(policyFile, pinned);
+      const journal = new Journal(message.database);
+      try { result = { database: message.database, runId: journal.submit(plan, pinned, policyFile, policy.workspace) }; }
+      finally { journal.close(); }
+    } else throw new Error('Unknown desktop operation');
+    await new Promise((resolve, reject) => process.send({ result }, error => error ? reject(error) : resolve()));
+  } catch (error) {
+    if (process.connected) await new Promise(resolve => process.send({ error: redact(error.message).slice(0, 1000) }, () => resolve()));
+  }
+  finally { if (process.connected) process.disconnect(); }
+});

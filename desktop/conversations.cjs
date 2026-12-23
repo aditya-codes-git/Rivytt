@@ -1,0 +1,44 @@
+const { existsSync, readFileSync, writeFileSync, renameSync, statSync, openSync, closeSync, fsyncSync } = require('node:fs');
+const { randomUUID } = require('node:crypto');
+const { basename } = require('node:path');
+
+module.exports = class Conversations {
+  constructor(file) {
+    this.file = file;
+    this.rows = [];
+    if (existsSync(file)) {
+      if (statSync(file).size > 16 * 1024 * 1024) throw new Error('Conversation archive exceeds its size limit');
+      const stored = JSON.parse(readFileSync(file, 'utf8'));
+      if (stored.version !== 1 || !Array.isArray(stored.conversations)) throw new Error('Unsupported conversation archive; existing data was preserved');
+      this.rows = stored.conversations;
+      for (const row of this.rows) for (const message of row.messages) if (message.status === 'pending') {
+        message.status = 'interrupted'; message.text = 'This request was interrupted. Send it again when ready.';
+      }
+    }
+  }
+  save() {
+    const data = JSON.stringify({ version: 1, conversations: this.rows });
+    if (Buffer.byteLength(data) > 16 * 1024 * 1024) throw new Error('Conversation archive is full. Start with a smaller history export.');
+    writeFileSync(this.file + '.tmp', data, { mode: 0o600 });
+    const descriptor = openSync(this.file + '.tmp', 'r+');
+    try { fsyncSync(descriptor); } finally { closeSync(descriptor); }
+    renameSync(this.file + '.tmp', this.file);
+  }
+  create(project) {
+    if (this.rows.length >= 200) throw new Error('Conversation limit reached');
+    const row = { id: randomUUID(), project, name: basename(project), title: 'New task', updatedAt: Date.now(),
+      messages: [], selection: { readPaths: [], writePaths: [], newPaths: [], checks: [] }, revision: 0 };
+    this.rows.unshift(row); this.save(); return row;
+  }
+  get(id) { const row = this.rows.find(row => row.id === id); if (!row) throw new Error('Conversation not found'); return row; }
+  message(row, role, text, kind = 'text', requestId) {
+    if (row.messages.length >= 1000) throw new Error('Start a new conversation to continue this project');
+    const message = { id: randomUUID(), role, text, kind, at: Date.now(), ...(requestId && { requestId }) };
+    row.messages.push(message); row.updatedAt = Date.now(); this.save(); return message;
+  }
+  public(row) {
+    const { project, draft, run, pendingSubmission, ...view } = row;
+    return { ...view, hasRun: Boolean(run), plan: draft ? { base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions } : undefined };
+  }
+  list() { return this.rows.map(row => ({ id: row.id, title: row.title, name: row.name, updatedAt: row.updatedAt, hasRun: Boolean(row.run) })); }
+};

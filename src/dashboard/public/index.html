@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rivytt / Run control</title>
+  <link rel="stylesheet" href="/theme.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#run-heading">Skip to run</a>
+  <aside class="rail">
+    <a class="brand" href="/" aria-label="Rivytt home"><span aria-hidden="true">R</span> Rivytt</a>
+    <button id="desktop-home" class="rail-button" hidden>Home &amp; new task</button>
+    <div class="history">
+      <h2>Run history</h2>
+      <div id="runs"></div>
+      <button id="older" class="rail-button" type="button" hidden>Older runs</button>
+    </div>
+    <div id="connection" class="connection" role="status">Connecting</div>
+  </aside>
+  <main>
+    <header class="masthead">
+      <div><h1 id="run-heading" tabindex="-1">Your work</h1><p id="run-meta">Select a run to inspect.</p></div>
+      <nav aria-label="Run controls" id="controls" hidden>
+        <button type="button" data-action="start" class="primary">Start work</button>
+        <button type="button" data-action="pause">Pause</button>
+        <button type="button" data-action="resume">Resume</button>
+        <button type="button" data-action="cancel" class="danger">Cancel run</button>
+      </nav>
+    </header>
+    <p id="notice" role="status" hidden></p>
+    <div id="empty" class="empty" hidden></div>
+    <div id="workspace" hidden>
+      <section class="next-step" aria-labelledby="next-title"><h2 id="next-title">Ready when you are</h2><p id="next-action"></p><progress id="task-progress" max="1" value="0" aria-label="Verified task progress"></progress><p id="progress-caption"></p></section>
+      <section class="summary" aria-label="Run summary" id="summary"></section>
+      <div class="board">
+        <div class="board-main">
+        <section class="panel"><header class="section-head"><h2>Tasks</h2></header><div id="task-list"></div></section>
+        <details class="graph panel">
+          <summary class="section-head">Dependency graph <span id="graph-meta"></span></summary>
+          <div class="graph-window" id="graph-window" tabindex="0" aria-label="Scrollable dependency graph">
+            <div class="graph-track" id="graph-track">
+              <canvas id="wires" aria-hidden="true"></canvas>
+              <div id="graph-columns"></div>
+            </div>
+          </div>
+          <div class="legend" aria-label="Task states"><span class="done">Passed</span><span class="active">Running</span><span class="pending">Waiting</span><span class="blocked">Blocked</span></div>
+        </details>
+        <section class="panel approvals" id="approvals" hidden>
+          <header class="section-head"><h2>Approvals &amp; integration</h2></header>
+          <div id="approval-content"></div>
+        </section>
+        <details class="panel events">
+          <summary class="section-head">Technical activity <span id="event-cursor"></span></summary>
+          <div id="event-list" tabindex="0" aria-label="Live journal events"></div>
+        </details>
+        </div>
+        <aside class="panel inspector">
+          <header class="section-head"><h2>Task details</h2></header>
+          <section id="inspection" aria-label="Selected task"></section>
+        </aside>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

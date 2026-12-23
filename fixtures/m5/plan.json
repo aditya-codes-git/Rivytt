@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "maxParallel": 1,
+  "tasks": [
+    { "task": {
+      "version": 1, "id": "inspect_log", "goal": "Read the local fixture log.",
+      "readPaths": [], "writePaths": [], "requiredCapabilities": ["command"], "timeoutMs": 10000,
+      "checks": ["fixture_ok"], "input": { "adapter": "route", "workload": "lookup", "command": "fixture_log" }
+    } },
+    { "dependsOn": ["inspect_log"], "task": {
+      "version": 1, "id": "classify_log",
+      "goal": "Classify this log as port_busy or missing_file. Log: server bind failed, EADDRINUSE, TCP 8080.",
+      "readPaths": [], "writePaths": [], "requiredCapabilities": ["local-inference", "summary"], "timeoutMs": 90000,
+      "checks": ["verify_classification"], "input": { "adapter": "route", "workload": "summary" }
+    } },
+    { "dependsOn": ["classify_log"], "task": {
+      "version": 1, "id": "final_check", "goal": "Complete the independent fixture check.",
+      "readPaths": [], "writePaths": [], "requiredCapabilities": ["command"], "timeoutMs": 10000,
+      "checks": ["fixture_ok"], "input": { "adapter": "route", "workload": "verify", "command": "fixture_log" }
+    } }
+  ]
+}

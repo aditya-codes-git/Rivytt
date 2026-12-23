@@ -1,0 +1,9 @@
+# ADR 0005 — Private Git object store and verified publication
+
+**Status:** Accepted for M3, 21 December 2026.
+
+Create a private bare repository from a pack of objects reachable from the owner's resolved HEAD. Stream the pack from `git pack-objects --stdout` to a run-owned temporary file and import it with `git index-pack`. This avoids hard links, object alternates, working-tree reads, and the Windows MSYS helper needed by local fetch in this environment. The private repository has its own config, refs, and indexes. Its worktrees never attach to the owner's metadata.
+
+Use scoped declarative file edits as the M3 write boundary. Rivytt checks exact before-text and file scope, creates blobs with no filters, stages them in a private index, and verifies the resulting Git tree and raw path diff. Each M2 attempt has its own locked, detached candidate worktree. Verification operates on exact blobs and checks the snapshot again after running the frozen Node tests. The Node permission model helps enforce ordinary process permissions for trusted test code. It does not provide containment for hostile code. General tool-enabled writable agents need a stronger execution boundary. [Node permission model](https://nodejs.org/api/permissions.html) · [Git worktree](https://git-scm.com/docs/git-worktree)
+
+Use `git merge-tree` to compute merges of immutable commits without changing an index or checkout. Journal the ordered merge chain and run the final regression gate on its exact tip in a separate detached worktree. Record publication intent before creating the run-owned ref. The publication transaction serializes competing coordinators, and `git update-ref` compares against an absent ref. After a crash, a matching ref acknowledges the recorded publication. A different ref stops the run. [Git merge-tree](https://git-scm.com/docs/git-merge-tree) · [Git update-ref](https://git-scm.com/docs/git-update-ref)

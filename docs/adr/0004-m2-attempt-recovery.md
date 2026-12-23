@@ -1,0 +1,9 @@
+# ADR 0004 — Run lease-bound executors outside the coordinator
+
+**Status:** Accepted for M2, 21 December 2026.
+
+Use an executor subprocess per active attempt. The coordinator commits the launch lease before spawning the executor. The executor claims that lease exactly once, renews it while running the M1 adapter and verifier, and can finish if the coordinator exits. Restarting `schedule work` reconciles active attempts and starts work that has become eligible. The database can have several local coordinator processes, with SQLite serializing writes. The event journal and state transition commit together. [SQLite transactions](https://sqlite.org/lang_transaction.html) · [SQLite WAL](https://sqlite.org/wal.html)
+
+The task fence increments with each claim, and every attach, heartbeat, seal, and finalize operation checks the current attempt and fence. Each attempt publishes an immutable sidecar report before recording its hash in SQLite. A restart can recover a complete, unsealed report while its lease is valid. A sealed report can finish after the lease interval because the result was submitted under a valid lease. A late unsealed report remains available for inspection and cannot satisfy dependencies. Atomic rename after flushing the report works in the managed Windows workspace, where the initial hard-link approach was rejected.
+
+An expired launch can be retried because execution requires a successful attach. An expired attached worker is fenced and quarantined if its exit cannot be confirmed. Keep its named resources reserved and let independent tasks continue. Never kill an old PID solely because it is in SQLite. Writable-worker isolation and Git recovery belong to M3. Coordinator-crash containment and administrative release of quarantined resources require a verified process boundary before they can be automated.

@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "maxParallel": 2,
+  "finalChecks": ["integration.test.mjs", "release.test.mjs"],
+  "tasks": [
+    {
+      "id": "api", "writePaths": ["api.mjs"], "checks": ["api.test.mjs"],
+      "edits": [{ "path": "api.mjs", "before": "export function count() {\n  return 1;\n}\n", "after": "export function count() {\n  return 2;\n}\n" }]
+    },
+    {
+      "id": "web", "writePaths": ["web.mjs"], "checks": ["web.test.mjs"],
+      "edits": [{ "path": "web.mjs", "before": "export function format(count) {\n  return `Count ${count}`;\n}\n", "after": "export function format(count) {\n  return `Items ${count}`;\n}\n" }]
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+import { discover } from '../src/planner/repository.ts';
+
+export function inspectProject(path) {
+  const repo = discover(path);
+  const checks = [...repo.files.keys()].filter(file => /(?:\.(?:test|spec)\.[cm]?js$|(?:^|\/)(?:check|test)[^/]*\.[cm]?js$)/i.test(file));
+  const files = [...repo.files.keys()].filter(file => !checks.includes(file)).slice(0, 2000);
+  return { root: repo.root, base: repo.base, branch: repo.branch, dirty: repo.dirty,
+    files, checks: checks.slice(0, 80), omitted: repo.overview.omitted,
+    total: repo.files.size, truncated: files.length + checks.length < repo.files.size };
+}
+
+export function guidedScope(selection) {
+  const strings = (value, name) => {
+    if (!Array.isArray(value) || value.some(path => typeof path !== 'string')) throw new Error('Choose valid ' + name);
+    return [...new Set(value)];
+  };
+  const reads = strings(selection.readPaths, 'source files');
+  const writes = strings(selection.writePaths, 'files to change');
+  const checks = strings(selection.checks, 'verification checks');
+  const created = strings(selection.newPaths ?? [], 'new files');
+  return { readPaths: [...new Set([...reads, ...writes])], writePaths: [...new Set([...writes, ...created])],
+    checks, finalChecks: checks, maxParallel: 2, allowDelete: selection.allowDelete === true };
+}
+
+export function suggestContext(path, request) {
+  const repo = discover(path), info = inspectProject(path);
+  const words = [...new Set(String(request).toLowerCase().match(/[a-z][a-z0-9]{2,}/g) ?? [])]
+    .filter(word => !['the','and','with','this','that','from','into','please'].includes(word));
+  const candidates = info.files.filter(file => /\.(?:[cm]?js|tsx?|jsx|css|html)$/.test(file)).slice(0, 100)
+    .map(file => ({ file, score: words.reduce((score,word) => score + (file.toLowerCase().includes(word) ? 4 : 0), 0) }))
+    .sort((left,right) => right.score-left.score).slice(0, 8);
+  const readable = [];
+  for (const candidate of candidates) {
+    try { const text = repo.read(candidate.file).text.toLowerCase();
+      readable.push({ ...candidate, score: candidate.score + words.reduce((score,word) => score + (text.includes(word) ? 1 : 0), 0) });
+    } catch { /* Oversized, binary and sensitive content is never proposed as context. */ }
+  }
+  readable.sort((left,right) => right.score-left.score);
+  return { readPaths: [], writePaths: readable.slice(0, 4).map(item => item.file), newPaths: [], checks: info.checks.slice(0, 16), allowDelete: false };
+}
