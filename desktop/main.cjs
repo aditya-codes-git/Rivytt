@@ -105,6 +105,7 @@ async function choose(kind) {
 async function operation(message) {
   if (operationBusy) throw new Error('Another desktop operation is still running');
   operationBusy = true;
+  const started=performance.now(),stages=[];
   try {
     return await new Promise((resolve, reject) => {
       const child = fork(join(__dirname, 'operation.mjs'), [], { execPath: node, cwd: root, windowsHide: true,
@@ -121,10 +122,27 @@ async function operation(message) {
       const timer = setTimeout(() => finish(new Error('Desktop operation exceeded its deadline. Check the selected account and retry.')), 240000);
       child.once('error', error => finish(error));
       child.once('close', (code, signal) => finish(new Error('Desktop operation stopped before recording a result (exit ' + code + ', signal ' + signal + ')')));
-      child.once('message', response => finish(response.error ? new Error(response.error) : undefined, response.result));
-      child.send(message);
+      child.on('message', response => {
+        if(typeof response.timing==='string'){
+          if(stages.length<16&&/^(worker-ready|context-ready|auth-start|auth-ready|provider-start|provider-first-frame|provider-complete|response-validated)$/.test(response.timing))stages.push({stage:response.timing,ms:performance.now()-started});
+          return;
+        }
+        finish(response.error ? new Error(response.error) : undefined, response.result);
+      });
+      child.send({...message,timingEnabled:true});
     });
-  } finally { operationBusy = false; }
+  } finally {
+    operationBusy = false;
+    if(['chat','draft'].includes(message.action)){
+      const file=join(app.getPath('userData'),'operation-timing.json');
+      try{
+        let rows=[];try{rows=JSON.parse(readFileSync(file,'utf8'));}catch{/* First trace. */}
+        if(!Array.isArray(rows))rows=[];
+        rows.push({version:1,traceId:/^[\da-f-]{36}$/i.test(message.traceId||'')?message.traceId:undefined,operation:message.action,at:Date.now(),stages,totalMs:performance.now()-started});
+        writeFileSync(file+'.tmp',JSON.stringify(rows.slice(-100)),{mode:0o600});renameSync(file+'.tmp',file);
+      }catch{/* Timing must never fail an operation. */}
+    }
+  }
 }
 
 function registerDesktopActions() {
@@ -458,7 +476,12 @@ async function start() {
       offscreen: workspaceSmoke,
       preload: join(__dirname, 'preload.cjs'),
     } });
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.setWindowOpenHandler(({url}) => {
+    if (window.webContents.getURL() === workspacePage && /^https?:\/\//i.test(url)) {
+      void shell.openExternal(url).catch(() => {});
+    }
+    return { action: 'deny' };
+  });
   window.webContents.on('will-navigate', (event, url) => { if (!permitted(url)) event.preventDefault(); });
   window.webContents.on('will-redirect', (event, url) => { if (!permitted(url)) event.preventDefault(); });
   Menu.setApplicationMenu(Menu.buildFromTemplate([

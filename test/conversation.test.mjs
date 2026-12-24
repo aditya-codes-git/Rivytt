@@ -7,6 +7,7 @@ import Conversations from '../desktop/conversations.cjs';
 import RunStore from '../desktop/store.cjs';
 import workspace from '../desktop/workspace.cjs';
 import { reply } from '../src/planner/provider.ts';
+import { channel } from 'node:diagnostics_channel';
 
 test('conversation persistence, scope capabilities, idempotency and approvals remain separate from model text', async () => {
   const root=mkdtempSync(resolve('.desktop/conversation-contract-'));
@@ -62,6 +63,7 @@ test('conversation persistence, scope capabilities, idempotency and approvals re
 });
 
 test('conversation provider pins ChatGPT account and strips API-key environment', {timeout:30000}, async () => {
+  const stages=[],listener=event=>stages.push(event),trace=channel('rivytt.timing');trace.subscribe(listener);
   const root=mkdtempSync(resolve('.desktop/conversation-provider-')),provider=join(root,'provider.mjs');
   writeFileSync(provider,`import {createInterface} from 'node:readline';
 if(process.env.OPENAI_API_KEY)throw new Error('API key leaked');
@@ -74,6 +76,8 @@ else{let input='';process.stdin.on('data',bytes=>input+=bytes);process.stdin.on(
     const result=await reply({messages:[{role:'user',text:'Explain the fixture.'}]},{home:root,credentials:'file',account},
       {launcher:{executable:process.execPath,args:[provider]}});
     assert.deepEqual(result,{answer:'Fixture response using approved context.'});
+    assert.deepEqual(stages.map(event=>event.stage),['auth-start','auth-ready','provider-start','provider-first-frame','provider-complete','response-validated']);
+    assert.ok(stages.every((event,index)=>Object.keys(event).join(',')==='stage,at'&&Number.isFinite(event.at)&&(!index||event.at>=stages[index-1].at)));
     await assert.rejects(reply({}, {home:root,credentials:'file',account:'0'.repeat(64)}, {launcher:{executable:process.execPath,args:[provider]}}),/account changed/);
-  }finally{if(previous===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=previous;}
+  }finally{trace.unsubscribe(listener);if(previous===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=previous;}
 });

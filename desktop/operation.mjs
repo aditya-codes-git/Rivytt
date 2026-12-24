@@ -22,8 +22,17 @@ import { inspectProject, guidedScope, suggestContext } from './project.mjs';
 import { projectRepository, snapshotFolder, validateFolderSnapshot, applyFolder } from './folder.mjs';
 import { sourceControl } from './source-control.mjs';
 import { emptyProject, starterSeeds, starterScope, starterInstructions, validateStarterProposal } from './bootstrap.mjs';
+import { channel } from 'node:diagnostics_channel';
+
+const timingStages=new Set(['auth-start','auth-ready','provider-start','provider-first-frame','provider-complete','response-validated']);
+let timingEnabled=false;
+channel('rivytt.timing').subscribe(({stage})=>{
+  if(timingEnabled&&process.connected&&timingStages.has(stage))process.send({timing:stage});
+});
 
 process.once('message', async message => {
+  timingEnabled=message.timingEnabled===true;
+  if(timingEnabled)process.send({timing:'worker-ready'});
   try {
     let result;
     if (message.action === 'chat') {
@@ -36,6 +45,7 @@ process.once('message', async message => {
       const sources = paths.map(path => { if (!repo) throw new Error('No project context selected'); return repo.read(path); });
       if (sources.reduce((total, item) => total + Buffer.byteLength(item.text), 0) > 65536) throw new Error('Selected context exceeds 64 KiB');
       const context={ project: message.name, messages: message.messages, brief: message.brief, sources, execution: message.execution };
+      if(timingEnabled)process.send({timing:'context-ready'});
       if(message.profile.provider==='antigravity'){
         const output=await generateGoogle({...context,instruction:'Discuss the latest user request. The answer field must contain your answer text, not an embedded JSON object.'},
           {type:'object',properties:{answer:{type:'string'}},required:['answer'],additionalProperties:false},message.profile.account,{launcher:message.profile.launcher});

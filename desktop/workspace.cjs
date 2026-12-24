@@ -152,7 +152,7 @@ module.exports = function workspace(services) {
         pending.status = 'pending'; conversations.save();
         pending.provider=input.proposal?'imported':profile?.provider||'codex';
         if (input.mode === 'ask') {
-          const result = await operation({ action: 'chat', repository: row.importedScheduler ? undefined : row.project,
+          const result = await operation({ action: 'chat', traceId:input.requestId, repository: row.importedScheduler ? undefined : row.project,
             name: row.name, messages: history(row).filter(message => message.text !== pending.text), selection: row.selection, profile,
             brief: { originalRequest: row.messages.find(message => message.role === 'user')?.text.slice(0, 2000),
               currentPlan: row.draft?.plan ? Object.values(row.draft.intents).map(intent => intent.goal).slice(0, 32) : [] },
@@ -161,7 +161,7 @@ module.exports = function workspace(services) {
         } else {
           const goal = row.pendingGoal ? row.pendingGoal + '\nClarification: ' + input.text.trim() : input.text.trim();
           if (goal.length > 4096) throw new Error('Combined request exceeds 4096 characters. Start a focused new task.');
-          const result = await operation({ action: 'draft', repository: row.project, goal, selection: row.selection,
+          const result = await operation({ action: 'draft', traceId:input.requestId, repository: row.project, goal, selection: row.selection,
             profile, proposal: input.proposal, history: history(row), projects: services.projects, bootstrap: input.mode === 'build' });
           row.revision++; row.draft = { ...result, hash: digest(result.file) };
           pending.plan = { base: result.base, plan: result.plan, intents: result.intents, questions: result.questions };

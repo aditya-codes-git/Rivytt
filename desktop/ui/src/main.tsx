@@ -7,6 +7,7 @@ import { runTitle, runGuidance } from './run-state';
 import { SourceControl } from './SourceControl';
 import { Accounts } from './Accounts';
 import { AccountPicker } from './AccountPicker';
+import { MessageView } from './MessageView';
 
 const api: Desktop = window.rivyttDesktop;
 document.documentElement.dataset.theme=localStorage.getItem('rivytt-theme')==='light'?'light':'dark';
@@ -33,11 +34,15 @@ function App() {
   const [modal,setModal] = useState<'accounts'|'settings'|'history'|null>(null), [query,setQuery] = useState(''), [packet,setPacket] = useState<Packet|null>(null), [gate,setGate] = useState<unknown>();
   const [messageCount,setMessageCount] = useState(100), [activity,setActivity] = useState(false), [effects,setEffects] = useState(localStorage.getItem('rivytt-effects') !== 'off');
   const [theme,setTheme] = useState<'dark'|'light'>(localStorage.getItem('rivytt-theme')==='light'?'light':'dark');
+  const [formatted,setFormatted]=useState(localStorage.getItem('rivytt-formatted')!=='off');
+  const [sendState,setSendState]=useState('');
+  const sending=useRef(false);
   const [sidebarCollapsed,setSidebarCollapsed] = useState(localStorage.getItem('rivytt-sidebar-collapsed')==='true');
   const [sidebarView,setSidebarView]=useState<'projects'|'source'>('projects'),[sourceWorking,setSourceWorking]=useState(false);
   useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem('rivytt-theme',theme);void api.windowTheme(theme).catch(error=>setNotice(cleanError(error)));},[theme]);
   useEffect(()=>{const saved=localStorage.getItem('rivytt-account:'+(conversation?.id||''))||localStorage.getItem('rivytt-last-account');setProfile(saved&&profiles.some(item=>item.id===saved)?saved:profiles.length===1?profiles[0].id:'');},[conversation?.id,profiles.map(item=>item.id).join(',')]);
   useEffect(()=>{localStorage.setItem('rivytt-sidebar-collapsed',String(sidebarCollapsed));},[sidebarCollapsed]);
+  useEffect(()=>{localStorage.setItem('rivytt-formatted',formatted?'on':'off');},[formatted]);
   const selected = useRef<string|null>(null), scroller = useRef<HTMLDivElement>(null), nearBottom = useRef(true);
   const refreshList = async () => {setList(await call<Recent[]>('list'));setLegacy(await api.recent());};
   const job = async (title:string, action:()=>Promise<void>) => {setLoading(title);setNotice('');try{await action();}catch(error){setNotice(cleanError(error));}finally{setLoading('');}};
@@ -63,9 +68,13 @@ function App() {
   useEffect(()=>{if(conversation?.id)localStorage.setItem('rivytt-draft:'+conversation.id,text);},[conversation?.id,text]);
   useEffect(()=>{const key=(event:KeyboardEvent)=>{if((event.ctrlKey||event.metaKey)&&event.key==='k'){event.preventDefault();document.querySelector<HTMLTextAreaElement>('#composer')?.focus();}if(event.key==='Escape'){setModal(null);setPacket(null);}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[]);
   async function newTask(from?:string){await job('Reading project…',async()=>{const result=await call<{conversation:Conversation;repository:Repository}|null>('new',{from});if(!result)return;selected.current=result.conversation.id;setConversation(result.conversation);setRepo(result.repository);setSelection(emptySelection);setRun(null);setPacket(null);setText('');setMode(result.repository.empty?'build':'plan');setInspector(true);setTab('Context');await refreshList();});}
-  async function send(){if(!conversation||!text.trim())return;const id=conversation.id;
-    await job(mode==='plan'?'Preparing your plan…':'Thinking…',async()=>{const current=await call<Conversation>('send',{id,text,mode,profile,requestId:crypto.randomUUID()});
-      if(selected.current===id){setConversation(current);if(current.contextSuggestion){setSelection(current.contextSuggestion);setTab('Context');setInspector(true);setNotice('Suggested context is ready. Review and approve it, then send your request. No source was sent to a model.');}else{if(current.messages.at(-1)?.status!=='error')setText('');if(current.plan?.plan)setTab('Plan');}}await refreshList();});}
+  async function send(){if(!conversation||!text.trim()||sending.current||loading||conversation.busy)return;const id=conversation.id;
+    const requestId=crypto.randomUUID(),start=performance.now();
+    const record=(stage:string)=>{try{const rows=JSON.parse(localStorage.getItem('rivytt-ui-timing')||'[]');localStorage.setItem('rivytt-ui-timing',JSON.stringify([...rows,{version:1,requestId,stage,ms:performance.now()-start}].slice(-100)));}catch{/* Diagnostics cannot block sending. */}};
+    sending.current=true;setSendState('Request received. Waiting for the selected account. Replies appear when complete.');
+    requestAnimationFrame(()=>record('acknowledged-frame'));
+    try{await job(mode==='plan'?'Preparing your plan…':'Waiting for the selected account…',async()=>{const current=await call<Conversation>('send',{id,text,mode,profile,requestId});record('response-received');
+      if(selected.current===id){setConversation(current);requestAnimationFrame(()=>record('response-frame'));if(current.contextSuggestion){setSelection(current.contextSuggestion);setTab('Context');setInspector(true);setNotice('Suggested context is ready. Review and approve it, then send your request. No source was sent to a model.');}else{if(current.messages.at(-1)?.status!=='error')setText('');if(current.plan?.plan)setTab('Plan');}}await refreshList();});}finally{sending.current=false;setSendState('');}}
   async function control(control:string,commit?:string){if(!conversation)return;const id=conversation.id;await job('Recording action…',async()=>{const current=await call<Conversation>('control',{id,control,commit});const snapshot=await call<Run>('snapshot',{id});if(selected.current===id){setConversation(current);setRun(snapshot);}});}
   async function folderAction(restore=false){if(!conversation||!run?.git?.published)return;const id=conversation.id,commit=run.git.published;
     await job(restore?'Restoring folder backup…':'Applying verified folder changes…',async()=>{try{await call(restore?'folder-restore':'folder-apply',{id,commit});}
@@ -99,7 +108,7 @@ function App() {
         {conversation&&conversation.messages.length>messageCount&&<Button onClick={()=>{const node=scroller.current,previous=node?.scrollHeight||0;setMessageCount(messageCount+100);requestAnimationFrame(()=>{if(node)node.scrollTop+=node.scrollHeight-previous;});}}>Load earlier messages</Button>}
         {conversation?.messages.slice(-messageCount).map(message=><article key={message.id} className={`message ${message.role} ${message.status==='error'?'failed':''}`} data-message-kind={message.kind}>
           <div className="message-avatar"><Icon name={message.role==='user'?'chat':message.role==='system'?'check':'agent'}/></div><div className="message-body"><div className="message-meta"><strong>{message.role==='user'?'You':message.role==='system'?'Run activity':'Rivytt'}</strong><time>{new Date(message.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</time>{message.status==='pending'&&<span className="thinking">Preparing</span>}{message.role==='assistant'&&message.provider&&<span className="badge">{message.provider==='antigravity'?'Antigravity':message.provider==='imported'?'Imported proposal':'Codex'}</span>}</div>
-            <p className="message-text">{message.text}</p>
+            <MessageView text={message.text} formatted={formatted&&message.role==='assistant'}/>
             {message.kind==='plan'&&message.plan?.plan&&<PlanCard draft={message.plan} current={message.revision===conversation.revision} canApprove={!conversation.hasRun&&message.revision===conversation.revision} working={working} onApprove={()=>void job('Creating private run and baseline evidence…',async()=>{const current=await call<Conversation>('approve-plan',{id:conversation.id,revision:conversation.revision});const snapshot=current.hasRun?await call<Run>('snapshot',{id:current.id}):null;if(selected.current===current.id){setConversation(current);if(snapshot){setRun(snapshot);setTab('Agents');}}await refreshList();})}/>}
           </div></article>)}
         {run&&<section className="execution-card" aria-label="Verified run state"><div className="execution-title"><Icon name="branches"/><div><h2>{runTitle(run)}</h2><p>{run.summary.passed} of {run.summary.tasks} tasks checked · journal {run.cursor}</p></div><span className="badge">{run.coordinator?'Working':label(run.state)}</span></div>
@@ -116,7 +125,7 @@ function App() {
             </div></>}
           </div>}
         </section>}
-        {loading&&<div className="working-note" role="status"><span className="thinking-dot"/>{loading}</div>}
+        {(loading||sendState)&&<div className="working-note" role="status"><span className="thinking-dot"/>{sendState||loading}</div>}
       </div>
       {activity&&<Button className="new-activity" onClick={()=>{nearBottom.current=true;scroller.current?.scrollTo({top:scroller.current.scrollHeight});setActivity(false);}}>New activity</Button>}
       <form className="composer-area" onSubmit={event=>{event.preventDefault();void send();}}><div className="composer-shell"><label className="sr-only" htmlFor="composer">Message Rivytt</label><textarea id="composer" value={text} onChange={event=>setText(event.target.value)} placeholder={conversation?'Ask Rivytt, or describe your next change…':'Choose a project to start a conversation…'} maxLength={4096} disabled={!conversation||working} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();void send();}}}/>
@@ -141,7 +150,7 @@ function App() {
       </div></div></aside>
     {modal&&<Modal title={modal==='accounts'?'Your AI accounts':modal==='settings'?'Settings & recovery':'Existing runs'} onClose={()=>setModal(null)}>
       {modal==='accounts'&&<Accounts profiles={profiles} setProfiles={setProfiles} job={job} working={working}/>}
-      {modal==='settings'&&<Settings theme={theme} setTheme={setTheme} effects={effects} setEffects={setEffects} job={job}/>}
+      {modal==='settings'&&<><label className="check-label"><input type="checkbox" checked={formatted} onChange={event=>setFormatted(event.target.checked)}/>Format assistant replies</label><Settings theme={theme} setTheme={setTheme} effects={effects} setEffects={setEffects} job={job}/></>}
       {modal==='history'&&<><p>Link existing scheduler and Git runs into this workspace. Run evidence remains unchanged.</p>{legacy.length?legacy.map(item=><div className="history-row" key={item.id}><strong>{item.title}</strong><div className="actions"><Button onClick={()=>void job('Linking existing run…',async()=>{const current=await call<Conversation>('import',{id:item.id});setModal(null);await load(current.id);await refreshList();})}>Open conversation</Button><Button onClick={()=>void job('Creating backup…',async()=>{const result=await api.backup(item.id);if(result)setNotice('Backup saved to '+result.archive);})}>Back up</Button>{item.kind==='state'&&<Button onClick={()=>void job('Exporting verified result…',async()=>{const result=await api.exportResult(item.id);if(result)setNotice('Exported to '+result.file);})}>Export ZIP</Button>}</div></div>):<p>No existing runs yet.</p>}</>}
     </Modal>}
     {packet&&<Review packet={packet} onClose={()=>setPacket(null)} working={working} submit={receipt=>job('Recording independent review…',async()=>{const current=await call<Conversation>('review',{id:conversation!.id,task:packet.task,receipt});if(selected.current===current.id){setConversation(current);setPacket(null);}})}/>}
