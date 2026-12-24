@@ -1,7 +1,7 @@
 import React, {useRef} from 'react';
 
-export function PaneResizer({side,value,onChange,onResizing}:{side:'navigation'|'details';value:number;onChange:(width:number)=>void;onResizing:(active:boolean)=>void}) {
-  const drag=useRef<{x:number;value:number}|null>(null),minimum=side==='navigation'?200:320,maximum=side==='navigation'?340:520;
+export function PaneResizer({side,value,onChange,onResizing,minWidth}:{side:'navigation'|'details';value:number;onChange:(width:number)=>void;onResizing:(active:boolean)=>void;minWidth?:number}) {
+  const drag=useRef<{x:number;value:number}|null>(null),minimum=minWidth??(side==='navigation'?200:320),maximum=side==='navigation'?340:520;
   const change=(next:number)=>onChange(Math.max(minimum,Math.min(maximum,next)));
   const finish=()=>{drag.current=null;onResizing(false);};
   return <div className={'pane-resizer '+side} role="separator" tabIndex={0} aria-label={side==='navigation'?'Resize navigation':'Resize details'} aria-orientation="vertical" aria-valuemin={minimum} aria-valuemax={maximum} aria-valuenow={value} aria-controls={side==='navigation'?'project-sidebar':'workspace-inspector'}

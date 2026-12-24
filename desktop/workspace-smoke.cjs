@@ -43,12 +43,13 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
     if(await evaluate('typeof require !== "undefined"'))throw new Error('Renderer has Node access');
     if(!await evaluate('document.fonts.ready.then(()=>document.fonts.check("16px Urbanist"))'))throw new Error('Urbanist font did not load');
     await capture('home'); phase('shell-fonts-sandbox');
+    await evaluate('document.querySelector("[aria-controls=workspace-inspector][aria-expanded=false]")?.click();true');
     await audit('home');
     window.webContents.setZoomFactor(2);await new Promise(resolve=>setTimeout(resolve,300));
     if(await evaluate('document.documentElement.scrollWidth>innerWidth'))throw new Error('Zoomed workspace overflows');
     await capture('zoom');window.webContents.setZoomFactor(1);
     await evaluate('document.querySelector("[role=tab][aria-selected=true]").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));true');
-    await wait('document.querySelector("[role=tab][aria-selected=true]")?.textContent==="Plan"');
+    await wait('document.querySelector("[role=tab][aria-selected=true]")?.textContent==="Activity"');
     await evaluate('document.querySelector("[role=tab][aria-selected=true]").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true}));true');
     await wait('document.querySelector("[role=tab][aria-selected=true]")?.textContent==="Context"');
     phase('zoom-keyboard-tabs');
@@ -59,6 +60,7 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
     await evaluate('document.documentElement.dataset.effects="on";document.querySelector(".modal button[aria-label=\\"Close dialog\\"]").click();true');
     phase('integrated-header-motion-controls');
     if (setupSmoke.appearance) {
+      await evaluate('document.querySelector("[aria-controls=workspace-inspector][aria-expanded=false]")?.click();true');
       const settings = async theme => {
         await evaluate('document.querySelector("button[aria-label=\\"Settings\\"]").click();true');
         await wait('document.querySelector("#color-theme")!==null');
@@ -80,7 +82,8 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
       await capture('collapsed');
       await window.reload();await wait('document.querySelector("button[aria-label=\\"Expand sidebar\\"]")!==null&&document.documentElement.dataset.theme==="dark"');
       await evaluate('document.querySelector("button[aria-label=\\"Expand sidebar\\"]").click();true');
-      for (const name of ['Agents','Changes','Checks','Context','Plan']) {
+      await evaluate('document.querySelector("[aria-controls=workspace-inspector][aria-expanded=false]")?.click();true');
+      for (const name of await evaluate('[...document.querySelectorAll("[role=tab]")].map(tab=>tab.textContent)')) {
         await evaluate(`[...document.querySelectorAll('[role=tab]')].find(item=>item.textContent===${JSON.stringify(name)}).click();true`);
         await new Promise(resolve=>setTimeout(resolve,320));
         const point=await evaluate('(()=>{const tab=document.querySelector("[role=tab][aria-selected=true]"),r=tab.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2),color:getComputedStyle(tab).color};})()');
@@ -102,11 +105,13 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
     dialog.showMessageBox = async () => ({response:0});
     await click('Choose a project');
     await wait('document.querySelector("#composer")&&!document.querySelector("#composer").disabled');
+    await evaluate('document.querySelector("[aria-controls=workspace-inspector][aria-expanded=false]")?.click();true');
+    if(!setupSmoke.bootstrap&&!setupSmoke.folderOpenOnly&&!setupSmoke.googleProvider)await evaluate('document.querySelector("#mode").value="plan";document.querySelector("#mode").dispatchEvent(new Event("change",{bubbles:true}));true');
     if(setupSmoke.bootstrap){await require('./bootstrap-smoke.cjs')({window,setupSmoke,smokeFile,wait,evaluate,click,fill,capture,audit,phase,phases,accessibility,captureWarnings});return;}
     if(setupSmoke.folderOpenOnly){
       if(existsSync(join(setupSmoke.repository,'.git')))throw new Error('Opening a folder initialized Git');
       if(await evaluate('document.querySelector(".inspector-body").textContent.includes("Commit JavaScript")'))throw new Error('Obsolete Git requirement text remains');
-      await evaluate('document.querySelector(".topbar button[aria-label=\\"Source Control\\"]").click();true');
+      await evaluate('document.querySelector(".sidebar button[aria-label=\\"Source Control\\"]").click();true');
       await wait('[...document.querySelectorAll("button")].some(item=>item.textContent.trim()==="Initialize repository"&&!item.disabled)');
       await audit('folder-open-source-control');await capture('folder-open');phase('folder-open-no-git-requirement');
       writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,ownerGitCreated:false,phases,accessibility,captureWarnings},null,2));return;
@@ -213,7 +218,7 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
       dialog.showOpenDialog=async()=>({canceled:false,filePaths:[setupSmoke.sourceRepository]});
       await evaluate('document.querySelector(".topbar .project-picker").click();true');
       await wait('document.querySelector("#composer")&&!document.querySelector("#composer").disabled');
-      await evaluate('document.querySelector(".topbar button[aria-label=\\"Source Control\\"]").click();true');
+      await evaluate('document.querySelector(".sidebar button[aria-label=\\"Source Control\\"]").click();true');
       await wait('[...document.querySelectorAll("button")].some(item=>item.textContent.trim()==="Initialize repository"&&!item.disabled)');
       await audit('folder-source-control');await capture('source-folder');
       await click('Initialize repository');await wait('document.querySelector(".source-branch")?.textContent.includes("No commits yet")');
