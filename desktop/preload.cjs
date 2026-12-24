@@ -14,7 +14,7 @@ contextBridge.exposeInMainWorld('rivyttDesktop', {
   renameProfile: (id, name) => ipcRenderer.invoke('desktop:rename-profile', { id, name }),
   verifyProfile: id => ipcRenderer.invoke('desktop:verify-profile', { id }),
   forgetProfile: id => ipcRenderer.invoke('desktop:forget-profile', { id }),
-  beginLogin: () => ipcRenderer.invoke('desktop:begin-login'),
+  beginLogin: id => ipcRenderer.invoke('desktop:begin-login', { id }),
   loginStatus: () => ipcRenderer.invoke('desktop:login-status'),
   cancelLogin: () => ipcRenderer.invoke('desktop:cancel-login'),
   loginBrowser: () => ipcRenderer.invoke('desktop:login-browser'),

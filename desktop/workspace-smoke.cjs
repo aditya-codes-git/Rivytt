@@ -113,11 +113,11 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
     if(setupSmoke.googleProvider){
       if((await evaluate('window.rivyttDesktop.profiles()')).length)throw new Error('Google-only fixture must begin with no account profiles');
       if(setupSmoke.noCodexExecutable){const ready=await evaluate('window.rivyttDesktop.readiness()');if(ready.codex||!ready.antigravity)throw new Error('Fixture must have Antigravity available and no Codex executable');}
-      await click('Connect accounts');await click('Connect Google');
+      await click('Connect accounts');await evaluate('document.querySelector("#account-tab-antigravity").click();true');await click('Connect Google');
       await wait('document.querySelectorAll(".account-row").length===1&&![...document.querySelectorAll("button")].find(item=>item.textContent.trim()==="Connect Google")?.disabled');
       const accounts=await evaluate('window.rivyttDesktop.profiles()');
       if(accounts.length!==1||accounts[0].provider!=='antigravity')throw new Error('Google-only fixture registered another provider');
-      await fill('.account-row input','Google subscription fixture');await click('Save name');
+      await click('Rename');await fill('.account-row input','Google subscription fixture');await click('Save name');
       await wait('![...document.querySelectorAll("button")].find(item=>item.textContent.trim()==="Check connection")?.disabled');
       await click('Check connection');await wait('![...document.querySelectorAll("button")].find(item=>item.textContent.trim()==="Check connection")?.disabled');
       await audit('google-accounts');await capture('google-accounts');
@@ -129,7 +129,7 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
       await capture('google-reply');phase('google-login-live-reply-zero-codex');
       await click('New task');await wait('document.querySelector(".conversation-head h1")?.textContent==="New task"&&!document.querySelector("#composer").disabled');
     }else if (setupSmoke.importProfiles) {
-      await click('Connect accounts');await click('Find existing logins');
+      await click('Connect accounts');await evaluate('document.querySelector(".account-advanced").open=true;true');await click('Find existing logins');
       await wait('document.querySelectorAll(".account-row").length===2');
       await evaluate('document.querySelector(".modal button[aria-label=\\"Close dialog\\"]").click();true');
     }

@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto');
 const RunStore = require('./store.cjs');
 const Conversations = require('./conversations.cjs');
 const createWorkspace = require('./workspace.cjs');
+const { presentProfile, assertLoginIdentity } = require('./account-state.cjs');
 const { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, readdirSync } = require('node:fs');
 const { join, dirname } = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -130,7 +131,7 @@ function registerDesktopActions() {
   const profileFile = join(app.getPath('userData'), 'profiles.json');
   let profiles = {};
   try { profiles = JSON.parse(readFileSync(profileFile, 'utf8')); } catch { /* Start with an empty local registry. */ }
-  const showProfiles = () => Object.entries(profiles).map(([id, value]) => ({ id, provider:value.provider||'codex', name: value.name || id, plan: value.plan, verifiedAt: value.verifiedAt }));
+  const showProfiles = () => Object.entries(profiles).map(([id, value]) => presentProfile(id, value, app.getPath('userData')));
   const saveProfiles = () => {
     writeFileSync(profileFile + '.tmp', JSON.stringify(profiles, null, 2));
     renameSync(profileFile + '.tmp', profileFile);
@@ -243,16 +244,18 @@ function registerDesktopActions() {
     if (answer.response === 0) { delete profiles[input.id]; saveProfiles(); }
     return showProfiles();
   });
-  handle('begin-login', async () => {
+  withInput('begin-login', async input => {
     if (login?.state === 'waiting' || login?.state === 'verifying') throw new Error('Finish or cancel the current sign-in');
-    if (Object.keys(profiles).length >= 8) throw new Error('Remove an account before adding another');
+    const replacing = input?.id ? profiles[input.id] : undefined;
+    if (input?.id && (!replacing || replacing.provider === 'antigravity')) throw new Error('Choose an existing ChatGPT account');
+    if (!replacing && Object.keys(profiles).length >= 8) throw new Error('Remove an account before adding another');
     const config = await operation({ action: 'login-config' });
     const home = join(app.getPath('userData'), 'login-profiles', randomUUID());
     mkdirSync(home, { recursive: true });
     const child = spawn(config.launcher.executable, [...config.launcher.args,
       '-c', 'forced_login_method="chatgpt"', '-c', 'cli_auth_credentials_store="file"', 'login', '--device-auth'],
     { cwd: home, windowsHide: true, shell: false, env: { ...config.env, CODEX_HOME: home }, stdio: ['ignore', 'pipe', 'pipe'] });
-    const currentLogin = login = { child, state: 'waiting', code: '', url: '', bytes: 0 };
+    const currentLogin = login = { child, provider: 'codex', accountName: replacing?.name || '', state: 'waiting', code: '', url: '', bytes: 0 };
     let output = '';
     const observe = chunk => {
       currentLogin.bytes += chunk.length;
@@ -274,12 +277,13 @@ function registerDesktopActions() {
         while (operationBusy && currentLogin.state === 'verifying') await new Promise(resolve => setTimeout(resolve, 250));
         if (currentLogin.state !== 'verifying') return;
         const verified = await operation({ action: 'profile', home, credentials: 'file' });
+        assertLoginIdentity(verified, replacing?.account);
         if (currentLogin.state === 'verifying') { rememberProfile(verified); currentLogin.state = 'complete'; }
-      } catch { currentLogin.state = 'failed'; }
+      } catch (error) { currentLogin.error = error.message.includes('different ChatGPT account') ? error.message : 'Connection could not be verified. Your saved account was not changed. Retry sign-in.'; currentLogin.state = 'failed'; }
     });
     return { state: currentLogin.state };
   });
-  handle('login-status', () => ({ state: login?.state || 'idle', provider:login?.provider||'codex', code: login?.code || '', url: login?.url || '' }));
+  handle('login-status', () => ({ state: login?.state || 'idle', provider:login?.provider||'codex', accountName:login?.accountName||'', error:login?.error||'', code: login?.code || '', url: login?.url || '' }));
   handle('cancel-login', () => { stopLogin(); return true; });
   handle('login-browser', async () => {
     if (login?.state !== 'waiting' || login.url !== 'https://auth.openai.com/codex/device') throw new Error('Wait for the sign-in link');

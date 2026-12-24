@@ -1,4 +1,4 @@
-export type Profile = { id: string; name: string; plan: string; provider?:'codex'|'antigravity';verifiedAt?: number };
+export type Profile = { id: string; name: string; plan: string; provider?:'codex'|'antigravity';verifiedAt?: number;session?:'rivytt'|'external'|'google' };
 export type Selection = { readPaths: string[]; writePaths: string[]; newPaths: string[]; checks: string[]; allowDelete?: boolean };
 export type Edit = { path: string; before: string | null; after: string | null };
 export type Task = { id: string; goal?: string; dependsOn: string[]; checks?: string[]; edits?: Edit[] };
@@ -17,7 +17,7 @@ export type Desktop = { windowTheme:(theme:'dark'|'light')=>Promise<void>;applic
   importProfiles:()=>Promise<Profile[]>;addProfile:()=>Promise<Profile[]|null>;renameProfile:(id:string,name:string)=>Promise<Profile[]>;
   verifyProfile:(id:string)=>Promise<Profile[]>;forgetProfile:(id:string)=>Promise<Profile[]>;
   connectAntigravity:()=>Promise<Profile[]>;beginGoogleLogin:()=>Promise<unknown>;
-  beginLogin:()=>Promise<unknown>;loginStatus:()=>Promise<{state:string;url:string;code:string;provider?:string}>;cancelLogin:()=>Promise<unknown>;loginBrowser:()=>Promise<unknown>;
+  beginLogin:(id?:string)=>Promise<unknown>;loginStatus:()=>Promise<{state:string;url:string;code:string;provider?:string;accountName?:string;error?:string}>;cancelLogin:()=>Promise<unknown>;loginBrowser:()=>Promise<unknown>;
   readiness:()=>Promise<{git:boolean;codex:boolean;antigravity:boolean;node:string;ollama:string[]}>;advanced:()=>Promise<unknown>;restore:()=>Promise<unknown>;
   backup:(id:string)=>Promise<{archive:string}|null>;exportResult:(id:string)=>Promise<{file:string}|null>};
 declare global { interface Window { rivyttDesktop:Desktop } }
