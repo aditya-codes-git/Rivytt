@@ -1,4 +1,4 @@
-import {readdirSync,lstatSync,realpathSync,openSync,fstatSync,readFileSync,closeSync} from 'node:fs';
+import {readdirSync,lstatSync,realpathSync,openSync,fstatSync,readSync,closeSync} from 'node:fs';
 import {resolve,join,relative,isAbsolute} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import ignore from 'ignore';
@@ -6,6 +6,7 @@ import {safeText,sensitivePath} from '../src/security.ts';
 import {gitPath,pathKey} from '../src/git/plan.ts';
 
 const digest=value=>createHash('sha256').update(value).digest('hex');
+function ignoredBy(rules,path,directory){let ignored=false;for(const rule of rules){const result=rule.matcher.test((rule.base?path.slice(rule.base.length+1):path)+(directory?'/':''));if(result.ignored)ignored=true;else if(result.unignored)ignored=false;}return ignored;}
 const skipped=new Set(['.git','node_modules','vendor','dist','build','coverage','.desktop','.next','.cache','.venv','__pycache__']);
 export const contextLimits={fileBytes:1048576,rangeBytes:8192,totalBytes:65536,ranges:24,entries:20000,searchFiles:64,searchBytes:8388608};
 function inside(root,path){const r=relative(root,path);return !isAbsolute(r)&&r!=='..'&&!r.startsWith('..'+(process.platform==='win32'?'\\':'/'));}
@@ -19,7 +20,7 @@ function readText(root,path,limit=contextLimits.fileBytes){
   const full=checkedPath(root,path),before=lstatSync(full,{bigint:true});
   if(!before.isFile()||before.nlink!==1n||before.size>BigInt(limit))throw Error('File is linked, unsupported or exceeds '+limit+' bytes');
   const fd=openSync(full,'r');let bytes;
-  try{const opened=fstatSync(fd,{bigint:true});if(opened.ino!==before.ino||opened.dev!==before.dev||opened.size!==before.size||opened.nlink!==1n)throw Error('File changed before reading');bytes=readFileSync(fd);const after=fstatSync(fd,{bigint:true});if(after.size!==opened.size||after.mtimeNs!==opened.mtimeNs||bytes.length>limit)throw Error('File changed while reading');}
+  try{const opened=fstatSync(fd,{bigint:true});if(opened.ino!==before.ino||opened.dev!==before.dev||opened.size!==before.size||opened.nlink!==1n)throw Error('File changed before reading');const buffer=Buffer.alloc(Number(opened.size)+1);let count=0;while(count<buffer.length){const read=readSync(fd,buffer,count,buffer.length-count,count);if(!read)break;count+=read;}bytes=buffer.subarray(0,count);const after=fstatSync(fd,{bigint:true});if(after.size!==opened.size||after.mtimeNs!==opened.mtimeNs||count!==Number(opened.size)||bytes.length>limit)throw Error('File changed while reading');}
   finally{closeSync(fd);}
   checkedPath(root,path);const after=lstatSync(full,{bigint:true});if(after.ino!==before.ino||after.dev!==before.dev||after.nlink!==1n)throw Error('File identity changed');
   const text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
@@ -41,12 +42,12 @@ export function contextIndex(project,excluded=[]){
       const path=prefix?prefix+'/'+name:name;
       try{const file=readText(root,path,65536);local.push(file.text);policies.push([path,file.fileHash]);}catch{throw Error('Ignore rules could not be read safely. Context discovery stopped.');}
     }
-    const next=local.length?[...rules,{base:prefix,matcher:ignore().add(local)}]:rules;
+    const next=local.length?[...rules,{base:prefix,matcher:ignore().add(local.join('\n'))}]:rules;
     for(const child of children){
       if(++visited>contextLimits.entries)throw Error('Context inventory exceeds 20000 entries');
       const path=prefix?prefix+'/'+child.name:child.name;
-      try{gitPath(path);}catch{omitted++;continue;}
-      if(child.isSymbolicLink()||sensitivePath(path)||skipped.has(child.name.toLowerCase())||child.name.toLowerCase().startsWith('.rivytt-')||denied.has(pathKey(path))||next.some(rule=>rule.matcher.ignores((rule.base?path.slice(rule.base.length+1):path)+(child.isDirectory()?'/':'')))){omitted++;continue;}
+      try{gitPath(path);if(!safeText(path))throw Error('Sensitive path');}catch{omitted++;continue;}
+      if(child.isSymbolicLink()||sensitivePath(path)||skipped.has(child.name.toLowerCase())||child.name.toLowerCase().startsWith('.rivytt-')||denied.has(pathKey(path))||ignoredBy(next,path,child.isDirectory())){omitted++;continue;}
       if(child.isDirectory()){walk(path,next,depth+1);continue;}
       if(!child.isFile()){omitted++;continue;}
       const stat=lstatSync(join(root,path));if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||stat.size>contextLimits.fileBytes){omitted++;continue;}
@@ -64,11 +65,11 @@ function rangeFrom(index,selection,id,loaded){
   const {path,startLine,endLine}=selection;
   if(!index.files.some(entry=>entry.path===path))throw Error('Source is excluded, missing or uses different spelling');
   const file=loaded||readText(index.root,path),lines=file.text.split('\n');
-  if(!Number.isInteger(startLine)||!Number.isInteger(endLine)||startLine<1||endLine<startLine||endLine>lines.length||endLine-startLine>500)throw Error('Choose a valid range of at most 501 lines');
+  if(!Number.isInteger(startLine)||!Number.isInteger(endLine)||startLine<1||endLine<startLine||endLine>lines.length)throw Error('Choose a valid line range');
   const text=lines.slice(startLine-1,endLine).join('\n');if(Buffer.byteLength(text)>contextLimits.rangeBytes)throw Error('Selected range exceeds 8 KiB. Choose fewer lines.');
-  return {id,path,startLine,endLine,fileHash:file.fileHash,rangeHash:digest(text),bytes:Buffer.byteLength(text),text,reason:String(selection.reason||'Selected manually').slice(0,180)};
+  return {id,path,startLine,endLine,fileHash:file.fileHash,rangeHash:digest(text),bytes:Buffer.byteLength(text),fileBytes:file.bytes,totalLines:lines.length,text,reason:String(selection.reason||'Selected manually').slice(0,180)};
 }
-export function previewRange(project,selection,excluded=[]){const index=contextIndex(project,excluded);if(!index.files.some(entry=>entry.path===selection?.path))throw Error('Source is excluded or uses different spelling');const file=readText(index.root,selection.path),startLine=selection.startLine??1,endLine=selection.endLine??Math.min(file.text.split('\n').length,startLine+39);return {...rangeFrom(index,{...selection,startLine,endLine},'preview',file),policyHash:index.policyHash};}
+export function previewRange(project,selection,excluded=[]){const index=contextIndex(project,excluded);if(!index.files.some(entry=>entry.path===selection?.path))throw Error('Source is excluded or uses different spelling');const file=readText(index.root,selection.path);if(selection.wholeFile&&file.bytes>8192)throw Error('Whole-file discussion is limited to 8 KiB per file');const startLine=selection.wholeFile?1:selection.startLine??1,endLine=selection.wholeFile?file.text.split('\n').length:selection.endLine??Math.min(file.text.split('\n').length,startLine+39);return {...rangeFrom(index,{...selection,startLine,endLine},'preview',file),policyHash:index.policyHash};}
 export function workingSourceHash(project,path){return readText(realpathSync(resolve(project)),path).fileHash;}
 
 export function suggestRanges(project,query,excluded=[]){
@@ -95,16 +96,18 @@ export function approveContext(project,input,recipient,revision){
   const excluded=[...new Set(input.excluded||[])];if(excluded.length>200)throw Error('Too many explicit exclusions');
   const index=contextIndex(project,excluded),seen=new Set(),ranges=input.ranges.map((item,i)=>{
     const range=rangeFrom(index,item,'S'+(i+1)),key=range.path+':'+range.startLine+':'+range.endLine;
+    if(input.wholeFiles&&(range.startLine!==1||range.endLine!==range.totalLines||range.fileBytes>8192))throw Error('Whole-file mode requires complete files up to 8 KiB');
     if(seen.has(key))throw Error('Duplicate source range');seen.add(key);
     if(item.fileHash!==range.fileHash||item.rangeHash!==range.rangeHash)throw Error('Source changed after preview. Review it again.');
     const {text,...reference}=range;return reference;
   });
   const bytes=ranges.reduce((n,range)=>n+range.bytes,0);if(bytes>contextLimits.totalBytes)throw Error('Source budget exceeds 64 KiB');
   const note=String(input.note||'');if(Buffer.byteLength(note)>2048||!safeText(note))throw Error('Context note exceeds 2 KiB or contains sensitive data');
-  const manifest={version:1,id:randomUUID(),revision,root:index.root,recipient,ranges,excluded,policyHash:index.policyHash,note,bytes,approvedAt:Date.now()};
+  const manifest={version:1,id:randomUUID(),revision,root:index.root,recipient,ranges,excluded,policyHash:index.policyHash,note,bytes,mode:input.wholeFiles?'whole':'ranges',approvedAt:Date.now()};
   return {...manifest,hash:digest(JSON.stringify(manifest))};
 }
 export function validateContext(project,manifest,recipient){
+  try{
   if(!manifest||manifest.version!==1||manifest.recipient?.generation!==recipient?.generation||manifest.recipient?.id!==recipient?.id)throw Error('Context needs approval for the selected account');
   const {hash,...body}=manifest;if(digest(JSON.stringify(body))!==hash)throw Error('Context approval changed');
   const index=contextIndex(project,manifest.excluded);
@@ -115,8 +118,10 @@ export function validateContext(project,manifest,recipient){
     return range;
   });
   return {sources,note:{text:manifest.note,provenance:'User-curated conversation note',revision:manifest.revision,approvedAt:manifest.approvedAt},bytes:manifest.bytes,manifestId:manifest.id,revision:manifest.revision};
+  }catch(error){error.contextInvalid=true;throw error;}
 }
 export function citationSource(project,manifest,id,excluded=[]){
-  if(!manifest?.ranges.some(range=>range.id===id)||excluded.includes(manifest.ranges.find(range=>range.id===id).path))throw Error('Citation is not an approved source');
+  const source=manifest?.ranges.find(range=>range.id===id);
+  if(!source||excluded.some(path=>pathKey(source.path)===pathKey(path)||pathKey(source.path).startsWith(pathKey(path)+'/')))throw Error('Citation is not an approved source');
   const packet=validateContext(project,manifest,manifest.recipient);return packet.sources.find(range=>range.id===id);
 }

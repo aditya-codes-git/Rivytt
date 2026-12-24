@@ -36,8 +36,6 @@ module.exports = function workspace(services) {
     const context=grant?{id:grant.id,revision:grant.revision,recipient:{id:grant.recipient.id,name:grant.recipient.name},ranges:grant.ranges,bytes:grant.bytes,note:grant.note}:undefined;
     return { ...conversations.public(row),context,sourceEpoch:epoch,viewSequence:sequence, folderMode: Boolean(row.folderRun || row.projectKind === 'folder'), folderApplication, busy: busy.has(row.id) };
   };
-  const history = row => row.messages.filter(message => message.role==='user'||message.role==='assistant'&&(!message.status||message.status==='complete'))
-    .slice(-8).map(({ role, text }) => ({ role, text: text.slice(0, 1800) }));
   return async (input) => {
     const { action } = input;
     if (action === 'list') return conversations.list();
@@ -65,9 +63,10 @@ module.exports = function workspace(services) {
     if (action === 'get') return view(row);
     if(action==='context-cancel'){lookups.get(row.id+':'+input.requestId)?.abort();return {cancelled:true};}
     if(action==='context-revoke'){
+      if(input.excluded!==undefined&&(!Array.isArray(input.excluded)||input.excluded.length>200||input.excluded.some(path=>typeof path!=='string'||path.length>240)))throw Error('Invalid exclusions');
       const turn=turns.get(row.id);if(turn){turn.revoked=true;turn.cancelled=true;turn.controller.abort();}
       row.contextGrant=undefined;row.executionGrant=undefined;row.providerBinding=undefined;row.contextRevision=(row.contextRevision||0)+1;row.contextRequired=true;
-      if(input.excluded!==undefined){if(!Array.isArray(input.excluded)||input.excluded.length>200||input.excluded.some(path=>typeof path!=='string'||path.length>240))throw Error('Invalid exclusions');row.contextExcluded=[...new Set(input.excluded)];}
+      if(input.excluded!==undefined)row.contextExcluded=[...new Set(input.excluded)];
       services.retireContext?.(row.id);conversations.save();notify(row.id);return view(row);
     }
     if(action==='context-state'){
@@ -90,6 +89,7 @@ module.exports = function workspace(services) {
       if(busy.has(row.id)||projectBusy.has(row.project))throw Error('Wait for the active operation');
       const profile=profiles()[input.profile];if(!profile)throw Error('Choose an account before approval');
       if(input.revision!==(row.contextRevision||0))throw Error('Context revision changed. Review again.');
+      if(JSON.stringify([...(input.selection?.excluded||[])].sort())!==JSON.stringify([...(row.contextExcluded||[])].sort()))throw Error('Exclusions changed. Refresh context before approval.');
       busy.add(row.id);
       try{
         const grant=await operation({action,repository:row.project,input:input.selection,recipient:recipientFor(input.profile,profile),revision:(row.contextRevision||0)+1});
@@ -227,7 +227,7 @@ module.exports = function workspace(services) {
         if (row.importedScheduler && execution?.localOnly) throw new Error('This run is local-only. Cloud conversation is disabled for its context.');
         row.draft = input.mode !== 'ask' ? undefined : row.draft;
         const user=conversations.message(row, 'user', input.text.trim(), 'text', input.requestId);
-        const contextKey=row.contextGrant?.hash||'none:'+String(row.contextRevision||0);
+        const contextKey=input.mode==='ask'?(row.contextGrant?.hash||'none:'+String(row.contextRevision||0)):'execution:'+createHash('sha256').update(JSON.stringify(row.executionGrant||'none')).digest('hex');
         user.recipientGeneration=recipient?.generation;user.contextKey=contextKey;
         if (row.title === 'New task') row.title = input.text.trim().slice(0, 100);
         pending = conversations.message(row, 'assistant', input.mode !== 'ask' ? 'Preparing a scoped plan…' : 'Thinking…');
@@ -236,7 +236,7 @@ module.exports = function workspace(services) {
         pending.accountName=row.turn.accountName;
         pending.recipientGeneration=recipient?.generation;pending.contextKey=contextKey;
         if (input.mode === 'ask') {
-          const packet=historyPacket(row,recipient,contextKey);pending.contextReceipt=row.contextGrant;
+          const packet=historyPacket(row,recipient,contextKey,user.id);pending.contextReceipt=row.contextGrant;
           const result = await operation({ action: 'chat',sessionId:row.id,model:input.model,effort:input.effort,native:input.native!==false, traceId:input.requestId, repository: row.importedScheduler ? undefined : row.project,
             name: row.name, messages:packet.messages,historyBudget:packet.budget, selection:row.contextRequired?{readPaths:[],writePaths:[]}:row.selection,profile,contextManifest:row.contextGrant,recipient,contextGeneration:contextKey,
             brief: { currentPlan: [] },
@@ -247,21 +247,24 @@ module.exports = function workspace(services) {
           pending.model=row.turn.model;
           pending.text = result.answer; pending.kind = 'text';
         } else {
-          const goal = row.pendingGoal ? row.pendingGoal + '\nClarification: ' + input.text.trim() : input.text.trim();
+          const previousGoal=row.pendingGoalRecipient===recipient?.generation?row.pendingGoal:undefined;
+          const goal = previousGoal ? previousGoal + '\nClarification: ' + input.text.trim() : input.text.trim();
           if (goal.length > 4096) throw new Error('Combined request exceeds 4096 characters. Start a focused new task.');
           const result = await operation({ action: 'draft', traceId:input.requestId, repository: row.project, goal, selection: row.selection,
-            profile,recipient,executionGrant:row.executionGrant, proposal: input.proposal, history: history(row), projects: services.projects, bootstrap: input.mode === 'build' },options);
+            profile,recipient,executionGrant:row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, bootstrap: input.mode === 'build' },options);
           if(turn.cancelled)throw new Error('Request interrupted');
           row.revision++; row.draft = { ...result, hash: digest(result.file) };
           pending.plan = { base: result.base, plan: result.plan, intents: result.intents, questions: result.questions };
           pending.revision = row.revision;
           row.pendingGoal = result.plan ? undefined : goal;
+          row.pendingGoalRecipient=result.plan?undefined:recipient?.generation;
           pending.kind = result.plan ? 'plan' : 'clarification';
           pending.text = result.plan ? 'Plan prepared. Review the exact changes before creating a private run.' : result.questions.join('\n');
         }
         pending.status = 'complete';
         row.turn.status='complete';row.turn.stage='Response complete';
       } catch (error) {
+        if(error.contextInvalid){row.contextGrant=undefined;row.executionGrant=undefined;row.contextRequired=true;row.contextRevision=(row.contextRevision||0)+1;services.retireContext?.(row.id);}
         row.turn.status=turn.cancelled?'interrupted':'error';row.turn.stage=turn.cancelled?'Interrupted. No response was accepted.':error.message;
         row.turn.continuity='reconstructed';row.providerBinding=undefined;
         if (pending) { pending.status = turn.cancelled?'interrupted':'error'; pending.text = turn.revoked?'Context revoked. Response discarded.':turn.cancelled?(turn.hadPartial?pending.text+'\n\n[Interrupted. This reply is incomplete.]':'This request was interrupted. Send a new request when ready.'):error.message; }

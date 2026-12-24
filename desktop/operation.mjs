@@ -68,6 +68,7 @@ process.on('message', async message => {
       if(paths.length&&!message.contextManifest)throw new Error('Review discussion context and approve it for the selected account');
       const approved=message.contextManifest?validateContext(message.repository,message.contextManifest,message.recipient):{sources:[],note:''};
       const context={ project: message.name, messages: message.messages,historyBudget:message.historyBudget,historyPolicyKey:message.contextGeneration||'legacy',brief: message.brief, sources:approved.sources,note:approved.note,execution: message.execution,citationFormat:'Reference supplied source IDs with Markdown links such as [S1](rivytt-source:S1). Never invent source IDs or paths.' };
+      if(!safeText(JSON.stringify(context)))throw new Error('Discussion context contains credential-like data. Review the selection.');
       if(timingEnabled)emit({timing:'context-ready'});
       if(message.profile.provider==='antigravity'){
         if(message.model||message.effort)throw new Error('Model and effort overrides are not qualified for Antigravity');
@@ -214,7 +215,7 @@ process.on('message', async message => {
     await new Promise((resolve, reject) => process.send({ result,traceId:currentTrace }, error => error ? reject(error) : resolve()));
   } catch (error) {
     await native?.close();const quarantined=native?.unresolved===true||error.unresolved===true||error.evidence?.terminationConfirmed===false;native=undefined;
-    if (process.connected) await new Promise(resolve => process.send({ error: quarantined?'Provider shutdown could not be confirmed. Restart Rivytt before another operation.':redact(error.message).slice(0, 1000),quarantined,traceId:currentTrace }, () => resolve()));
+    if (process.connected) await new Promise(resolve => process.send({ error: quarantined?'Provider shutdown could not be confirmed. Restart Rivytt before another operation.':redact(error.message).slice(0, 1000),contextInvalid:error.contextInvalid===true,quarantined,traceId:currentTrace }, () => resolve()));
   }
   finally {handling=false;if (!message.persistent&&process.connected) process.disconnect(); }
 });

@@ -186,7 +186,7 @@ async function operation(message,options={}) {
           options.onProgress?.({stage:response.timing});
           return;
         }
-        finish(response.error ? new Error(response.error) : undefined, response.result);
+        finish(response.error ? Object.assign(new Error(response.error),{contextInvalid:response.contextInvalid===true}) : undefined, response.result);
       };
       child.once('error',onError);child.once('close',onClose);child.on('message',onMessage);
       child.send({...message,persistent,timingEnabled:true});
@@ -565,6 +565,7 @@ async function start() {
   window.setMenuBarVisibility(false);
   window.on('closed', () => app.quit());
   await window.loadFile(join(__dirname, smokeFile && !workspaceSmoke ? 'welcome.html' : 'renderer/index.html'));
+  if(smokeFile&&workspaceSmoke&&setupSmoke?.p03){await require('./p03-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.p02){await require('./p02-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app});return;}
   if (smokeFile && workspaceSmoke) { await require('./workspace-smoke.cjs')({ window, dialog, smokeFile, setupSmoke, conversations, closeRuntime, app }); return; }
   if (smokeFile) {

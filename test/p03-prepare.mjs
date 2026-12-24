@@ -1,0 +1,12 @@
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {resolve,join} from 'node:path';
+import {createHash} from 'node:crypto';
+import Conversations from '../desktop/conversations.cjs';
+const directory=resolve(process.argv[2]||'.desktop/p03/native'),data=join(directory,'smoke-user-data'),project=join(directory,'safe-project'),home=join(data,'login-profiles','fixture'),capture=join(directory,'provider-input.txt');
+for(const path of [data,project,home])mkdirSync(path,{recursive:true});
+const lines=Array.from({length:1800},(_,i)=>'// ordinary line '+i+' '.repeat(20));lines[1499]='export function validation(input) { return input.length > 0; }';
+writeFileSync(join(project,'validation.js'),lines.join('\n'));writeFileSync(join(project,'validation.test.js'),'// validation independent fixture check\n');writeFileSync(join(project,'innocent.js'),'const password="dummy-secret-not-for-model";');writeFileSync(join(project,'.env'),'TOKEN=private-fixture');writeFileSync(join(project,'.gitignore'),'ignored.js\n');writeFileSync(join(project,'ignored.js'),'ignored body never shared');
+const account=createHash('sha256').update('fixture@example.invalid').digest('hex');
+writeFileSync(join(data,'profiles.json'),JSON.stringify({fixture:{name:'Fixture account',provider:'codex',home,account,credentials:'file',launcher:{executable:process.execPath,args:[resolve('test/p03-provider.mjs'),capture]}}}));
+const store=new Conversations(join(data,'conversations-v1.json'));store.rows=[];const row=store.create(project);row.title='P03 source review';store.save();
+writeFileSync(join(directory,'setup.json'),JSON.stringify({p03:true,directory,project,capture,id:row.id,axePath:resolve('node_modules/axe-core/axe.min.js')}));console.log(directory);

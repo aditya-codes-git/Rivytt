@@ -28,7 +28,7 @@ export function discover(repository: string) {
   for (const line of new TextDecoder('utf8', { fatal: true }).decode(git.git(['ls-tree', '-rz', '--full-tree', base], options).stdout).split('\0')) {
     if (!line) continue;
     const match = /^(?:100644|100755) blob ([0-9a-f]+)\t(.+)$/.exec(line);
-    if (!match || sensitivePath(match[2])) { omitted++; continue; }
+    if (!match || sensitivePath(match[2]) || !safeText(match[2])) { omitted++; continue; }
     try { files.set(gitPath(match[2]), { path: match[2], oid: oid(match[1]) }); }
     catch (error) { if (!(error instanceof InvalidInput)) throw error; omitted++; }
   }

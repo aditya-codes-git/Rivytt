@@ -8,6 +8,7 @@ import {contextIndex,suggestRanges,previewRange,approveContext,validateContext,c
 import historyPacket from '../desktop/context-history.cjs';
 import Conversations from '../desktop/conversations.cjs';
 import workspace from '../desktop/workspace.cjs';
+import {inspectProject,executionContextGrant,validateExecutionContext} from '../desktop/project.mjs';
 const recipient={id:'fixture',name:'Fixture account',generation:'fixture-generation'};
 function fixture(){
  const root=mkdtempSync(resolve('.desktop/p03/fixture-')),project=join(root,'project');mkdirSync(project);
@@ -29,6 +30,8 @@ test('metadata, bounded suggestions, exclusions, links and canonical paths prote
  writeFileSync(join(root,'outside.txt'),'outside body');linkSync(join(root,'outside.txt'),join(project,'linked.txt'));
  mkdirSync(join(root,'outside-dir'));symlinkSync(join(root,'outside-dir'),join(project,'junction'),process.platform==='win32'?'junction':'dir');
  assert.ok(!contextIndex(project).files.some(file=>file.path==='linked.txt'||file.path.startsWith('junction/')));
+ mkdirSync(join(project,'nested'));writeFileSync(join(project,'.gitignore'),'ignored.js\n*.log\n');writeFileSync(join(project,'nested/.gitignore'),'!safe.log\n');writeFileSync(join(project,'nested/safe.log'),'safe');writeFileSync(join(project,'nested/blocked.log'),'blocked');
+ const nested=contextIndex(project);assert.ok(nested.files.some(file=>file.path==='nested/safe.log'));assert.ok(!nested.files.some(file=>file.path==='nested/blocked.log'));
 });
 test('hash approvals bind ranges, account, ignores, budget and safe citation lookup',()=>{
  const {project}=fixture(),range=previewRange(project,{path:'validation.js',startLine:1495,endLine:1505});
@@ -43,6 +46,13 @@ test('hash approvals bind ranges, account, ignores, budget and safe citation loo
  const ranges=Array.from({length:12},(_,i)=>previewRange(project,{path:'budget.js',startLine:i+1,endLine:i+1}));
  assert.throws(()=>approveContext(project,{ranges},recipient,2),/64 KiB/);
  assert.throws(()=>approveContext(project,{ranges:[],note:'x'.repeat(2049)},recipient,2),/2 KiB/);
+});
+test('whole-file fallback keeps old limits and execution approvals reject later owner edits',()=>{
+ const {project}=fixture(),small=previewRange(project,{path:'validation.test.js',wholeFile:true});
+ const grant=approveContext(project,{ranges:[small],wholeFiles:true},recipient,1);assert.equal(grant.mode,'whole');assert.equal(grant.ranges[0].startLine,1);
+ assert.throws(()=>previewRange(project,{path:'validation.js',wholeFile:true}),/8 KiB/);
+ const scope={readPaths:['validation.test.js'],writePaths:['validation.test.js'],checks:['validation.test.js'],newPaths:[]};
+ const execution=executionContextGrant(project,scope,recipient);validateExecutionContext(project,scope,execution,recipient);writeFileSync(join(project,'validation.test.js'),'changed');assert.throws(()=>validateExecutionContext(project,scope,execution,recipient),/changed/);
 });
 test('real worker sends no file body before consent and sends only approved ranges afterward',async()=>{
  const {root,project}=fixture(),capture=join(root,'capture.txt'),home=join(root,'login');mkdirSync(home);
@@ -59,6 +69,7 @@ test('history stays bounded and never carries revoked or other-recipient assista
  const row={messages:Array.from({length:1000},(_,i)=>({id:String(i),role:'assistant',text:'message '+i,recipientGeneration:recipient.generation,contextKey:'current'}))};
  row.messages[999].contextKey='revoked';row.messages[998].recipientGeneration='another-account';
  const packet=historyPacket(row,recipient,'current');assert.equal(packet.messages.length,8);assert.ok(packet.budget.bytes<=12288);assert.equal(packet.budget.omitted,992);assert.ok(!packet.messages.some(message=>['998','999'].includes(message.messageId)));
+ row.messages.push({id:'new-request',role:'user',text:'x'.repeat(4096),recipientGeneration:recipient.generation,contextKey:'current'});const full=historyPacket(row,recipient,'current','new-request');assert.equal(full.messages.at(-1).text.length,4096);assert.equal(full.budget.requestBytes,4096);assert.ok(full.messages.length<=8);
 });
 test('revocation fences an active turn and leaves no provider authority in the public view',async()=>{
  const {root,project}=fixture(),store=new Conversations(join(root,'conversations.json')),row=store.create(project);let finish;
@@ -79,5 +90,6 @@ test('10k-file discovery remains metadata-first and exposes bounded search omiss
  for(let i=0;i<10000;i++)writeFileSync(join(root,'file-'+String(i).padStart(5,'0')+'.js'),'export const value=1;\n');
  const start=performance.now(),index=contextIndex(root),totalMs=performance.now()-start;
  assert.equal(index.files.length,10000);const suggested=suggestRanges(root,'unmatchedword');assert.ok(suggested.unsearched>=9936);assert.ok(suggested.searchedBytes<=8388608);
+ assert.equal(inspectProject(root).discussionOnly,true);
  writeFileSync(resolve('.desktop/p03/discovery.json'),JSON.stringify({files:10000,metadataMs:totalMs,indexMs:index.durationMs,searchedBytes:suggested.searchedBytes,unsearched:suggested.unsearched,targetMs:1000,metTarget:totalMs<1000},null,2));
 });

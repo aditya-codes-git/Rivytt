@@ -6,6 +6,8 @@ const {createHash}=require('node:crypto');
 const assert=require('node:assert/strict');
 const Conversations=require('../desktop/conversations.cjs');
 const createWorkspace=require('../desktop/workspace.cjs');
+// Keep frame-timing samples active when Windows occludes an automated fixture window.
+app.commandLine.appendSwitch('disable-features','CalculateNativeWinOcclusion');
 const directory=resolve(process.env.RIVYTT_P01_QA||'.desktop/p01');
 const appRoot=resolve(process.env.RIVYTT_P01_APP_ROOT||'.');
 mkdirSync(directory,{recursive:true});app.setPath('userData',join(directory,'user-data'));
@@ -18,6 +20,7 @@ store.save();const originalHash=createHash('sha256').update(JSON.stringify(row.m
 let sends=0;
 const workspace=createWorkspace({conversations:store,profiles:()=>({fixture:{provider:'codex',account:'fake'}}),operation:async input=>{
   if(input.action==='repository')return {root:fixture,kind:'folder',files:[],checks:[],empty:true};
+  if(input.action==='context-index')return {files:[],counts:{visited:0,eligible:0,excluded:0},durationMs:0,policyHash:'fixture'};
   if(input.action==='chat-capabilities')return {version:1,transport:'restricted-cli',continuity:'reconstructed',versionLabel:'fixture',models:[],reason:'Buffered fixture replies.'};
   if(input.action==='chat'){sends++;await new Promise(r=>setTimeout(r,750));return {answer:'### Fixture reply\n\n- Verified rendering only.'};}
   throw Error('Unexpected operation '+input.action);
@@ -30,7 +33,7 @@ app.whenReady().then(async()=>{
  window.webContents.session.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(details,done)=>{network.push(details.url);done({cancel:true});});
  const wait=async code=>{const until=Date.now()+20000;while(Date.now()<until){if(await evaluate(`Boolean(${code})`))return;await new Promise(r=>setTimeout(r,40));}throw Error('Deadline '+code);};
  const click=async label=>evaluate(`(()=>{const button=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(label)});if(!button||button.disabled)throw Error('Missing '+${JSON.stringify(label)});button.click();return true;})()`);
- const capture=async name=>{await new Promise(r=>setTimeout(r,350));let timer;try{const image=await Promise.race([window.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Capture timeout '+name)),5000);})]);writeFileSync(join(directory,name+'.png'),image.toPNG());}finally{clearTimeout(timer);}};
+ const capture=async name=>{for(let attempt=0;attempt<3;attempt++){await new Promise(r=>setTimeout(r,350));let timer;try{const image=await Promise.race([window.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Capture timeout '+name)),5000);})]);writeFileSync(join(directory,name+'.png'),image.toPNG());return;}catch(error){if(attempt===2||!String(error).includes('UnknownVizError'))throw error;}finally{clearTimeout(timer);}}};
  const audit=async name=>{await evaluate(readFileSync(resolve('node_modules/axe-core/axe.min.js'),'utf8')+';true');const result=await evaluate('axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21aa"]}}).then(r=>({violations:r.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)})),incomplete:r.incomplete.length}))');audits.push({name,...result});assert.equal(result.violations.length,0,JSON.stringify(result));};
  try{
   await window.loadFile(join(appRoot,'desktop/renderer/index.html'));
@@ -87,7 +90,7 @@ app.whenReady().then(async()=>{
   phases.push('ctrl-k-send-ack-buffered-response-duplicate-guard-1000-history');
   await click('New activity');await capture('reply');
   const baseline=store.create(fixture);baseline.title='Latency baseline';store.save();
-  await window.reload();await wait('document.querySelector("nav button")');await evaluate('document.querySelector("nav button").click();true');await wait('document.querySelector("h1").textContent==="Latency baseline"');
+  await window.reload();window.show();window.focus();await wait('document.querySelector("nav button")');await evaluate('document.querySelector("nav button").click();true');await wait('document.querySelector("h1").textContent==="Latency baseline"');
   await evaluate('document.querySelector("#mode").value="ask";document.querySelector("#mode").dispatchEvent(new Event("change",{bubbles:true}));true');
   for(let sample=0;sample<20;sample++){
     await wait('!document.querySelector("#composer").disabled');
