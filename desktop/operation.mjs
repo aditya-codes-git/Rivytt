@@ -23,19 +23,34 @@ import { projectRepository, snapshotFolder, validateFolderSnapshot, applyFolder 
 import { sourceControl } from './source-control.mjs';
 import { emptyProject, starterSeeds, starterScope, starterInstructions, validateStarterProposal } from './bootstrap.mjs';
 import { channel } from 'node:diagnostics_channel';
+import { CodexSessionHost } from '../src/planner/session-host.ts';
 
 const timingStages=new Set(['auth-start','auth-ready','provider-start','provider-first-frame','provider-complete','response-validated']);
+let cancellation=new AbortController(),handling=false,currentTrace,native;
+const emit=value=>{if(process.connected)process.send({...value,traceId:currentTrace},()=>{});};
 let timingEnabled=false;
 channel('rivytt.timing').subscribe(({stage})=>{
-  if(timingEnabled&&process.connected&&timingStages.has(stage))process.send({timing:stage});
+  if(timingEnabled&&process.connected&&timingStages.has(stage))emit({timing:stage});
 });
 
-process.once('message', async message => {
+process.on('disconnect',()=>{void native?.close();});
+process.on('message', async message => {
+  if(message?.control==='cancel'){if(!message.traceId||message.traceId===currentTrace)cancellation.abort();return;}
+  if(message?.control==='close'){cancellation.abort();await native?.close();if(process.connected)process.disconnect();return;}
+  if(handling){emit({error:'This provider host is busy'});return;}
+  handling=true;cancellation=new AbortController();currentTrace=message.traceId;
   timingEnabled=message.timingEnabled===true;
-  if(timingEnabled)process.send({timing:'worker-ready'});
+  if(timingEnabled)emit({timing:'worker-ready'});
   try {
     let result;
-    if (message.action === 'chat') {
+    if(message.action==='chat-capabilities'){
+      if(!message.profile)throw new Error('Select a connected account');
+      if(message.profile.provider==='antigravity')result={version:1,transport:'restricted-cli',continuity:'reconstructed',versionLabel:'Antigravity',models:[],reason:'This adapter uses buffered, independent turns. Native model and effort controls are not qualified.'};
+      else {
+        native??=new CodexSessionHost(message.profile,message.profile.launcher||findCodex());
+        result=await native.capabilities();
+      }
+    }else if (message.action === 'chat') {
       if (!message.profile) throw new Error('Select a connected provider account');
       if (!Array.isArray(message.messages) || message.messages.length > 8 || message.messages.some(item => typeof item.text !== 'string' || !safeText(item.text))) throw new Error('Conversation contains sensitive or invalid text');
       if (message.brief && !safeText(JSON.stringify(message.brief))) throw new Error('Conversation summary contains sensitive text');
@@ -45,13 +60,30 @@ process.once('message', async message => {
       const sources = paths.map(path => { if (!repo) throw new Error('No project context selected'); return repo.read(path); });
       if (sources.reduce((total, item) => total + Buffer.byteLength(item.text), 0) > 65536) throw new Error('Selected context exceeds 64 KiB');
       const context={ project: message.name, messages: message.messages, brief: message.brief, sources, execution: message.execution };
-      if(timingEnabled)process.send({timing:'context-ready'});
+      if(timingEnabled)emit({timing:'context-ready'});
       if(message.profile.provider==='antigravity'){
+        if(message.model||message.effort)throw new Error('Model and effort overrides are not qualified for Antigravity');
         const output=await generateGoogle({...context,instruction:'Discuss the latest user request. The answer field must contain your answer text, not an embedded JSON object.'},
-          {type:'object',properties:{answer:{type:'string'}},required:['answer'],additionalProperties:false},message.profile.account,{launcher:message.profile.launcher});
+          {type:'object',properties:{answer:{type:'string'}},required:['answer'],additionalProperties:false},message.profile.account,{launcher:message.profile.launcher,signal:cancellation.signal});
         result=output.value;
         if(!result||typeof result.answer!=='string'||result.answer.length>12000||Object.keys(result).join(',')!=='answer'||!safeText(result.answer))throw new Error('Invalid Antigravity conversation response');
-      }else result = await reply(context, message.profile);
+      }else if(message.persistent&&message.native!==false){
+        native??=new CodexSessionHost(message.profile,message.profile.launcher||findCodex());
+        const capabilities=await native.capabilities();
+        if(capabilities.transport==='codex-app-server'){
+          let timer,last='',lastSent='';
+          const flush=()=>{if(last!==lastSent&&!cancellation.signal.aborted){lastSent=last;emit({snapshot:last});}};
+          try{result=await native.reply(context,{signal:cancellation.signal,model:message.model,effort:message.effort,session:session=>emit({session}),update:text=>{last=text;if(!timer)timer=setTimeout(()=>{timer=undefined;flush();},50);}});flush();}
+          finally{if(timer)clearTimeout(timer);}
+        }else{
+          if(message.model||message.effort)throw new Error('Custom model settings are unavailable on this CLI version');
+          result=await reply(context,message.profile,{signal:cancellation.signal});
+        }
+      }else {
+        await native?.close();native=undefined;
+        if(message.model||message.effort)throw new Error('Custom model settings require a qualified native connection');
+        result = await reply(context, message.profile,{signal:cancellation.signal});
+      }
     } else if(message.action==='antigravity-account'){
       result=await readGoogleAccount();
     } else if(message.action==='antigravity-login-config'){
@@ -133,8 +165,8 @@ process.once('message', async message => {
       const context={ ...planningContext(repo, message.goal, scope), conversation: message.history ?? [],
         ...(message.bootstrap && { starterInstructions }) };
       const proposal = message.proposal ?? (message.profile?.provider==='antigravity'
-        ?(await generateGoogle({...context,instruction:'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.'},proposalSchema,message.profile.account,{launcher:message.profile.launcher})).value
-        :await propose(context, undefined, { profile: message.profile }));
+        ?(await generateGoogle({...context,instruction:'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.'},proposalSchema,message.profile.account,{launcher:message.profile.launcher,signal:cancellation.signal})).value
+        :await propose(context, undefined, { profile: message.profile,signal:cancellation.signal }));
       if (message.bootstrap) validateStarterProposal(proposal);
       const draft = compileDraft(repo, message.goal, scope, proposal, message.proposal ? 'imported' : message.profile?.provider==='antigravity'?'antigravity-google':'codex-chatgpt');
       const file = join(directory, 'draft.json');
@@ -168,9 +200,11 @@ process.once('message', async message => {
       try { result = { database: message.database, runId: journal.submit(plan, pinned, policyFile, policy.workspace) }; }
       finally { journal.close(); }
     } else throw new Error('Unknown desktop operation');
-    await new Promise((resolve, reject) => process.send({ result }, error => error ? reject(error) : resolve()));
+    if(cancellation.signal.aborted)throw new Error('Request interrupted');
+    await new Promise((resolve, reject) => process.send({ result,traceId:currentTrace }, error => error ? reject(error) : resolve()));
   } catch (error) {
-    if (process.connected) await new Promise(resolve => process.send({ error: redact(error.message).slice(0, 1000) }, () => resolve()));
+    await native?.close();const quarantined=native?.unresolved===true||error.evidence?.terminationConfirmed===false;native=undefined;
+    if (process.connected) await new Promise(resolve => process.send({ error: quarantined?'Provider shutdown could not be confirmed. Restart Rivytt before another operation.':redact(error.message).slice(0, 1000),quarantined,traceId:currentTrace }, () => resolve()));
   }
-  finally { if (process.connected) process.disconnect(); }
+  finally {handling=false;if (!message.persistent&&process.connected) process.disconnect(); }
 });

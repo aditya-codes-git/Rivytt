@@ -14,6 +14,10 @@ module.exports = class Conversations {
       for (const row of this.rows) for (const message of row.messages) if (message.status === 'pending') {
         message.status = 'interrupted'; message.text = 'This request was interrupted. Send it again when ready.';
       }
+      for(const row of this.rows)if(row.turn){
+        if(['waiting','stopping'].includes(row.turn.status)){row.turn.status='interrupted';row.turn.stage='Connection interrupted. No automatic resend.';}
+        row.turn.continuity='reconstructed';row.turn.output='buffered';
+      }
     }
   }
   save() {
@@ -37,7 +41,7 @@ module.exports = class Conversations {
     row.messages.push(message); row.updatedAt = Date.now(); this.save(); return message;
   }
   public(row) {
-    const { project, draft, run, pendingSubmission, folderRun, ...view } = row;
+    const { project, draft, run, pendingSubmission, folderRun, providerBinding, ...view } = row;
     return { ...view, hasRun: Boolean(run), plan: draft ? { base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions } : undefined };
   }
   list() { return this.rows.map(row => ({ id: row.id, title: row.title, name: row.name, updatedAt: row.updatedAt, hasRun: Boolean(row.run) })); }

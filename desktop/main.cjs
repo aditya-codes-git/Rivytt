@@ -1,6 +1,6 @@
 const { app, BrowserWindow, Menu, dialog, session, ipcMain, shell } = require('electron');
 const { fork, spawn, spawnSync } = require('node:child_process');
-const { randomUUID } = require('node:crypto');
+const { randomUUID,createHash } = require('node:crypto');
 const RunStore = require('./store.cjs');
 const Conversations = require('./conversations.cjs');
 const createWorkspace = require('./workspace.cjs');
@@ -18,6 +18,9 @@ let window, runtime, origin, quitting = false, switching = false;
 let selectedRepository, selectedPolicy, selectedDraft, operationBusy = false;
 let runStore, login, activeSelection, conversations, activeOperation;
 const selections = new Map();
+const chatHosts=new Map();
+let operationQuarantined=false;
+function retireChatHosts(){for(const entry of chatHosts.values()){clearTimeout(entry.timer);if(entry.child.connected)entry.child.send({control:'close'},()=>{});}chatHosts.clear();}
 const smokeFile = process.env.RIVYTT_DESKTOP_SMOKE;
 const fixtureDb = process.env.RIVYTT_DESKTOP_FIXTURE_DB;
 const setupSmoke = smokeFile && process.env.RIVYTT_DESKTOP_SETUP_FIXTURE
@@ -102,34 +105,75 @@ async function choose(kind) {
   } catch (error) { dialog.showErrorBox('Could not open run', error.message); return false; }
 }
 
-async function operation(message) {
+async function operation(message,options={}) {
+  if(operationQuarantined)throw new Error('Provider shutdown could not be confirmed. Restart Rivytt before another operation.');
   if (operationBusy) throw new Error('Another desktop operation is still running');
   operationBusy = true;
   const started=performance.now(),stages=[];
+  const persistent=['chat','chat-capabilities'].includes(message.action)&&Boolean(message.sessionId&&message.profile);
+  const hostKey=persistent?createHash('sha256').update(JSON.stringify({session:message.sessionId,profile:message.profile})).digest('hex'):undefined;
   try {
     return await new Promise((resolve, reject) => {
-      const child = fork(join(__dirname, 'operation.mjs'), [], { execPath: node, cwd: root, windowsHide: true,
+      let entry=hostKey?chatHosts.get(hostKey):undefined;
+      if(entry&&(entry.child.exitCode!==null||!entry.child.connected)){clearTimeout(entry.timer);chatHosts.delete(hostKey);entry=undefined;}
+      if(entry)clearTimeout(entry.timer);
+      const child = entry?.child||fork(join(__dirname, 'operation.mjs'), [], { execPath: node, cwd: root, windowsHide: true,
         stdio: ['ignore', 'ignore', 'ignore', 'ipc'], env: { ...process.env, NODE_OPTIONS: undefined, ELECTRON_RUN_AS_NODE: undefined } });
+      if(hostKey&&!entry){
+        child.on('error',()=>{});
+        while(chatHosts.size>=4){const oldest=chatHosts.keys().next().value,old=chatHosts.get(oldest);clearTimeout(old.timer);if(old.child.connected)old.child.send({control:'close'},()=>{});chatHosts.delete(oldest);}
+        entry={child};chatHosts.set(hostKey,entry);
+        child.once('exit',()=>{if(chatHosts.get(hostKey)?.child===child){clearTimeout(chatHosts.get(hostKey).timer);chatHosts.delete(hostKey);}});
+      }
       let settled = false;
       activeOperation = child;
+      let stopTimer;
+      const abort=()=>{
+        if(settled)return;
+        if(child.connected)child.send({control:'cancel',traceId:message.traceId},()=>{});
+        stopTimer=setTimeout(()=>{
+          if(settled)return;
+          if(process.platform==='win32'){
+            const killer=spawn(join(process.env.SystemRoot||'C:\\Windows','System32','taskkill.exe'),['/PID',String(child.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'});
+            killer.once('error',()=>child.kill());
+            killer.once('exit',code=>{if(code!==0)operationQuarantined=true;});
+          }else child.kill();
+        },3000);
+      };
+      options.signal?.addEventListener('abort',abort,{once:true});
       const finish = (error, result) => {
         if (settled) return;
         settled = true;
         if (activeOperation === child) activeOperation = undefined;
         clearTimeout(timer);
-        if (error) { child.kill(); reject(error); } else resolve(result);
+        clearTimeout(stopTimer);options.signal?.removeEventListener('abort',abort);
+        child.removeListener('message',onMessage);child.removeListener('error',onError);child.removeListener('close',onClose);
+        if (error) {if(hostKey)chatHosts.delete(hostKey);if(child.connected)child.send({control:'close'},()=>{});else child.kill();reject(error); }
+        else {
+          if(entry){entry.timer=setTimeout(()=>{if(child.connected)child.send({control:'close'},()=>{});chatHosts.delete(hostKey);},5*60*1000);entry.timer.unref();}
+          resolve(result);
+        }
       };
       const timer = setTimeout(() => finish(new Error('Desktop operation exceeded its deadline. Check the selected account and retry.')), 240000);
-      child.once('error', error => finish(error));
-      child.once('close', (code, signal) => finish(new Error('Desktop operation stopped before recording a result (exit ' + code + ', signal ' + signal + ')')));
-      child.on('message', response => {
+      const onError=error=>finish(error),onClose=(code,signal)=>finish(new Error('Desktop operation stopped before recording a result (exit '+code+', signal '+signal+')'));
+      const onMessage=response=>{
+        if(persistent&&response.traceId!==message.traceId)return;
+        if(response.quarantined)operationQuarantined=true;
+        if(response.session){if(!options.signal?.aborted)options.onProgress?.({session:response.session});return;}
+        if(typeof response.snapshot==='string'){
+          if(response.snapshot.length<=12000&&!options.signal?.aborted)options.onProgress?.({text:response.snapshot});
+          return;
+        }
         if(typeof response.timing==='string'){
           if(stages.length<16&&/^(worker-ready|context-ready|auth-start|auth-ready|provider-start|provider-first-frame|provider-complete|response-validated)$/.test(response.timing))stages.push({stage:response.timing,ms:performance.now()-started});
+          options.onProgress?.({stage:response.timing});
           return;
         }
         finish(response.error ? new Error(response.error) : undefined, response.result);
-      });
-      child.send({...message,timingEnabled:true});
+      };
+      child.once('error',onError);child.once('close',onClose);child.on('message',onMessage);
+      child.send({...message,persistent,timingEnabled:true});
+      if(options.signal?.aborted)abort();
     });
   } finally {
     operationBusy = false;
@@ -151,6 +195,7 @@ function registerDesktopActions() {
   try { profiles = JSON.parse(readFileSync(profileFile, 'utf8')); } catch { /* Start with an empty local registry. */ }
   const showProfiles = () => Object.entries(profiles).map(([id, value]) => presentProfile(id, value, app.getPath('userData')));
   const saveProfiles = () => {
+    retireChatHosts();
     writeFileSync(profileFile + '.tmp', JSON.stringify(profiles, null, 2));
     renameSync(profileFile + '.tmp', profileFile);
   };
@@ -208,6 +253,7 @@ function registerDesktopActions() {
     });return {state:current.state};
   });
   const workspace = createWorkspace({ conversations, runStore, operation, open, profiles: () => profiles,
+    onChange:id=>{if(!window.isDestroyed())window.webContents.send('desktop:conversation-changed',id);},
     previewApp: async bundle => {
       const directory = join(app.getPath('userData'), 'browser-previews', randomUUID()); mkdirSync(directory, { recursive: true });
       const allowed = new Set();
@@ -651,6 +697,14 @@ app.on('before-quit', event => {
   event.preventDefault();
   quitting = true;
   stopLogin();
+  for(const entry of chatHosts.values()){
+    clearTimeout(entry.timer);
+    if(entry.child.pid&&entry.child.exitCode===null){
+      if(process.platform==='win32')spawnSync(join(process.env.SystemRoot||'C:\\Windows','System32','taskkill.exe'),['/PID',String(entry.child.pid),'/T','/F'],{windowsHide:true,timeout:5000,stdio:'ignore'});
+      else entry.child.kill();
+    }
+  }
+  chatHosts.clear();
   if (activeOperation?.pid && activeOperation.exitCode === null) {
     if (process.platform === 'win32') spawnSync(join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe'),
       ['/PID', String(activeOperation.pid), '/T', '/F'], { windowsHide: true, timeout: 5000, stdio: 'ignore' });

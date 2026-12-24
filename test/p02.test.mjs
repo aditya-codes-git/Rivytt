@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,writeFileSync,mkdirSync} from 'node:fs';
+import {resolve,join} from 'node:path';
+import {createHash,randomUUID} from 'node:crypto';
+import {CodexSessionHost,provisionalAnswer} from '../src/planner/session-host.ts';
+import Conversations from '../desktop/conversations.cjs';
+import createWorkspace from '../desktop/workspace.cjs';
+const account=createHash('sha256').update('fixture@example.invalid').digest('hex');
+const profile={home:resolve('.desktop/p02'),account,credentials:'file'};
+const context={project:'Safe fixture',sources:[],messages:[{role:'user',text:'Question'}]};
+function host(mode='ok'){return new CodexSessionHost(profile,{executable:process.execPath,args:[resolve('test/p02-provider.mjs'),mode]});}
+
+test('native host negotiates real controls, streams before completion and reuses its own thread',async()=>{
+ const peer=host(),updates=[],stages=[];try{
+  const start=performance.now(),catalog=await peer.capabilities();
+  assert.equal(catalog.transport,'codex-app-server');assert.deepEqual(catalog.models[0].efforts,['low','high']);
+  const first=await peer.reply(context,{signal:new AbortController().signal,model:'fixture-model',effort:'low',update:text=>updates.push({text,ms:performance.now()-start})});
+  const finished=performance.now()-start;assert.equal(first.session.continuity,'reconstructed');assert.ok(updates.some(value=>value.ms<finished));assert.ok(updates.every(value=>!value.text.includes('MUST NOT APPEAR')));
+  stages.push({kind:'cold',totalMs:finished,firstTextMs:updates[0].ms});
+  const warm=performance.now();const second=await peer.reply({...context,messages:[{role:'user',text:'Related question'}]},{signal:new AbortController().signal,model:'fixture-model',effort:'low',update:()=>{}});
+  assert.equal(first.session.threadId,second.session.threadId);assert.equal(second.session.continuity,'warm');stages.push({kind:'warm',totalMs:performance.now()-warm});
+  await assert.rejects(peer.reply(context,{signal:new AbortController().signal,model:'missing',update:()=>{}}),/unavailable/);
+  await assert.rejects(peer.reply(context,{signal:new AbortController().signal,model:'fixture-model',effort:'xhigh',update:()=>{}}),/unavailable/);
+  writeFileSync(resolve('.desktop/p02/replay-timing.json'),JSON.stringify({provider:'fake',stages},null,2));
+ }finally{await peer.close();}
+});
+
+test('identity, expiry, policy, tool, disconnect and output failures close native turns without retry',async()=>{
+ for(const mode of ['wrong','expired','changed','bad-policy','tool','request','disconnect','flood']){
+  const peer=host(mode);try{await assert.rejects(peer.reply(context,{signal:new AbortController().signal,update:()=>{}}),undefined,mode);}finally{await peer.close();}
+ }
+ const peer=host('old');try{assert.equal((await peer.capabilities()).transport,'restricted-cli');}finally{await peer.close();}
+ const missing=new CodexSessionHost(profile,{executable:resolve('.desktop/p02/no-such-cli.exe'),args:[]});try{assert.equal((await missing.capabilities()).transport,'restricted-cli');}finally{await missing.close();}
+});
+
+test('interrupt closes the native connection and never returns a late completion',async()=>{
+ const peer=host('hold'),controller=new AbortController();let seen=false;
+ try{await assert.rejects(peer.reply(context,{signal:controller.signal,update:()=>{if(!seen){seen=true;controller.abort();}}}),/interrupted/);assert.equal(seen,true);await assert.rejects(peer.capabilities(),/closed/);}finally{await peer.close();}
+ assert.equal(provisionalAnswer('{"answer":"Line\\nnext\\u263a'),'Line\nnext☺');assert.equal(provisionalAnswer('{"answer":"prefix\\u26'),'prefix');
+});
+
+test('both account types fence ignored cancellation, preserve history and reconstruct on reopen',async()=>{
+ for(const provider of ['codex','antigravity']){
+  const root=mkdtempSync(resolve('.desktop/p02/core-')),owner=join(root,'owner');mkdirSync(owner);
+  const store=new Conversations(join(root,'conversations.json')),row=store.create(owner),id=randomUUID();let complete,progress;
+  const workspace=createWorkspace({conversations:store,profiles:()=>({one:{provider,name:'Fixture account'}}),operation:async(_input,options)=>{progress=options.onProgress;return new Promise(resolve=>{complete=resolve;});}});
+  const running=workspace({action:'send',id:row.id,profile:'one',mode:'ask',requestId:id,text:'First request'});
+  await new Promise(resolve=>setImmediate(resolve));progress({text:'Partial response'});assert.equal(row.turn.output,'live');
+  await assert.rejects(workspace({action:'interrupt',id:row.id,turnId:randomUUID()}),/no longer active/);
+  await workspace({action:'interrupt',id:row.id,turnId:id});progress({text:'STALE'});complete({answer:'LATE SUCCESS'});
+  await running;assert.equal(row.messages.at(-1).status,'interrupted');assert.ok(!row.messages.at(-1).text.includes('LATE'));assert.equal(row.turn.status,'interrupted');
+  const reopened=new Conversations(store.file).get(row.id);assert.equal(reopened.turn.continuity,'reconstructed');assert.equal(reopened.messages[0].text,'First request');
+ }
+});

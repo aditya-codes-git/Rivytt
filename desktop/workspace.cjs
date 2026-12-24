@@ -7,6 +7,8 @@ module.exports = function workspace(services) {
   const { conversations, runStore, operation, profiles } = services;
   const busy = new Set();
   const projectBusy = new Set();
+  const turns=new Map();
+  const notify=id=>services.onChange?.(id);
   let serial = Promise.resolve();
   const runtime = (row, action, payload) => {
     const next = serial.then(async () => {
@@ -27,7 +29,7 @@ module.exports = function workspace(services) {
     }
     return { ...conversations.public(row), folderMode: Boolean(row.folderRun || row.projectKind === 'folder'), folderApplication, busy: busy.has(row.id) };
   };
-  const history = row => row.messages.filter(message => ['user','assistant'].includes(message.role) && message.status !== 'pending')
+  const history = row => row.messages.filter(message => message.role==='user'||message.role==='assistant'&&(!message.status||message.status==='complete'))
     .slice(-8).map(({ role, text }) => ({ role, text: text.slice(0, 1800) }));
   return async (input) => {
     const { action } = input;
@@ -54,6 +56,19 @@ module.exports = function workspace(services) {
     }
     const row = conversations.get(input.id);
     if (action === 'get') return view(row);
+    if(action==='provider-capabilities'){
+      if(busy.has(row.id))throw new Error('Wait for the current turn to finish');
+      if(row.importedScheduler&&(await runtime(row,''))?.localOnly)throw new Error('This run is local-only');
+      const profile=profiles()[input.profile];if(!profile)throw new Error('Select a connected account');
+      return operation({action:'chat-capabilities',profile,sessionId:row.id,traceId:input.requestId});
+    }
+    if(action==='interrupt'){
+      const turn=turns.get(row.id);
+      if(!turn||turn.id!==input.turnId)throw new Error('This turn is no longer active');
+      turn.cancelled=true;turn.controller.abort();
+      if(row.turn)row.turn={...row.turn,status:'stopping',stage:'Stopping the provider process'};
+      conversations.save();notify(row.id);return view(row);
+    }
     if (action === 'repository') {
       if (row.importedScheduler) return null;
       const info = await operation({ action: 'repository', repository: row.project });
@@ -126,6 +141,8 @@ module.exports = function workspace(services) {
       row.selection = selection; delete row.contextSuggestion; row.draft = undefined; row.revision++; conversations.save(); return view(row);
     }
     if (action === 'send') {
+      if(input.model!==undefined&&(typeof input.model!=='string'||!/^[\w.-]{1,100}$/.test(input.model)))throw new Error('Invalid model selection');
+      if(input.effort!==undefined&&(typeof input.effort!=='string'||!/^(none|minimal|low|medium|high|xhigh)$/.test(input.effort)))throw new Error('Invalid effort selection');
       if (!['ask','plan','build'].includes(input.mode) || typeof input.text !== 'string' || !input.text.trim() || input.text.length > 4096
         || !/^[0-9a-f-]{36}$/.test(input.requestId)) throw new Error('Enter a request up to 4096 characters');
       if (row.messages.some(message => message.requestId === input.requestId)) return view(row);
@@ -141,28 +158,49 @@ module.exports = function workspace(services) {
         conversations.save(); return view(row);
       }
       busy.add(row.id);
+      const turn={id:input.requestId,controller:new AbortController(),cancelled:false};turns.set(row.id,turn);
+      row.turn={version:1,id:turn.id,profile:input.profile,accountName:profile?.name||'Selected account',provider:profile?.provider||'codex',status:'waiting',stage:'Preparing approved context',output:'buffered',continuity:'reconstructed',model:'Provider default'};
+      const options={signal:turn.controller.signal,onProgress:event=>{
+        if(turn.cancelled||turns.get(row.id)!==turn)return;
+        if(event.session&&['warm','reconstructed'].includes(event.session.continuity)&&typeof event.session.model==='string'){
+          row.turn.continuity=event.session.continuity;row.turn.model=event.session.model.slice(0,100);notify(row.id);return;
+        }
+        if(typeof event.text==='string'&&pending&&event.text.length<=12000){
+          pending.text=event.text;row.turn.output='live';row.turn.stage='Receiving provisional text';
+          if(!turn.savedAt||Date.now()-turn.savedAt>300){conversations.save();turn.savedAt=Date.now();}notify(row.id);return;
+        }
+        const stages={'worker-ready':'Starting provider operation','context-ready':'Approved context prepared','auth-start':'Checking selected account','auth-ready':'Selected account checked','provider-start':'Waiting for provider output','provider-first-frame':'Provider is responding','provider-complete':'Validating response','response-validated':'Response validated'};
+        if(stages[event.stage]){row.turn.stage=stages[event.stage];notify(row.id);}
+      }};
       let pending;
       try {
         const execution = input.mode === 'ask' && row.run ? await runtime(row, '') : undefined;
+        if(turn.cancelled)throw new Error('Request interrupted');
         if (row.importedScheduler && execution?.localOnly) throw new Error('This run is local-only. Cloud conversation is disabled for its context.');
         row.draft = input.mode !== 'ask' ? undefined : row.draft;
         conversations.message(row, 'user', input.text.trim(), 'text', input.requestId);
         if (row.title === 'New task') row.title = input.text.trim().slice(0, 100);
         pending = conversations.message(row, 'assistant', input.mode !== 'ask' ? 'Preparing a scoped plan…' : 'Thinking…');
-        pending.status = 'pending'; conversations.save();
+        pending.status = 'pending'; conversations.save();notify(row.id);
         pending.provider=input.proposal?'imported':profile?.provider||'codex';
+        pending.accountName=row.turn.accountName;
         if (input.mode === 'ask') {
-          const result = await operation({ action: 'chat', traceId:input.requestId, repository: row.importedScheduler ? undefined : row.project,
+          const result = await operation({ action: 'chat',sessionId:row.id,model:input.model,effort:input.effort,native:input.native!==false, traceId:input.requestId, repository: row.importedScheduler ? undefined : row.project,
             name: row.name, messages: history(row).filter(message => message.text !== pending.text), selection: row.selection, profile,
             brief: { originalRequest: row.messages.find(message => message.role === 'user')?.text.slice(0, 2000),
               currentPlan: row.draft?.plan ? Object.values(row.draft.intents).map(intent => intent.goal).slice(0, 32) : [] },
-            execution });
+            execution },options);
+          if(turn.cancelled)throw new Error('Request interrupted');
+          row.providerBinding=result.session;
+          if(result.session){row.turn.continuity=result.session.continuity;row.turn.model=result.session.model;}
+          pending.model=row.turn.model;
           pending.text = result.answer; pending.kind = 'text';
         } else {
           const goal = row.pendingGoal ? row.pendingGoal + '\nClarification: ' + input.text.trim() : input.text.trim();
           if (goal.length > 4096) throw new Error('Combined request exceeds 4096 characters. Start a focused new task.');
           const result = await operation({ action: 'draft', traceId:input.requestId, repository: row.project, goal, selection: row.selection,
-            profile, proposal: input.proposal, history: history(row), projects: services.projects, bootstrap: input.mode === 'build' });
+            profile, proposal: input.proposal, history: history(row), projects: services.projects, bootstrap: input.mode === 'build' },options);
+          if(turn.cancelled)throw new Error('Request interrupted');
           row.revision++; row.draft = { ...result, hash: digest(result.file) };
           pending.plan = { base: result.base, plan: result.plan, intents: result.intents, questions: result.questions };
           pending.revision = row.revision;
@@ -171,10 +209,12 @@ module.exports = function workspace(services) {
           pending.text = result.plan ? 'Plan prepared. Review the exact changes before creating a private run.' : result.questions.join('\n');
         }
         pending.status = 'complete';
+        row.turn.status='complete';row.turn.stage='Response complete';
       } catch (error) {
-        if (pending) { pending.status = 'error'; pending.text = error.message; }
+        row.turn.status=turn.cancelled?'interrupted':'error';row.turn.stage=turn.cancelled?'Interrupted. No response was accepted.':error.message;
+        if (pending) { pending.status = turn.cancelled?'interrupted':'error'; pending.text = turn.cancelled?'This request was interrupted. Send a new request when ready.':error.message; }
         else throw error;
-      } finally { busy.delete(row.id); conversations.save(); }
+      } finally { turns.delete(row.id);busy.delete(row.id); conversations.save();notify(row.id); }
       return view(row);
     }
     if (action === 'approve-plan') {

@@ -1,5 +1,10 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('rivyttDesktop', {
+  onConversationChanged:callback=>{
+    const listener=(_event,id)=>{if(typeof id==='string')callback(id);};
+    ipcRenderer.on('desktop:conversation-changed',listener);
+    return ()=>ipcRenderer.removeListener('desktop:conversation-changed',listener);
+  },
   applicationMenu: () => ipcRenderer.invoke('desktop:application-menu'),
   windowTheme: theme => ipcRenderer.invoke('desktop:window-theme', theme),
   workspace: input => ipcRenderer.invoke('desktop:workspace', input),

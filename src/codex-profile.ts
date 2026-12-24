@@ -4,11 +4,13 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { chatgptEnvironment, chatgptLoginMethod, codexToolRestrictions } from './codex-auth.ts';
 import type { Command } from './contract.ts';
+import { terminateTree } from './process.ts';
 
 export type Account = { type: 'chatgpt'; plan: string; account: string };
 export const accountProbeTimeoutMs = 30000;
 
-export async function readAccount(launcher: Command, home: string, credentials: 'file' | 'auto'): Promise<Account> {
+export async function readAccount(launcher: Command, home: string, credentials: 'file' | 'auto', signal?:AbortSignal): Promise<Account> {
+  if(signal?.aborted)throw new Error('Account check interrupted');
   return new Promise((resolve, reject) => {
     const child = spawn(launcher.executable, [...launcher.args, '-c', chatgptLoginMethod,
       '-c', 'model_provider="openai"', '-c', 'cli_auth_credentials_store="' + credentials + '"', ...codexToolRestrictions, 'app-server'], {
@@ -20,14 +22,17 @@ export async function readAccount(launcher: Command, home: string, credentials: 
     const finish = (value?: Account) => {
       if (settled) return;
       settled = true;
+      signal?.removeEventListener('abort',abort);
       clearTimeout(timer);
       child.stdin.end();
       lines.close();
       const cleanup = setTimeout(() => child.kill(), 1500);
       cleanup.unref();
       child.once('exit', () => clearTimeout(cleanup));
-      if (value) resolve(value); else reject(new Error('ChatGPT account could not be verified'));
+      if (value&&!signal?.aborted) resolve(value); else reject(new Error(signal?.aborted?'Account check interrupted':'ChatGPT account could not be verified'));
     };
+    const abort=()=>{if(child.pid)void terminateTree(child.pid).finally(()=>finish());else finish();};
+    signal?.addEventListener('abort',abort,{once:true});
     const timer = setTimeout(() => finish(), accountProbeTimeoutMs);
     const send = (message: unknown) => child.stdin.write(JSON.stringify(message) + '\n');
     child.once('error', () => finish());
@@ -50,6 +55,7 @@ export async function readAccount(launcher: Command, home: string, credentials: 
       } catch { finish(); }
     });
     send({ id: 0, method: 'initialize', params: { clientInfo: { name: 'rivytt', title: 'Rivytt', version: '0.1.0' } } });
+    if(signal?.aborted)abort();
   });
 }
 

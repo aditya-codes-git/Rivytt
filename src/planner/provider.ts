@@ -32,15 +32,15 @@ export function findCodex(): Command {
   throw new InvalidInput('Install Codex CLI and run codex login with ChatGPT');
 }
 
-export async function propose(context: unknown, model?: string, options: { launcher?: Command; run?: typeof runProcess; profile?: CodexProfile } = {}) {
+export async function propose(context: unknown, model?: string, options: { launcher?: Command; run?: typeof runProcess; profile?: CodexProfile;signal?:AbortSignal } = {}) {
   return generate(context, model, options, false);
 }
 
-export async function reply(context: unknown, profile: CodexProfile, options: { launcher?: Command; run?: typeof runProcess } = {}) {
+export async function reply(context: unknown, profile: CodexProfile, options: { launcher?: Command; run?: typeof runProcess;signal?:AbortSignal } = {}) {
   return generate(context, undefined, { ...options, profile }, true);
 }
 
-async function generate(context: unknown, model: string | undefined, options: { launcher?: Command; run?: typeof runProcess; profile?: CodexProfile }, conversation: boolean) {
+async function generate(context: unknown, model: string | undefined, options: { launcher?: Command; run?: typeof runProcess; profile?: CodexProfile;signal?:AbortSignal }, conversation: boolean) {
   if (model !== undefined && !/^[a-zA-Z0-9._-]{1,100}$/.test(model)) throw new InvalidInput('Invalid planner model identifier');
   const launcher = options.launcher ?? findCodex();
   const run = options.run ?? runProcess;
@@ -50,10 +50,10 @@ async function generate(context: unknown, model: string | undefined, options: { 
   if (profile) env.CODEX_HOME = profile.home;
   const command = (...args: string[]) => ({ executable: launcher.executable, args: [...launcher.args,
     ...(profile ? ['-c', 'cli_auth_credentials_store="' + profile.credentials + '"'] : []), ...args] });
-  const signal = new AbortController().signal;
+  const signal = options.signal??new AbortController().signal;
   try {
     timing('auth-start');
-    if (profile && (await readAccount(launcher, profile.home, profile.credentials)).account !== profile.account) {
+    if (profile && (await readAccount(launcher, profile.home, profile.credentials,signal)).account !== profile.account) {
       throw new InvalidInput('Planner profile account changed');
     }
     const login = await checkChatgptLogin(launcher, run, { cwd, env, signal, timeoutMs: 10_000 });
@@ -80,7 +80,7 @@ async function generate(context: unknown, model: string | undefined, options: { 
     const result = await run(exec, { cwd, env, signal, timeoutMs: 120_000, maxOutputBytes: 256 * 1024, privateOutput: true,
       stdin: `${instruction}\n\n${JSON.stringify(context)}`, onStdout: chunk => { if(first){first=false;timing('provider-first-frame');}stream.push(chunk); }, onStderr: chunk => stderr.push(chunk) });
     timing('provider-complete');
-    if (profile && (await readAccount(launcher, profile.home, profile.credentials)).account !== profile.account) {
+    if (profile && (await readAccount(launcher, profile.home, profile.credentials,signal)).account !== profile.account) {
       throw new InvalidInput('Planner profile account changed');
     }
     if (result.stopReason || result.spawnError) throw new Error(`Codex planner stopped (${result.stopReason ?? result.spawnError})`);

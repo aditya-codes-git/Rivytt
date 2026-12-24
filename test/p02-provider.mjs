@@ -1,0 +1,32 @@
+// Deterministic JSON-RPC conformance peer. Never loads real credentials or contacts a provider.
+import {createInterface} from 'node:readline';
+const mode=process.argv[2]||'ok';
+if(process.argv.includes('--version')){console.log('codex-cli '+(mode==='old'?'0.1.0':'0.167.0'));process.exit(0);}
+if(process.env.OPENAI_API_KEY||process.env.GEMINI_API_KEY)throw Error('Unexpected API key');
+let reads=0,threads=0,turns=0;
+const send=value=>console.log(JSON.stringify(value));
+const response=(id,result)=>send({id,result});
+const input=createInterface({input:process.stdin});
+input.on('line',line=>{
+ const m=JSON.parse(line),p=m.params||{};
+ if(m.method==='initialize'){response(m.id,{});send({method:'account/updated',params:{authMode:'chatgpt',planType:'plus'}});}
+ if(m.method==='account/read')response(m.id,{account:mode==='expired'?null:{type:'chatgpt',email:(mode==='wrong'||mode==='changed'&&++reads>=3)?'wrong@example.invalid':'fixture@example.invalid'}});
+ if(m.method==='model/list')response(m.id,{data:[{id:'fixture-model',model:'fixture-model',displayName:'Fixture model',isDefault:true,supportedReasoningEfforts:[{reasoningEffort:'low'},{reasoningEffort:'high'}]}],nextCursor:null});
+ if(m.method==='thread/start')response(m.id,{thread:{id:'thread-'+(++threads)},model:'fixture-model',approvalPolicy:'never',sandbox:{type:mode==='bad-policy'?'dangerFullAccess':'readOnly'}});
+ if(m.method==='turn/start'){
+  const id='turn-'+(++turns),threadId=p.threadId;
+  response(m.id,{turn:{id,status:'inProgress'}});send({method:'turn/started',params:{threadId,turn:{id,status:'inProgress'}}});
+  if(mode==='disconnect'){process.exit(0);return;}
+  if(mode==='flood'){process.stdout.write('x'.repeat(70000));return;}
+  if(mode==='tool'){send({method:'item/started',params:{threadId,turnId:id,item:{id:'command',type:'commandExecution'}}});return;}
+  if(mode==='request'){send({id:999,method:'item/commandExecution/requestApproval',params:{threadId,turnId:id}});return;}
+  send({method:'item/agentMessage/delta',params:{threadId:'stale-thread',turnId:id,itemId:'answer',delta:'MUST NOT APPEAR'}});
+  send({method:'item/agentMessage/delta',params:{threadId,turnId:'stale-turn',itemId:'answer',delta:'MUST NOT APPEAR'}});
+  send({method:'item/started',params:{threadId,turnId:id,item:{id:'answer',type:'agentMessage'}}});
+  const text=JSON.stringify({answer:turns===1?'First answer with **formatting**.':'Second related answer.'});
+  const parts=[text.slice(0,19),text.slice(19,29),text.slice(29)];
+  parts.forEach((delta,index)=>setTimeout(()=>send({method:'item/agentMessage/delta',params:{threadId,turnId:id,itemId:'answer',delta}}),20+index*60));
+  setTimeout(()=>{send({method:'item/completed',params:{threadId,turnId:id,item:{id:'answer',type:'agentMessage',text}}});send({method:'turn/completed',params:{threadId,turn:{id,status:'completed'}}});},mode==='hold'?10000:220);
+ }
+ if(m.method==='turn/interrupt'){response(m.id,{});send({method:'turn/completed',params:{threadId:p.threadId,turn:{id:p.turnId,status:'interrupted'}}});}
+});

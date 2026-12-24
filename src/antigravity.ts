@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import {rm} from 'node:fs/promises';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { tmpdir, homedir } from 'node:os';
 import { createHash } from 'node:crypto';
@@ -10,6 +11,14 @@ import type { ProcessEvidence } from './process.ts';
 import { operatorEnvironment, safeText } from './security.ts';
 
 export type GoogleAccount = { provider:'antigravity'; account:string; email:string; plan:string; launcher:Command };
+function cleanScratch(directory:string){
+  try{rmSync(directory,{recursive:true,force:true,maxRetries:1,retryDelay:50});}
+  catch(error){
+    if(!['EPERM','EACCES','EBUSY','ENOTEMPTY'].includes((error as NodeJS.ErrnoException).code||''))throw error;
+    // The CLI can briefly retain Windows handles after its final response. Only this owned mkdtemp is retried.
+    void rm(directory,{recursive:true,force:true,maxRetries:10,retryDelay:200}).catch(()=>{});
+  }
+}
 export class AntigravityFailure extends Error {
   kind:'blocked_auth'|'blocked_capacity'|'failed'|'cancelled'|'timed_out'|'unresolved';
   evidence?:ProcessEvidence;
@@ -66,7 +75,7 @@ export async function probeGoogle(launcher:Command, options:Parameters<typeof ru
 export async function readGoogleAccount(options:RunOptions={}):Promise<GoogleAccount> {
   const home=mkdtempSync(join(tmpdir(),'rivytt-google-status-'));
   try{return (await probeGoogle(options.launcher||findAntigravity(),{cwd:home,env:googleEnvironment(home),signal:options.signal||new AbortController().signal,timeoutMs:options.timeoutMs??10000,maxOutputBytes:8192},options.run)).account;}
-  finally{rmSync(home,{recursive:true,force:true,maxRetries:5});}
+  finally{cleanScratch(home);}
 }
 export class AntigravityEvents {
   private decoder=new TextDecoder('utf-8',{fatal:true});
@@ -135,6 +144,6 @@ export async function generateGoogle(context:unknown,schema:unknown,account:stri
     if(process.exitCode!==0)throw new AntigravityFailure('failed','Antigravity exited before completing the request',process);
     timing('response-validated');
     return {value,process,events:stream.events,authentication:{provider:'antigravity' as const,profile:'google',account,before:true as const,after:true,plan:before.account.plan}};
-  }finally{rmSync(home,{recursive:true,force:true,maxRetries:5});}
+  }finally{cleanScratch(home);}
 }
 import { timing } from './timing.ts';
