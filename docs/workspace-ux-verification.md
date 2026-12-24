@@ -59,6 +59,16 @@ Installed starter acceptance passed the full plan, execution, independent review
 
 Automated accessibility audits supplement visual and keyboard checks. Incomplete audit rules still require human review; this is not a screen-reader certification or a promise of zero defects. Browser zoom testing is distinct from testing every Windows DPI/display configuration. Existing starter/framework limits, heuristic secret detection and provider-specific capabilities remain documented limitations.
 
+## 0.9.1: Rapid sidebar toggle stability
+
+Rapid clicks exposed a stale-state toggle: an even burst of clicks could leave navigation collapsed. Animated grid widths also resized the main conversation on intermediate frames. The sidebar and inspector toggles now use functional state updates. Main grid changes are immediate, and the main conversation no longer carries a startup fade/compositing animation. Existing drawer, dialog and message animations remain available.
+
+The new `test/sidebar-ui.cjs` failed against 0.9.0 and passed against the corrected source and installed 0.9.1 renderer. Each successful run covers 200 clicks across dark/light themes and inspector-open/closed states. It verifies click parity, stable DOM identity, full main-surface opacity, exact pane widths without interpolated frames, retained drafts and unchanged scroll position for the fixture content. No provider is called.
+
+Installed P01 compatibility also passed, including formatted replies, long history and 20 acknowledgement samples: p95 19.5 ms, maximum 23.9 ms. TypeScript and renderer builds passed. The 196 installed files and 114 packaged source files match; both shortcuts target 0.9.1. The previous 0.9.0 binary is retained.
+
+Evidence: [baseline failure](../.desktop/sidebar/baseline/result.json), [source regression](../.desktop/sidebar/fixed/result.json), [installed regression](../.desktop/sidebar/installed/result.json), [P01 compatibility](../.desktop/sidebar/p01-installed/result.json), [delivery hashes](../.desktop/sidebar/delivery.json).
+
 ## Delivery and rollback
 
 The installer retains the previous 0.8.0 binary and updates the desktop and Start-menu shortcuts. New panel preferences are local optional values. Conversation archive version 1 and account storage remain unchanged. No project or account migration occurs. Roll back using the previous executable with existing user data preserved.
