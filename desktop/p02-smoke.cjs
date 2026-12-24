@@ -27,7 +27,7 @@ module.exports=async({window,smokeFile,setupSmoke,conversations,app})=>{
   await new Promise(resolve=>{window.webContents.once('did-finish-load',resolve);window.reload();});await wait('document.querySelector("nav button")');await evaluate('document.querySelector("nav button").click();true');await wait('!document.querySelector("#composer").disabled');
   assert.ok(conversations.get(setupSmoke.id).messages.some(m=>m.status==='interrupted'));
   await choose('google');await evaluate('document.querySelector("#mode").value="ask";document.querySelector("#mode").dispatchEvent(new Event("change",{bubbles:true}));true');await wait('document.querySelector(".connection-note")?.textContent.includes("buffered")');
-  assert.equal(await evaluate('document.querySelector("#provider-model").disabled&&document.querySelector("#provider-effort").disabled'),true);
+  assert.equal(await evaluate('document.querySelector("#provider-model")===null&&document.querySelector("#provider-effort")===null'),true);
   await fill('First Google fixture question');await wait('!document.querySelector("#composer").disabled');assert.equal(conversations.get(setupSmoke.id).messages.at(-1).text,'Google fixture answer.');
   await fill('Second Google fixture question');await wait('Number(document.querySelector(".working-note")?.textContent.includes("Provider is responding"))===1');await capture('google-buffered');
   assert.equal(conversations.get(setupSmoke.id).turn.output,'buffered');await click('Stop response');await wait('!document.querySelector("#composer").disabled');assert.equal(conversations.get(setupSmoke.id).messages.at(-1).status,'interrupted');

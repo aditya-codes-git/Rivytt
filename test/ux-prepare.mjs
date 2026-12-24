@@ -1,0 +1,14 @@
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {resolve,join} from 'node:path';
+import {createHash} from 'node:crypto';
+import Conversations from '../desktop/conversations.cjs';
+const directory=resolve(process.argv[2]||'.desktop/ux/native'),data=join(directory,'smoke-user-data'),project=join(directory,'first','sample-app'),other=join(directory,'second','sample-app'),home=join(data,'login-profiles','fixture'),capture=join(directory,'provider-input.txt');
+for(const path of [data,project,other,home])mkdirSync(path,{recursive:true});
+writeFileSync(join(project,'README.md'),'# Sample app\nA local project for tracking tasks.\nThe app keeps tasks in browser storage.\n');
+writeFileSync(join(project,'package.json'),JSON.stringify({name:'sample-app',type:'module',scripts:{test:'node --test'}}));
+writeFileSync(join(project,'app.js'),'export function addTask(title) { return {title,done:false}; }\n');
+writeFileSync(join(project,'.env'),'TOKEN=dummy-fixture-secret');writeFileSync(join(other,'README.md'),'# Other sample app\nDifferent project.\n');
+const account=createHash('sha256').update('fixture@example.invalid').digest('hex');
+writeFileSync(join(data,'profiles.json'),JSON.stringify({fixture:{name:'Fixture ChatGPT',provider:'codex',home,account,credentials:'file',launcher:{executable:process.execPath,args:[resolve('test/p03-provider.mjs'),capture]}},google:{name:'Fixture Google',provider:'antigravity',account,launcher:{executable:process.execPath,args:[resolve('test/p02-google.mjs'),join(directory,'google-count.txt')]}}}));
+const store=new Conversations(join(data,'conversations-v1.json'));store.rows=[];const another=store.create(other);another.title='Other task';const row=store.create(project);row.title='Project overview';store.save();
+writeFileSync(join(directory,'setup.json'),JSON.stringify({ux:true,directory,project,capture,id:row.id,otherId:another.id,axePath:resolve('node_modules/axe-core/axe.min.js')}));console.log(directory);

@@ -72,7 +72,7 @@ module.exports = function workspace(services) {
     if(action==='context-state'){
       const profile=profiles()[input.profile];const recipient=profile?recipientFor(input.profile,profile):{id:'',generation:'',name:'Choose an account'};
       const packet=historyPacket(row,recipient,row.contextGrant?.hash||'none:'+String(row.contextRevision||0));
-      return {conversation:view(row),history:packet.budget,recipient:{id:recipient.id,name:recipient.name},approved:Boolean(row.contextGrant?.recipient.generation===recipient.generation)};
+      return {conversation:view(row),history:packet.budget,recipient:{id:recipient.id,name:recipient.name},approved:Boolean(row.contextGrant?.recipient.id===recipient.id&&row.contextGrant?.recipient.generation===recipient.generation)};
     }
     if(['context-index','context-suggest','context-preview','context-citation'].includes(action)){
       if(row.importedScheduler)throw Error('Open a project conversation to select local context');

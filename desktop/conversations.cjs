@@ -1,5 +1,5 @@
 const { existsSync, readFileSync, writeFileSync, renameSync, statSync, openSync, closeSync, fsyncSync } = require('node:fs');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 const { basename } = require('node:path');
 
 module.exports = class Conversations {
@@ -46,5 +46,5 @@ module.exports = class Conversations {
     const messages=row.messages.map(({contextReceipt,recipientGeneration,contextKey,...message})=>({...message,...(contextReceipt?{sources:contextReceipt.ranges.map(({id,path,startLine,endLine})=>({id,path,startLine,endLine}))}:{})}));
     return { ...view,messages, hasRun: Boolean(run), plan: draft ? { base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions } : undefined };
   }
-  list() { return this.rows.map(row => ({ id: row.id, title: row.title, name: row.name, updatedAt: row.updatedAt, hasRun: Boolean(row.run) })); }
+  list() { return this.rows.map(row => ({ id: row.id, title: row.title, name: row.name, projectKey:createHash('sha256').update(row.project||row.id).digest('hex').slice(0,20),status:row.turn?.status==='waiting'||row.turn?.status==='stopping'?'working':row.turn?.status==='error'?'attention':row.turn?.status==='interrupted'?'stopped':row.turn?.status==='complete'?'ready':undefined, updatedAt: row.updatedAt, hasRun: Boolean(row.run) })); }
 };
