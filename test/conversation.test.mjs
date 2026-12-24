@@ -78,6 +78,7 @@ else{let input='';process.stdin.on('data',bytes=>input+=bytes);process.stdin.on(
     assert.deepEqual(result,{answer:'Fixture response using approved context.'});
     assert.deepEqual(stages.map(event=>event.stage),['auth-start','auth-ready','provider-start','provider-first-frame','provider-complete','response-validated']);
     assert.ok(stages.every((event,index)=>Object.keys(event).join(',')==='stage,at'&&Number.isFinite(event.at)&&(!index||event.at>=stages[index-1].at)));
+    writeFileSync(resolve('.desktop/p01-provider-timing.json'),JSON.stringify({provider:'fake',version:1,stages:stages.map(event=>({stage:event.stage,ms:event.at-stages[0].at}))},null,2));
     await assert.rejects(reply({}, {home:root,credentials:'file',account:'0'.repeat(64)}, {launcher:{executable:process.execPath,args:[provider]}}),/account changed/);
   }finally{trace.unsubscribe(listener);if(previous===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=previous;}
 });

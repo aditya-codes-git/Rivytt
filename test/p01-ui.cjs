@@ -34,6 +34,7 @@ app.whenReady().then(async()=>{
  try{
   await window.loadFile(join(appRoot,'desktop/renderer/index.html'));
   window.focus();
+  await evaluate('localStorage.removeItem("rivytt-ui-timing");true');
   await wait('document.querySelector("nav button")');await evaluate('document.querySelector("nav button").click();true');
   await wait('document.querySelector(".message-markdown h2")');
   assert.equal(await evaluate('document.querySelector(".message-markdown h2").textContent'),'Portfolio structure');
@@ -84,8 +85,21 @@ app.whenReady().then(async()=>{
   const timings=await evaluate('JSON.parse(localStorage.getItem("rivytt-ui-timing"))');assert.ok(timings.find(r=>r.stage==='acknowledged-frame').ms<100);assert.ok(timings.some(r=>r.stage==='response-frame'));
   phases.push('ctrl-k-send-ack-buffered-response-duplicate-guard-1000-history');
   await click('New activity');await capture('reply');
+  const baseline=store.create(fixture);baseline.title='Latency baseline';store.save();
+  await window.reload();await wait('document.querySelector("nav button")');await evaluate('document.querySelector("nav button").click();true');await wait('document.querySelector("h1").textContent==="Latency baseline"');
+  await evaluate('document.querySelector("#mode").value="ask";document.querySelector("#mode").dispatchEvent(new Event("change",{bubbles:true}));true');
+  for(let sample=0;sample<20;sample++){
+    await wait('!document.querySelector("#composer").disabled');
+    await evaluate(`(()=>{const t=document.querySelector('#composer');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(t,'Fixture sample ${sample}');t.dispatchEvent(new Event('input',{bubbles:true}));return true;})()`);
+    await new Promise(r=>setTimeout(r,20));await evaluate('document.querySelector(".composer-area").requestSubmit();true');
+    await wait('!document.querySelector("#composer").disabled&&document.querySelector("#composer").value===""');
+  }
+  const samples=await evaluate('JSON.parse(localStorage.getItem("rivytt-ui-timing"))');
+  const acknowledgement=samples.filter(r=>r.stage==='acknowledged-frame').map(r=>r.ms).slice(-20).sort((a,b)=>a-b);
+  assert.equal(acknowledgement.length,20);const p95=acknowledgement[18];assert.ok(p95<100,'Acknowledgement p95 '+p95);
+  phases.push('twenty-sample-local-ack-baseline');
   assert.equal(network.length,0);
-  writeFileSync(join(directory,'result.json'),JSON.stringify({passed:true,phases,audits,timings,network,originalHash,fixtureHash:createHash('sha256').update(markdown).digest('hex'),provider:'fake',appRoot},null,2));
+  writeFileSync(join(directory,'result.json'),JSON.stringify({passed:true,phases,audits,timings,samples,acknowledgement:{samples:20,p95Ms:p95,maxMs:acknowledgement.at(-1)},network,originalHash,fixtureHash:createHash('sha256').update(markdown).digest('hex'),provider:'fake',appRoot},null,2));
  }catch(error){await capture('failure');writeFileSync(join(directory,'result.json'),JSON.stringify({passed:false,error:error.stack,phases,audits,network},null,2));process.exitCode=1;}
  finally{await clipboard.writeText(previousClipboard);window.destroy();app.exit(process.exitCode||0);}
 });
