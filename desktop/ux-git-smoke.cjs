@@ -1,6 +1,7 @@
 const assert=require('node:assert/strict');
 const {spawnSync}=require('node:child_process');
 const {join}=require('node:path');
+const {appendFileSync}=require('node:fs');
 module.exports=async({window,setupSmoke,dialog,wait,evaluate,click,fill,capture,audit,phases})=>{
  const git=args=>{const result=spawnSync('git',args,{windowsHide:true,encoding:'utf8',timeout:30000});assert.equal(result.status,0,result.stderr||String(result.error));return result.stdout.trim();};
  dialog.showMessageBox=async()=>({response:0});
@@ -8,8 +9,11 @@ module.exports=async({window,setupSmoke,dialog,wait,evaluate,click,fill,capture,
  await click('Source Control');await wait('[...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Initialize repository"&&!b.disabled)');await click('Initialize repository');
  await wait('document.querySelector(".source-branch")?.textContent.includes("No commits yet")');
  git(['-C',setupSmoke.project,'config','user.name','UX fixture']);git(['-C',setupSmoke.project,'config','user.email','fixture@local.invalid']);git(['-C',setupSmoke.project,'config','core.autocrlf','false']);
- await wait(`document.querySelector('[aria-label="Stage README.md"]')&&!document.querySelector('[aria-label="Stage README.md"]').disabled`);await evaluate(`document.querySelector('[aria-label="Stage README.md"]').click();true`);
- await wait(`document.querySelector('[aria-label="Unstage README.md"]')&&!document.querySelector('[aria-label="Unstage README.md"]').disabled`);
+ appendFileSync(join(setupSmoke.project,'.git','info','exclude'),'\n/.env\n');
+ await wait(`document.querySelector('[aria-label="Refresh Source Control"]')&&!document.querySelector('[aria-label="Refresh Source Control"]').disabled`);await evaluate(`document.querySelector('[aria-label="Refresh Source Control"]').click();true`);await wait('document.querySelector(".source-control").getAttribute("aria-busy")==="true"');await wait('document.querySelector(".source-control").getAttribute("aria-busy")==="false"');
+ for(const name of ['README.md','app.js','package.json']){
+  const stage=JSON.stringify('[aria-label="Stage '+name+'"]'),unstage=JSON.stringify('[aria-label="Unstage '+name+'"]');await wait(`document.querySelector(${stage})&&!document.querySelector(${stage}).disabled`);await evaluate(`document.querySelector(${stage}).click();true`);await wait(`document.querySelector(${unstage})&&!document.querySelector(${unstage}).disabled`);
+ }
  await fill('#commit-message','Verify workspace source controls');await click('Commit staged changes');await wait('document.querySelector(".source-notice")?.textContent.includes("Commit recorded locally")');
  await evaluate('document.querySelector(".source-branches").open=true;true');await fill('input[aria-label="New branch name"]','feature/ux');await click('Create & switch branch');await wait('document.querySelector(".source-branch")?.textContent==="feature/ux"');
  await evaluate('document.querySelector(".source-remotes details").open=true;true');await fill('input[aria-label="Remote URL"]','file:///'+remote.replaceAll('\\','/'));await click('Add remote');

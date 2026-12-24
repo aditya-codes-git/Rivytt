@@ -4,17 +4,17 @@ import type { SourceStatus } from './types';
 type Props = { id?:string;disabled:boolean;onBusy:(busy:boolean)=>void;onChanged:()=>Promise<void> };
 export function SourceControl({id,disabled,onBusy,onChanged}:Props) {
   const [status,setStatus]=useState<SourceStatus>(),[error,setError]=useState(''),[notice,setNotice]=useState('');
-  const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[branch,setBranch]=useState('');
+  const [busy,setBusy]=useState(false),[refreshing,setRefreshing]=useState(false),[message,setMessage]=useState(''),[branch,setBranch]=useState('');
   const [remote,setRemote]=useState(''),[target,setTarget]=useState(''),[url,setUrl]=useState(''),[remoteName,setRemoteName]=useState('origin');
   const [preview,setPreview]=useState<{path:string;diff:string;truncated:boolean}>(),[count,setCount]=useState(100);
   const inFlight=useRef(false),alive=useRef(true);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;onBusy(false);};},[onBusy]);
   const refresh=useCallback(async(quiet=false)=>{
     if(!id||inFlight.current)return;
-    inFlight.current=true;onBusy(true);
+    inFlight.current=true;setRefreshing(true);onBusy(true);if(!quiet)setError('');
     try{const next=await window.rivyttDesktop.workspace({action:'source-control',id,command:'status'}) as SourceStatus;
       if(alive.current)setStatus(previous=>previous?.token===next.token?previous:next);
-    }catch(error){if(alive.current&&!quiet)setError(String(error));}finally{inFlight.current=false;if(alive.current)onBusy(false);}
+    }catch(error){if(alive.current&&!quiet)setError(String(error));}finally{inFlight.current=false;if(alive.current){setRefreshing(false);onBusy(false);}}
   },[id,onBusy]);
   useEffect(()=>{void refresh();},[refresh]);
   useEffect(()=>{const focus=()=>{if(!disabled)void refresh(true);};window.addEventListener('focus',focus);return()=>window.removeEventListener('focus',focus);},[refresh,disabled]);
@@ -38,7 +38,7 @@ export function SourceControl({id,disabled,onBusy,onChanged}:Props) {
     }catch(error){if(alive.current)setError((error instanceof Error?error.message:String(error)).replace(/^Error invoking remote method '[^']+': Error: /,''));}
     finally{inFlight.current=false;if(alive.current){setBusy(false);onBusy(false);}}
   }
-  const locked=busy||disabled;
+  const locked=busy||refreshing||disabled;
   const staged=status?.files.filter(file=>![' ','?'].includes(file.index))||[];
   const changes=status?.files.filter(file=>file.untracked||file.worktree!==' ')||[];
   function group(title:string,files:SourceStatus['files'],isStaged:boolean){return <section className="source-group"><h3>{title}<span>{files.length}</span></h3>
@@ -50,7 +50,7 @@ export function SourceControl({id,disabled,onBusy,onChanged}:Props) {
     {files.length>count&&<button onClick={()=>setCount(count+100)}>Load more files</button>}
     {!files.length&&<p className="source-empty">{isStaged?'No staged changes.':'Working tree clean.'}</p>}
   </section>;}
-  return <section className="source-control" aria-label="Manual Source Control">
+  return <section className="source-control" aria-label="Manual Source Control" aria-busy={locked}>
     <header><h2>Source Control</h2><button disabled={!id||locked} aria-label="Refresh Source Control" title="Refresh" onClick={()=>{setError('');void refresh();}}>↻</button></header>
     <p className="source-scope">Your project folder · Manual actions</p>
     {status&&<p className="source-location" title={status.root}>{status.root}</p>}
