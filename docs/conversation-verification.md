@@ -1,5 +1,30 @@
 # Conversation workspace verification
 
+## 0.6.0 empty-folder apps and account picker
+
+The new browser starter supplies a protected baseline check without requiring user-created files. The backend lifecycle test creates an app in a private snapshot, runs baseline and task checks, records a fixture review, verifies the integrated commit, publishes privately, applies four app files plus the exact trusted check, and restores to an empty folder. Existing files and hidden files reject starter mode; invalid JavaScript and network calls fail the trusted check. The check remains available for later existing-project tasks.
+
+The regression suite passed nine of ten cases in the sandbox. The remaining manual Git push/pull test failed because MSYS could not create its Windows named-object directory; it passed separately with normal host access. Together these checks cover the starter, conversations, provider credential boundaries, existing folder execution, interrupted application, owner conflicts, literal Git filenames, and Source Control capabilities. A test-only inherited Node test-runner variable initially prevented nested checks from executing; the guard harness now removes that variable. No production check was relaxed to resolve it.
+
+A real Antigravity Google OAuth call generated an offline counter plan with no API key. The generated app passed private execution and independent structural checks, reaching `review_required`; this live run was not automatically published. Separate sandboxed browser tests exercised the actual generated Add one control, reload persistence, and reset. The live plan is distinct from the imported fixture used for repeatable native acceptance.
+
+Installed native acceptance passed the full empty-folder UI workflow, all three fake account choices, search, Escape, persisted conversation choice, protected execution, fixture review, private publication, isolated app preview, click behavior, preview storage persistence, blocked preview networking, explicit folder apply, restore, and history reopening. Six WCAG axe screens reported zero violations and one or two incomplete items each for manual review. The optional app-preview screenshot returned Electron `UnknownVizError`; functional assertions passed, and the main-window screenshots were captured. A picker accessibility defect discovered during acceptance was corrected before delivery.
+
+The final Enter-key fix was separately verified with account dialog regressions: Enter selects the filtered account without submitting the composer. Five additional account-screen audits passed with zero violations, with one narrow-window incomplete item. The installed final renderer and preload repeat those checks. Builds and typechecks passed. Final delivered files and shortcut targets are compared with the workspace. Real account credentials and IPShakti were not modified by native fixture tests.
+
+Starter checks establish structure, offline entry points and JavaScript syntax, not complete feature correctness. Preview and review remain necessary. Browser apps are supported; backend services and dependency-based frameworks remain outside the empty-folder starter. See [usage and boundaries](empty-folder-apps.md).
+
+- [Backend regressions](../.desktop/verification/bootstrap-regression.log)
+- [Windows host Git retry](../.desktop/verification/bootstrap-source-host.log)
+- [Empty-folder lifecycle](../.desktop/verification/bootstrap-lifecycle.json)
+- [Live Google-generated plan](../.desktop/verification/bootstrap-live.json)
+- [Live generated-app browser behavior](../.desktop/verification/bootstrap-live-browser.json)
+- [Installed full workflow](../.desktop/verification/bootstrap-installed.json)
+- [Final picker and account checks](../.desktop/verification/bootstrap-picker-installed.json)
+- [Final installation](../.desktop/verification/bootstrap-delivery.json)
+- [Empty-folder screen](../.desktop/verification/bootstrap-empty-folder.png)
+- [Account picker](../.desktop/verification/bootstrap-account-picker.png)
+
 ## 0.5.1 account clarity and guided sign-in
 
 Account setup now separates ChatGPT/Codex and Google/Antigravity into logo-labelled tabs. The native renderer acceptance uses fake accounts and simulated OAuth progress; it does not read real tokens, launch real provider sign-in, or claim to complete either user's pending authentication. It covers bundled logo loading, session-source labels, targeted reconnect, device-code help, cross-provider sign-in locking and progress navigation, cancellation, identity-mismatch recovery, Google-specific progress, account checks, rename, dark/light rendering, narrow windows, keyboard tabs, and missing-CLI guidance.

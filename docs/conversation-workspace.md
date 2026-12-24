@@ -1,6 +1,8 @@
-# Rivytt 0.5.1 conversation workspace
+# Rivytt 0.6.0 conversation workspace
 
 Open Rivytt from its desktop or Start Menu shortcut. Close an older window before opening the updated installation.
+
+Version 0.6.0 adds empty-folder browser apps and a searchable, provider-grouped account picker. Empty folders select **Build browser app** automatically, with protected checks supplied by Rivytt. See [the build-from-scratch guide](empty-folder-apps.md) for supported stacks, preview, apply, restore, and verification limits.
 
 Version 0.5.1 separates account setup into ChatGPT and Google tabs with logos, guided sign-in, session labels, and identity-safe reconnection. See [account setup](accounts.md).
 
