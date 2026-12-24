@@ -1,6 +1,6 @@
 const { join, basename } = require('node:path');
 const { readFileSync, existsSync } = require('node:fs');
-const { createHash } = require('node:crypto');
+const { createHash,randomUUID } = require('node:crypto');
 const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 
 module.exports = function workspace(services) {
@@ -8,6 +8,7 @@ module.exports = function workspace(services) {
   const busy = new Set();
   const projectBusy = new Set();
   const turns=new Map();
+  const epoch=randomUUID(),viewSequences=new Map();
   const notify=id=>services.onChange?.(id);
   let serial = Promise.resolve();
   const runtime = (row, action, payload) => {
@@ -27,7 +28,8 @@ module.exports = function workspace(services) {
       const record = JSON.parse(readFileSync(file, 'utf8'));
       folderApplication = { state: record.state, commit: record.commit, files: record.rows.length };
     }
-    return { ...conversations.public(row), folderMode: Boolean(row.folderRun || row.projectKind === 'folder'), folderApplication, busy: busy.has(row.id) };
+    const sequence=(viewSequences.get(row.id)||0)+1;viewSequences.set(row.id,sequence);
+    return { ...conversations.public(row),sourceEpoch:epoch,viewSequence:sequence, folderMode: Boolean(row.folderRun || row.projectKind === 'folder'), folderApplication, busy: busy.has(row.id) };
   };
   const history = row => row.messages.filter(message => message.role==='user'||message.role==='assistant'&&(!message.status||message.status==='complete'))
     .slice(-8).map(({ role, text }) => ({ role, text: text.slice(0, 1800) }));
@@ -163,9 +165,10 @@ module.exports = function workspace(services) {
       const options={signal:turn.controller.signal,onProgress:event=>{
         if(turn.cancelled||turns.get(row.id)!==turn)return;
         if(event.session&&['warm','reconstructed'].includes(event.session.continuity)&&typeof event.session.model==='string'){
-          row.turn.continuity=event.session.continuity;row.turn.model=event.session.model.slice(0,100);notify(row.id);return;
+          row.turn.continuity=event.session.continuity;row.turn.model=event.session.model.slice(0,100);if(pending)pending.model=row.turn.model;notify(row.id);return;
         }
         if(typeof event.text==='string'&&pending&&event.text.length<=12000){
+          turn.hadPartial=true;
           pending.text=event.text;row.turn.output='live';row.turn.stage='Receiving provisional text';
           if(!turn.savedAt||Date.now()-turn.savedAt>300){conversations.save();turn.savedAt=Date.now();}notify(row.id);return;
         }
@@ -186,12 +189,12 @@ module.exports = function workspace(services) {
         pending.accountName=row.turn.accountName;
         if (input.mode === 'ask') {
           const result = await operation({ action: 'chat',sessionId:row.id,model:input.model,effort:input.effort,native:input.native!==false, traceId:input.requestId, repository: row.importedScheduler ? undefined : row.project,
-            name: row.name, messages: history(row).filter(message => message.text !== pending.text), selection: row.selection, profile,
+            name: row.name, messages: history(row), selection: row.selection, profile,
             brief: { originalRequest: row.messages.find(message => message.role === 'user')?.text.slice(0, 2000),
               currentPlan: row.draft?.plan ? Object.values(row.draft.intents).map(intent => intent.goal).slice(0, 32) : [] },
             execution },options);
           if(turn.cancelled)throw new Error('Request interrupted');
-          row.providerBinding=result.session;
+          row.providerBinding=result.session?{version:1,profile:input.profile,available:true,ephemeral:true,generation:createHash('sha256').update(JSON.stringify({account:profile.account,home:profile.home,credentials:profile.credentials,launcher:profile.launcher})).digest('hex'),...result.session}:undefined;
           if(result.session){row.turn.continuity=result.session.continuity;row.turn.model=result.session.model;}
           pending.model=row.turn.model;
           pending.text = result.answer; pending.kind = 'text';
@@ -212,7 +215,8 @@ module.exports = function workspace(services) {
         row.turn.status='complete';row.turn.stage='Response complete';
       } catch (error) {
         row.turn.status=turn.cancelled?'interrupted':'error';row.turn.stage=turn.cancelled?'Interrupted. No response was accepted.':error.message;
-        if (pending) { pending.status = turn.cancelled?'interrupted':'error'; pending.text = turn.cancelled?'This request was interrupted. Send a new request when ready.':error.message; }
+        row.turn.continuity='reconstructed';row.providerBinding=undefined;
+        if (pending) { pending.status = turn.cancelled?'interrupted':'error'; pending.text = turn.cancelled?(turn.hadPartial?pending.text+'\n\n[Interrupted. This reply is incomplete.]':'This request was interrupted. Send a new request when ready.'):error.message; }
         else throw error;
       } finally { turns.delete(row.id);busy.delete(row.id); conversations.save();notify(row.id); }
       return view(row);

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import {rm} from 'node:fs/promises';
-import { delimiter, isAbsolute, join } from 'node:path';
+import { delimiter, isAbsolute, join,relative,resolve } from 'node:path';
 import { tmpdir, homedir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
@@ -12,6 +12,7 @@ import { operatorEnvironment, safeText } from './security.ts';
 
 export type GoogleAccount = { provider:'antigravity'; account:string; email:string; plan:string; launcher:Command };
 function cleanScratch(directory:string){
+  if(!/^rivytt-(antigravity|google-status)-[a-z\d]+$/i.test(relative(tmpdir(),resolve(directory))))throw new Error('Unexpected temporary cleanup path');
   try{rmSync(directory,{recursive:true,force:true,maxRetries:1,retryDelay:50});}
   catch(error){
     if(!['EPERM','EACCES','EBUSY','ENOTEMPTY'].includes((error as NodeJS.ErrnoException).code||''))throw error;

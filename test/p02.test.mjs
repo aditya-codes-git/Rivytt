@@ -27,7 +27,7 @@ test('native host negotiates real controls, streams before completion and reuses
 });
 
 test('identity, expiry, policy, tool, disconnect and output failures close native turns without retry',async()=>{
- for(const mode of ['wrong','expired','changed','bad-policy','tool','request','disconnect','flood']){
+ for(const mode of ['wrong','expired','changed','bad-policy','network-policy','tool','request','disconnect','flood','malformed','invalid-answer']){
   const peer=host(mode);try{await assert.rejects(peer.reply(context,{signal:new AbortController().signal,update:()=>{}}),undefined,mode);}finally{await peer.close();}
  }
  const peer=host('old');try{assert.equal((await peer.capabilities()).transport,'restricted-cli');}finally{await peer.close();}
@@ -38,6 +38,10 @@ test('interrupt closes the native connection and never returns a late completion
  const peer=host('hold'),controller=new AbortController();let seen=false;
  try{await assert.rejects(peer.reply(context,{signal:controller.signal,update:()=>{if(!seen){seen=true;controller.abort();}}}),/interrupted/);assert.equal(seen,true);await assert.rejects(peer.capabilities(),/closed/);}finally{await peer.close();}
  assert.equal(provisionalAnswer('{"answer":"Line\\nnext\\u263a'),'Line\nnext☺');assert.equal(provisionalAnswer('{"answer":"prefix\\u26'),'prefix');
+});
+
+test('interrupt during account verification cannot dispatch a generation',async()=>{
+ const peer=host('slow-auth'),controller=new AbortController();try{await peer.capabilities();setTimeout(()=>controller.abort(),20);await assert.rejects(peer.reply(context,{signal:controller.signal,update:()=>{throw Error('Unexpected output');}}),/interrupted/);}finally{await peer.close();}
 });
 
 test('both account types fence ignored cancellation, preserve history and reconstruct on reopen',async()=>{

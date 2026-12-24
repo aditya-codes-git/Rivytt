@@ -1,0 +1,42 @@
+// Native shell acceptance with synthetic profiles and an owned fixture folder only.
+const assert=require('node:assert/strict');
+const {writeFileSync,readFileSync}=require('node:fs');
+const {join}=require('node:path');
+module.exports=async({window,smokeFile,setupSmoke,conversations,app})=>{
+ const evaluate=code=>window.webContents.executeJavaScript(code,true),phases=[],audits=[];
+ const wait=async code=>{const until=Date.now()+20000;while(Date.now()<until){if(await evaluate(`Boolean(${code})`))return;await new Promise(r=>setTimeout(r,50));}throw Error('P02 deadline '+code);};
+ const click=async label=>evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(label)});if(!b||b.disabled)throw Error('Unavailable '+${JSON.stringify(label)});b.click();return true;})()`);
+ const fill=async text=>{await evaluate(`(()=>{const t=document.querySelector('#composer');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(t,${JSON.stringify(text)});t.dispatchEvent(new Event('input',{bubbles:true}));return true;})()`);await new Promise(r=>setTimeout(r,50));await evaluate('document.querySelector(".composer-area").requestSubmit();true');};
+ const capture=async name=>{await new Promise(r=>setTimeout(r,100));let timer;try{const image=await Promise.race([window.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Capture deadline')),5000);})]);writeFileSync(smokeFile+'.'+name+'.png',image.toPNG());}finally{clearTimeout(timer);}};
+ const choose=async id=>{await evaluate('document.querySelector("#account").click();true');await wait('document.querySelector(".account-picker-panel")');await evaluate(`document.querySelector('[data-profile=${id}]').click();true`);};
+ const audit=async name=>{await evaluate(readFileSync(setupSmoke.axePath,'utf8')+';true');const result=await evaluate('axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21aa"]}}).then(r=>({violations:r.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)})),incomplete:r.incomplete.length}))');audits.push({name,...result});assert.equal(result.violations.length,0,JSON.stringify(result));};
+ try{
+  await wait('document.querySelector("nav button")');await evaluate('document.querySelector("nav button").click();true');await wait('!document.querySelector("#composer").disabled');
+  await choose('codex');await evaluate('document.querySelector("#mode").value="ask";document.querySelector("#mode").dispatchEvent(new Event("change",{bubbles:true}));true');
+  await wait('document.querySelector("#provider-model option[value=fixture-model]")');
+  await evaluate('document.querySelector("#provider-model").value="fixture-model";document.querySelector("#provider-model").dispatchEvent(new Event("change",{bubbles:true}));true');await wait('!document.querySelector("#provider-effort").disabled');
+  await fill('First fixture question');await wait('document.querySelector(".thinking")?.textContent==="Provisional"');await capture('live');
+  await wait('!document.querySelector("#composer").disabled');assert.equal(conversations.get(setupSmoke.id).turn.status,'complete');const first=conversations.get(setupSmoke.id).providerBinding.threadId;
+  assert.equal(await evaluate('JSON.parse(localStorage.getItem("rivytt-ui-timing")||"[]").some(row=>row.stage==="partial-response-frame")'),true);
+  await audit('desktop');
+  await fill('Second related fixture question');await wait('document.querySelector(".thinking")?.textContent==="Provisional"');assert.equal(conversations.get(setupSmoke.id).turn.continuity,'warm');await capture('warm');
+  const pid=JSON.parse(readFileSync(join(setupSmoke.home,'fixture-pid.json'),'utf8')).pid;
+  await click('Stop response');await wait('!document.querySelector("#composer").disabled');assert.equal(conversations.get(setupSmoke.id).messages.at(-1).status,'interrupted');
+  let alive=true;for(let i=0;i<30;i++){try{process.kill(pid,0);}catch{alive=false;break;}await new Promise(r=>setTimeout(r,100));}assert.equal(alive,false,'Interrupted provider still alive');
+  phases.push('catalog-live-warm-stop-process-terminated');
+  await new Promise(resolve=>{window.webContents.once('did-finish-load',resolve);window.reload();});await wait('document.querySelector("nav button")');await evaluate('document.querySelector("nav button").click();true');await wait('!document.querySelector("#composer").disabled');
+  assert.ok(conversations.get(setupSmoke.id).messages.some(m=>m.status==='interrupted'));
+  await choose('google');await evaluate('document.querySelector("#mode").value="ask";document.querySelector("#mode").dispatchEvent(new Event("change",{bubbles:true}));true');await wait('document.querySelector(".connection-note")?.textContent.includes("buffered")');
+  assert.equal(await evaluate('document.querySelector("#provider-model").disabled&&document.querySelector("#provider-effort").disabled'),true);
+  await fill('First Google fixture question');await wait('!document.querySelector("#composer").disabled');assert.equal(conversations.get(setupSmoke.id).messages.at(-1).text,'Google fixture answer.');
+  await fill('Second Google fixture question');await wait('Number(document.querySelector(".working-note")?.textContent.includes("Provider is responding"))===1');await capture('google-buffered');
+  assert.equal(conversations.get(setupSmoke.id).turn.output,'buffered');await click('Stop response');await wait('!document.querySelector("#composer").disabled');assert.equal(conversations.get(setupSmoke.id).messages.at(-1).status,'interrupted');
+  await capture('interrupted');phases.push('google-only-buffered-disabled-controls-stop-history');
+  window.setSize(620,850);await new Promise(r=>setTimeout(r,200));assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true);await capture('narrow-dark');await audit('narrow-dark');
+  await evaluate('document.documentElement.dataset.theme="light";document.documentElement.dataset.effects="off";true');await capture('narrow-light');await audit('narrow-light');
+  phases.push('responsive-light-dark-effects-off');
+  const timings=await evaluate('JSON.parse(localStorage.getItem("rivytt-ui-timing")||"[]")');
+  writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,phases,firstThread:first,realAccountsUsed:false,fixture:setupSmoke.directory,audits,timings},null,2));
+ }catch(error){try{await capture('failure');}catch{}writeFileSync(smokeFile,JSON.stringify({passed:false,error:error.stack,phases},null,2));process.exitCode=1;}
+ finally{app.quit();}
+};

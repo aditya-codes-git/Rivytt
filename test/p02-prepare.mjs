@@ -1,0 +1,11 @@
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {resolve,join} from 'node:path';
+import {createHash} from 'node:crypto';
+import Conversations from '../desktop/conversations.cjs';
+const directory=resolve(process.argv[2]||'.desktop/p02/native'),data=join(directory,'smoke-user-data'),project=join(directory,'safe-project'),home=join(data,'login-profiles','fixture');
+for(const path of [data,project,home])mkdirSync(path,{recursive:true});
+const account=createHash('sha256').update('fixture@example.invalid').digest('hex');
+const profiles={codex:{name:'Fixture ChatGPT',provider:'codex',home,account,credentials:'file',launcher:{executable:process.execPath,args:[resolve('test/p02-provider.mjs'),'hold-second']}},google:{name:'Fixture Google',provider:'antigravity',account,launcher:{executable:process.execPath,args:[resolve('test/p02-google.mjs'),join(directory,'google-count.txt')]}}};
+writeFileSync(join(data,'profiles.json'),JSON.stringify(profiles));
+const conversations=new Conversations(join(data,'conversations-v1.json'));conversations.rows=[];const row=conversations.create(project);row.title='P02 safe discussion';conversations.save();
+writeFileSync(join(directory,'setup.json'),JSON.stringify({p02:true,home,directory,id:row.id,axePath:resolve('node_modules/axe-core/axe.min.js')}));console.log(directory);

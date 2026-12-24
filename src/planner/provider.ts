@@ -7,6 +7,7 @@ import { readAccount } from '../codex-profile.ts';
 import { timing } from '../timing.ts';
 import { CodexEvents } from '../codex-events.ts';
 import { runProcess } from '../process.ts';
+import type {ProcessEvidence} from '../process.ts';
 import { chatgptEnvironment, chatgptLoginMethod, checkChatgptLogin, codexTextItem, codexToolRestrictions } from '../codex-auth.ts';
 import { safeText } from '../security.ts';
 
@@ -83,7 +84,9 @@ async function generate(context: unknown, model: string | undefined, options: { 
     if (profile && (await readAccount(launcher, profile.home, profile.credentials,signal)).account !== profile.account) {
       throw new InvalidInput('Planner profile account changed');
     }
-    if (result.stopReason || result.spawnError) throw new Error(`Codex planner stopped (${result.stopReason ?? result.spawnError})`);
+    if (result.stopReason || result.spawnError) {
+      const error:Error&{evidence?:ProcessEvidence}=new Error(`Codex planner stopped (${result.stopReason ?? result.spawnError})`);error.evidence=result;throw error;
+    }
     const response = stream.finishText(result.exitCode, Buffer.concat(stderr).toString('utf8'));
     if ('blocked' in response) throw new Error(`Codex planner ${response.blocked}`);
     if ('reason' in response) throw new Error(`Codex planner: ${response.reason}`);

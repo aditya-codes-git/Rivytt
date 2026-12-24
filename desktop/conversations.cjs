@@ -17,6 +17,7 @@ module.exports = class Conversations {
       for(const row of this.rows)if(row.turn){
         if(['waiting','stopping'].includes(row.turn.status)){row.turn.status='interrupted';row.turn.stage='Connection interrupted. No automatic resend.';}
         row.turn.continuity='reconstructed';row.turn.output='buffered';
+        if(row.providerBinding)row.providerBinding.available=false;
       }
     }
   }

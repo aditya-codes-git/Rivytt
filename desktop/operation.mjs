@@ -25,7 +25,7 @@ import { emptyProject, starterSeeds, starterScope, starterInstructions, validate
 import { channel } from 'node:diagnostics_channel';
 import { CodexSessionHost } from '../src/planner/session-host.ts';
 
-const timingStages=new Set(['auth-start','auth-ready','provider-start','provider-first-frame','provider-complete','response-validated']);
+const timingStages=new Set(['auth-start','auth-ready','provider-start','provider-first-frame','provider-first-text','provider-complete','response-validated']);
 let cancellation=new AbortController(),handling=false,currentTrace,native;
 const emit=value=>{if(process.connected)process.send({...value,traceId:currentTrace},()=>{});};
 let timingEnabled=false;
@@ -36,7 +36,7 @@ channel('rivytt.timing').subscribe(({stage})=>{
 process.on('disconnect',()=>{void native?.close();});
 process.on('message', async message => {
   if(message?.control==='cancel'){if(!message.traceId||message.traceId===currentTrace)cancellation.abort();return;}
-  if(message?.control==='close'){cancellation.abort();await native?.close();if(process.connected)process.disconnect();return;}
+  if(message?.control==='close'){cancellation.abort();await native?.close();if(process.connected){await new Promise(resolve=>process.send({retired:true,quarantined:native?.unresolved===true},()=>resolve()));process.disconnect();}return;}
   if(handling){emit({error:'This provider host is busy'});return;}
   handling=true;cancellation=new AbortController();currentTrace=message.traceId;
   timingEnabled=message.timingEnabled===true;
@@ -203,7 +203,7 @@ process.on('message', async message => {
     if(cancellation.signal.aborted)throw new Error('Request interrupted');
     await new Promise((resolve, reject) => process.send({ result,traceId:currentTrace }, error => error ? reject(error) : resolve()));
   } catch (error) {
-    await native?.close();const quarantined=native?.unresolved===true||error.evidence?.terminationConfirmed===false;native=undefined;
+    await native?.close();const quarantined=native?.unresolved===true||error.unresolved===true||error.evidence?.terminationConfirmed===false;native=undefined;
     if (process.connected) await new Promise(resolve => process.send({ error: quarantined?'Provider shutdown could not be confirmed. Restart Rivytt before another operation.':redact(error.message).slice(0, 1000),quarantined,traceId:currentTrace }, () => resolve()));
   }
   finally {handling=false;if (!message.persistent&&process.connected) process.disconnect(); }

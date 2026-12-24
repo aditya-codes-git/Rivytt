@@ -18,9 +18,11 @@ export async function readAccount(launcher: Command, home: string, credentials: 
     });
     const lines = createInterface({ input: child.stdout });
     let settled = false;
+    let aborting=false,killHandled=false,unresolved=false;
     let bytes = 0;
     const finish = (value?: Account) => {
       if (settled) return;
+      if(aborting&&!killHandled)return;
       settled = true;
       signal?.removeEventListener('abort',abort);
       clearTimeout(timer);
@@ -29,9 +31,9 @@ export async function readAccount(launcher: Command, home: string, credentials: 
       const cleanup = setTimeout(() => child.kill(), 1500);
       cleanup.unref();
       child.once('exit', () => clearTimeout(cleanup));
-      if (value&&!signal?.aborted) resolve(value); else reject(new Error(signal?.aborted?'Account check interrupted':'ChatGPT account could not be verified'));
+      if (value&&!signal?.aborted) resolve(value); else reject(Object.assign(new Error(signal?.aborted?'Account check interrupted':'ChatGPT account could not be verified'),{unresolved}));
     };
-    const abort=()=>{if(child.pid)void terminateTree(child.pid).finally(()=>finish());else finish();};
+    const abort=()=>{if(aborting||settled)return;aborting=true;if(child.pid)void terminateTree(child.pid).then(confirmed=>{unresolved=!confirmed;killHandled=true;finish();});else{killHandled=true;finish();}};
     signal?.addEventListener('abort',abort,{once:true});
     const timer = setTimeout(() => finish(), accountProbeTimeoutMs);
     const send = (message: unknown) => child.stdin.write(JSON.stringify(message) + '\n');

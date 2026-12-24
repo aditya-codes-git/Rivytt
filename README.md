@@ -1,6 +1,6 @@
 # Rivytt
 
-Rivytt 0.6.1 is a Windows desktop workspace for scoped coding plans, isolated execution, and verified results. Assistant replies support formatted Markdown, copy controls and staged latency diagnostics. Build an offline browser app in an empty folder, or work on an existing project. A repository is optional. Source Control supports staging, commits, branches, push, fetch, and fast-forward pull. Cloud work uses your Google login through Antigravity or your ChatGPT login through Codex, without an API key. Antigravity works without a Codex account or executable.
+Rivytt 0.7.0 is a Windows desktop workspace for scoped coding plans, isolated execution, and verified results. Qualified Codex discussion threads support provisional live replies, connection reuse and discovered model controls. Both Codex and Google responses can be interrupted. Assistant replies support formatted Markdown, copy controls and staged latency diagnostics. Build an offline browser app in an empty folder, or work on an existing project. A repository is optional. Source Control supports staging, commits, branches, push, fetch, and fast-forward pull. Cloud work uses your Google login through Antigravity or your ChatGPT login through Codex, without an API key. Antigravity works without a Codex account or executable.
 
 Open the Rivytt desktop shortcut, or `dist/Rivytt/Rivytt.exe`. Build with `npm.cmd run desktop:build`; install with `dist/Install-Rivytt.ps1`.
 
@@ -11,5 +11,6 @@ Open the Rivytt desktop shortcut, or `dist/Rivytt/Rivytt.exe`. Build with `npm.c
 - [Folder projects and Source Control](docs/folders-and-source-control.md)
 - [Verification and limitations](docs/conversation-verification.md)
 - [P01 demo and verification](docs/p01-verification.md)
+- [P02 connections, interruption and verification](docs/p02-verification.md)
 - [Project specification](ORCHESTRATOR_PROJECT_SPEC.md)
 

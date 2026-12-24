@@ -19,7 +19,10 @@ let selectedRepository, selectedPolicy, selectedDraft, operationBusy = false;
 let runStore, login, activeSelection, conversations, activeOperation;
 const selections = new Map();
 const chatHosts=new Map();
+const ownedChatHelpers=new Set();
 let operationQuarantined=false;
+let operationKind;
+const operationWaiters=new Set();
 function retireChatHosts(){for(const entry of chatHosts.values()){clearTimeout(entry.timer);if(entry.child.connected)entry.child.send({control:'close'},()=>{});}chatHosts.clear();}
 const smokeFile = process.env.RIVYTT_DESKTOP_SMOKE;
 const fixtureDb = process.env.RIVYTT_DESKTOP_FIXTURE_DB;
@@ -106,9 +109,19 @@ async function choose(kind) {
 }
 
 async function operation(message,options={}) {
+  while(operationBusy&&(message.action==='chat-capabilities'||operationKind==='chat-capabilities')){
+    if(operationWaiters.size>=32)throw new Error('Too many pending connection checks');
+    await new Promise((resolve,reject)=>{
+      const entry={capability:message.action==='chat-capabilities',resolve:()=>{options.signal?.removeEventListener('abort',abort);resolve();}};
+      const abort=()=>{operationWaiters.delete(entry);reject(new Error('Request interrupted before provider dispatch'));};
+      operationWaiters.add(entry);options.signal?.addEventListener('abort',abort,{once:true});if(options.signal?.aborted)abort();
+    });
+  }
+  if(options.signal?.aborted)throw new Error('Request interrupted before provider dispatch');
   if(operationQuarantined)throw new Error('Provider shutdown could not be confirmed. Restart Rivytt before another operation.');
   if (operationBusy) throw new Error('Another desktop operation is still running');
   operationBusy = true;
+  operationKind=message.action;
   const started=performance.now(),stages=[];
   const persistent=['chat','chat-capabilities'].includes(message.action)&&Boolean(message.sessionId&&message.profile);
   const hostKey=persistent?createHash('sha256').update(JSON.stringify({session:message.sessionId,profile:message.profile})).digest('hex'):undefined;
@@ -121,6 +134,8 @@ async function operation(message,options={}) {
         stdio: ['ignore', 'ignore', 'ignore', 'ipc'], env: { ...process.env, NODE_OPTIONS: undefined, ELECTRON_RUN_AS_NODE: undefined } });
       if(hostKey&&!entry){
         child.on('error',()=>{});
+        ownedChatHelpers.add(child);child.once('exit',()=>ownedChatHelpers.delete(child));
+        child.on('message',response=>{if(response?.retired&&response.quarantined)operationQuarantined=true;});
         while(chatHosts.size>=4){const oldest=chatHosts.keys().next().value,old=chatHosts.get(oldest);clearTimeout(old.timer);if(old.child.connected)old.child.send({control:'close'},()=>{});chatHosts.delete(oldest);}
         entry={child};chatHosts.set(hostKey,entry);
         child.once('exit',()=>{if(chatHosts.get(hostKey)?.child===child){clearTimeout(chatHosts.get(hostKey).timer);chatHosts.delete(hostKey);}});
@@ -135,7 +150,7 @@ async function operation(message,options={}) {
           if(settled)return;
           if(process.platform==='win32'){
             const killer=spawn(join(process.env.SystemRoot||'C:\\Windows','System32','taskkill.exe'),['/PID',String(child.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'});
-            killer.once('error',()=>child.kill());
+            killer.once('error',()=>{operationQuarantined=true;child.kill();});
             killer.once('exit',code=>{if(code!==0)operationQuarantined=true;});
           }else child.kill();
         },3000);
@@ -154,9 +169,10 @@ async function operation(message,options={}) {
           resolve(result);
         }
       };
-      const timer = setTimeout(() => finish(new Error('Desktop operation exceeded its deadline. Check the selected account and retry.')), 240000);
+      const timer = setTimeout(() => {operationQuarantined=true;finish(new Error('Desktop operation exceeded its deadline. Restart Rivytt before another operation.'));}, 240000);
       const onError=error=>finish(error),onClose=(code,signal)=>finish(new Error('Desktop operation stopped before recording a result (exit '+code+', signal '+signal+')'));
       const onMessage=response=>{
+        if(response.retired){finish(new Error(response.quarantined?'Provider shutdown could not be confirmed. Restart Rivytt.':'Provider connection was closed. No automatic retry.'));return;}
         if(persistent&&response.traceId!==message.traceId)return;
         if(response.quarantined)operationQuarantined=true;
         if(response.session){if(!options.signal?.aborted)options.onProgress?.({session:response.session});return;}
@@ -165,7 +181,7 @@ async function operation(message,options={}) {
           return;
         }
         if(typeof response.timing==='string'){
-          if(stages.length<16&&/^(worker-ready|context-ready|auth-start|auth-ready|provider-start|provider-first-frame|provider-complete|response-validated)$/.test(response.timing))stages.push({stage:response.timing,ms:performance.now()-started});
+          if(stages.length<16&&/^(worker-ready|context-ready|auth-start|auth-ready|provider-start|provider-first-frame|provider-first-text|provider-complete|response-validated)$/.test(response.timing))stages.push({stage:response.timing,ms:performance.now()-started});
           options.onProgress?.({stage:response.timing});
           return;
         }
@@ -177,6 +193,8 @@ async function operation(message,options={}) {
     });
   } finally {
     operationBusy = false;
+    operationKind=undefined;
+    const waiting=[...operationWaiters].sort((a,b)=>Number(a.capability)-Number(b.capability));operationWaiters.clear();for(const entry of waiting)entry.resolve();
     if(['chat','draft'].includes(message.action)){
       const file=join(app.getPath('userData'),'operation-timing.json');
       try{
@@ -545,6 +563,7 @@ async function start() {
   window.setMenuBarVisibility(false);
   window.on('closed', () => app.quit());
   await window.loadFile(join(__dirname, smokeFile && !workspaceSmoke ? 'welcome.html' : 'renderer/index.html'));
+  if(smokeFile&&workspaceSmoke&&setupSmoke?.p02){await require('./p02-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app});return;}
   if (smokeFile && workspaceSmoke) { await require('./workspace-smoke.cjs')({ window, dialog, smokeFile, setupSmoke, conversations, closeRuntime, app }); return; }
   if (smokeFile) {
     try {
@@ -697,11 +716,11 @@ app.on('before-quit', event => {
   event.preventDefault();
   quitting = true;
   stopLogin();
-  for(const entry of chatHosts.values()){
-    clearTimeout(entry.timer);
-    if(entry.child.pid&&entry.child.exitCode===null){
-      if(process.platform==='win32')spawnSync(join(process.env.SystemRoot||'C:\\Windows','System32','taskkill.exe'),['/PID',String(entry.child.pid),'/T','/F'],{windowsHide:true,timeout:5000,stdio:'ignore'});
-      else entry.child.kill();
+  for(const entry of chatHosts.values())clearTimeout(entry.timer);
+  for(const child of ownedChatHelpers){
+    if(child.pid&&child.exitCode===null){
+      if(process.platform==='win32')spawnSync(join(process.env.SystemRoot||'C:\\Windows','System32','taskkill.exe'),['/PID',String(child.pid),'/T','/F'],{windowsHide:true,timeout:5000,stdio:'ignore'});
+      else child.kill();
     }
   }
   chatHosts.clear();

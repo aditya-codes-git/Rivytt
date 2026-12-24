@@ -18,6 +18,7 @@ store.save();const originalHash=createHash('sha256').update(JSON.stringify(row.m
 let sends=0;
 const workspace=createWorkspace({conversations:store,profiles:()=>({fixture:{provider:'codex',account:'fake'}}),operation:async input=>{
   if(input.action==='repository')return {root:fixture,kind:'folder',files:[],checks:[],empty:true};
+  if(input.action==='chat-capabilities')return {version:1,transport:'restricted-cli',continuity:'reconstructed',versionLabel:'fixture',models:[],reason:'Buffered fixture replies.'};
   if(input.action==='chat'){sends++;await new Promise(r=>setTimeout(r,750));return {answer:'### Fixture reply\n\n- Verified rendering only.'};}
   throw Error('Unexpected operation '+input.action);
 }});
