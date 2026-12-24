@@ -1,0 +1,37 @@
+const {app,BrowserWindow,ipcMain}=require('electron');
+const {resolve,join}=require('node:path');
+const {mkdirSync,writeFileSync}=require('node:fs');
+const assert=require('node:assert/strict');
+const Conversations=require('../desktop/conversations.cjs');
+const createWorkspace=require('../desktop/workspace.cjs');
+app.commandLine.appendSwitch('disable-features','CalculateNativeWinOcclusion');
+const directory=resolve(process.env.RIVYTT_SIDEBAR_QA||'.desktop/sidebar/source'),appRoot=resolve(process.env.RIVYTT_SIDEBAR_APP_ROOT||'.');
+mkdirSync(directory,{recursive:true});app.setPath('userData',join(directory,'user-data'));
+const store=new Conversations(join(directory,'history.json'));store.rows=[];const row=store.create(directory);row.title='Sidebar regression';
+for(let i=0;i<150;i++)row.messages.push({id:'m'+i,role:i%2?'assistant':'user',text:'Fixture message '+i,kind:'text',at:1700000000000+i});store.save();
+const workspace=createWorkspace({conversations:store,profiles:()=>({fixture:{name:'Fixture',account:'fake'}}),operation:async input=>{
+ if(input.action==='repository')return {root:directory,kind:'folder',files:[],checks:[],empty:true};
+ if(input.action==='context-index')return {files:[],total:0,matching:0,omitted:0};
+ if(input.action==='chat-capabilities')return {version:1,transport:'restricted-cli',models:[],reason:'Fixture only.'};
+ throw Error('Unexpected operation '+input.action);
+}});
+for(const [name,handler]of Object.entries({workspace,recent:()=>[],profiles:()=>[{id:'fixture',name:'Fixture'}],'window-theme':()=>{}}))ipcMain.handle('desktop:'+name,(_event,input)=>handler(input));
+app.whenReady().then(async()=>{
+ const window=new BrowserWindow({show:true,width:1440,height:960,webPreferences:{preload:join(appRoot,'desktop/preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}}),scenarios=[];
+ const evaluate=code=>window.webContents.executeJavaScript(code,true);
+ const wait=async code=>{const end=Date.now()+15000;while(Date.now()<end){if(await evaluate(`Boolean(${code})`))return;await new Promise(r=>setTimeout(r,40));}throw Error('Sidebar deadline '+code);};
+ try{
+  await window.loadFile(join(appRoot,'desktop/renderer/index.html'));await wait('document.querySelector("nav button")');await evaluate('document.querySelector("nav button").click();true');await wait('!document.querySelector("#composer").disabled');
+  await evaluate('(()=>{const t=document.querySelector("#composer");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(t,"Keep this draft");t.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+  await new Promise(r=>setTimeout(r,600));
+  for(const theme of ['dark','light'])for(const inspector of [false,true]){
+   await evaluate(`document.documentElement.dataset.theme=${JSON.stringify(theme)};if((document.querySelector('.app').dataset.inspector==='true')!==${inspector})document.querySelector('[aria-controls=workspace-inspector]').click();true`);await new Promise(r=>setTimeout(r,220));
+   const burst=await evaluate(`(async()=>{const main=document.querySelector('.conversation-panel'),composer=document.querySelector('#composer'),scroll=document.querySelector('.message-scroll'),button=document.querySelector('[aria-controls=project-sidebar]');scroll.scrollTop=120;const before=scroll.scrollTop;for(let i=0;i<20;i++)button.click();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return {expanded:button.getAttribute('aria-expanded')==='true',same:main===document.querySelector('.conversation-panel')&&composer===document.querySelector('#composer'),draft:composer.value,scrollDelta:Math.abs(before-scroll.scrollTop),transition:getComputedStyle(document.querySelector('.app')).transitionProperty};})()`);
+   assert.equal(burst.expanded,true,'An even click burst must preserve the expanded state');assert.equal(burst.same,true);assert.equal(burst.draft,'Keep this draft');
+   const frames=await evaluate(`(async()=>{const main=document.querySelector('.conversation-panel'),button=document.querySelector('[aria-controls=project-sidebar]'),frames=[];for(let i=0;i<30;i++){button.click();await new Promise(r=>requestAnimationFrame(r));const collapsed=document.querySelector('.app').dataset.sidebarCollapsed==='true',sidebar=document.querySelector('.sidebar').getBoundingClientRect();frames.push({same:main===document.querySelector('.conversation-panel'),opacity:Number(getComputedStyle(main).opacity),width:sidebar.width,expected:collapsed?62:232,animation:getComputedStyle(main).animationName});}return frames;})()`);
+   assert.ok(frames.every(frame=>frame.same&&frame.opacity===1&&Math.abs(frame.width-frame.expected)<1&&frame.animation==='none'),'Sidebar changes must not animate or fade the main surface');assert.ok(burst.scrollDelta<2,'Unchanged content must retain its scroll position');scenarios.push({theme,inspector,burst,frames:frames.length});
+  }
+  writeFileSync(join(directory,'result.json'),JSON.stringify({passed:true,scenarios,clicks:200,realProviderCalls:0},null,2));
+ }catch(error){writeFileSync(join(directory,'result.json'),JSON.stringify({passed:false,error:error.stack,scenarios},null,2));process.exitCode=1;}
+ finally{window.destroy();app.exit(process.exitCode||0);}
+});

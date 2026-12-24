@@ -1,8 +1,10 @@
 /* Workspace structure uses the existing theme tokens and brand assets. */
-.app{--nav-width:var(--saved-nav-width,232px);--detail-open:var(--saved-detail-width,360px);transition:grid-template-columns 180ms var(--ease)}
+.app{--nav-width:var(--saved-nav-width,232px);--detail-open:var(--saved-detail-width,360px);transition:none}
 .app[data-wide=true]{--detail-open:min(520px,calc(var(--saved-detail-width,360px) + 80px))}
 .app[data-sidebar-view=source]:not([data-sidebar-collapsed=true]){--nav-width:max(290px,var(--saved-nav-width,232px))}
 .app[data-resizing=true]{transition:none;user-select:none;cursor:col-resize}
+/* Pane toggles must not fade or continuously resize the conversation surface. */
+.conversation-panel{animation:none}
 .app button:active:enabled{transform:none}
 .pane-resizer{grid-row:2;width:8px;z-index:7;cursor:col-resize;touch-action:none;position:relative;border-radius:4px}
 .pane-resizer.navigation{grid-column:1;justify-self:end;margin-right:-8px}
