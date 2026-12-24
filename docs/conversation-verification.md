@@ -1,5 +1,21 @@
 # Conversation workspace verification
 
+## 0.5.1 account clarity and guided sign-in
+
+Account setup now separates ChatGPT/Codex and Google/Antigravity into logo-labelled tabs. The native renderer acceptance uses fake accounts and simulated OAuth progress; it does not read real tokens, launch real provider sign-in, or claim to complete either user's pending authentication. It covers bundled logo loading, session-source labels, targeted reconnect, device-code help, cross-provider sign-in locking and progress navigation, cancellation, identity-mismatch recovery, Google-specific progress, account checks, rename, dark/light rendering, narrow windows, keyboard tabs, and missing-CLI guidance.
+
+Seven backend regressions passed, including profile isolation, before/after account verification, provider credential stripping, and conversation capability boundaries. The new public account summary excludes credential paths, tokens, and account fingerprints. Identity-safe reconnection rejects a different account before replacing a saved profile. Five account-screen accessibility audits found zero violations; the narrow-window audit retains one incomplete item for human review. TypeScript and production UI builds passed. Earlier contrast scans captured a theme transition; the final harness waits for a rendered frame and finite transitions before auditing.
+
+The same native acceptance is repeated against the installed renderer and preload. Installation checks compare delivered account code, renderer, and local assets with the workspace and verify shortcut targets. Existing account data is preserved. No logout test was performed against the user's active Codex app, and no claim is made that provider-wide revocation cannot affect separate sessions. Existing submitted runs keep their recorded profile paths. IPShakti remains untouched.
+
+- [Account guide](accounts.md)
+- [Account UI acceptance](../.desktop/verification/accounts-ui.json)
+- [Installed asset acceptance](../.desktop/verification/accounts-installed-ui.json)
+- [Account/provider regressions](../.desktop/verification/accounts-regression.log)
+- [Delivery checks](../.desktop/verification/accounts-delivery.json)
+- [ChatGPT preview](../.desktop/verification/accounts-chatgpt-dark.png)
+- [Google preview](../.desktop/verification/accounts-google-light.png)
+
 ## 0.5.0 Google Antigravity without Codex
 
 Live checks used the existing Google OAuth session through official Antigravity CLI 1.6.1. A schema-checked discussion returned the expected reply. A real Google-generated edit plan compiled and ran against independent fixture checks, reaching `review_required` without creating an owner repository. A durable Google reasoning worker passed its independent answer check and sealed artifact validation with the same account verified before and after generation. No API key or Codex policy was supplied.

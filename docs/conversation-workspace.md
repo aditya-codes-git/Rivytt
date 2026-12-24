@@ -1,6 +1,8 @@
-# Rivytt 0.5.0 conversation workspace
+# Rivytt 0.5.1 conversation workspace
 
 Open Rivytt from its desktop or Start Menu shortcut. Close an older window before opening the updated installation.
+
+Version 0.5.1 separates account setup into ChatGPT and Google tabs with logos, guided sign-in, session labels, and identity-safe reconnection. See [account setup](accounts.md).
 
 Version 0.5.0 adds Antigravity through your Google OAuth login. No Codex account or executable is required for Google planning, discussion, or reasoning workers. In Accounts, choose **Connect Google** to reuse the official CLI login, or **Sign in with Google** for browser authentication. Select Antigravity in the composer. See [Google setup and provider boundaries](antigravity.md).
 

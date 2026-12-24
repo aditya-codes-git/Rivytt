@@ -1,6 +1,6 @@
 # Windows desktop app
 
-Version 0.5.0 opens the conversation workspace with Google Antigravity or ChatGPT Codex accounts, optional project Git, and manual Source Control. See the [current user guide](conversation-workspace.md), [Google login guide](antigravity.md), [folder and Git guide](folders-and-source-control.md), and [verification evidence](conversation-verification.md). The menus below also expose the existing advanced views.
+Version 0.5.1 opens the conversation workspace with Google Antigravity or ChatGPT Codex accounts, optional project Git, and manual Source Control. See the [current user guide](conversation-workspace.md), [Google login guide](antigravity.md), [folder and Git guide](folders-and-source-control.md), and [verification evidence](conversation-verification.md). The menus below also expose the existing advanced views.
 
 Open `dist/Rivytt/Rivytt.exe`. Keep the entire `Rivytt` folder together. The portable build includes Electron and Node.js 26. Git remains an execution dependency. Google work needs the signed-in official Antigravity CLI; ChatGPT work needs the signed-in Codex CLI. Codex is optional when using Antigravity.
 

@@ -3,6 +3,7 @@ const {app,BrowserWindow,ipcMain}=require('electron');
 const {join,resolve}=require('node:path');
 const {mkdirSync,writeFileSync,readFileSync}=require('node:fs');
 const assert=require('node:assert/strict');
+const appRoot=resolve(process.env.RIVYTT_ACCOUNTS_APP_ROOT||'.');
 const directory=resolve(process.env.RIVYTT_ACCOUNTS_QA||'.desktop/accounts-ui');
 mkdirSync(directory,{recursive:true});app.setPath('userData',join(directory,'user-data'));
 const profiles=[
@@ -22,14 +23,14 @@ const handlers={
 };
 for(const [name,handler] of Object.entries(handlers))ipcMain.handle('desktop:'+name,(_event,input)=>handler(input));
 app.whenReady().then(async()=>{
-  const window=new BrowserWindow({width:1440,height:960,show:false,webPreferences:{preload:resolve('desktop/preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false}});
+  const window=new BrowserWindow({width:1440,height:960,show:false,webPreferences:{preload:join(appRoot,'desktop/preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false}});
   const evaluate=code=>window.webContents.executeJavaScript(code),phases=[],audits=[];
   const wait=async code=>{const until=Date.now()+15000;while(Date.now()<until){if(await evaluate(`Boolean(${code})`))return;await new Promise(r=>setTimeout(r,100));}throw Error('UI deadline: '+code);};
   const click=async text=>evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)}&&b.getClientRects().length);if(!b||b.disabled)throw Error('Unavailable button '+${JSON.stringify(text)});b.click();return true;})()`);
   const capture=async name=>{writeFileSync(join(directory,name+'.png'),(await window.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());};
   const audit=async name=>{await evaluate('new Promise(requestAnimationFrame).then(()=>true)');await evaluate('Promise.all(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished.catch(()=>{}))).then(()=>true)');await evaluate(readFileSync(resolve('node_modules/axe-core/axe.min.js'),'utf8')+';true');const value=await evaluate('axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21aa"]}}).then(r=>({violations:r.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>({target:n.target,summary:n.failureSummary}))})),incomplete:r.incomplete.length}))');assert.equal(value.violations.length,0,JSON.stringify(value));audits.push({name,...value});};
   try{
-    await window.loadFile(resolve('desktop/renderer/index.html'));
+    await window.loadFile(join(appRoot,'desktop/renderer/index.html'));
     await wait('[...document.querySelectorAll("button")].some(b=>b.textContent.includes("3 connected accounts"))');
     await click('3 connected accounts');await wait('document.querySelector(".accounts-hub")');
     await wait('[...document.querySelectorAll(".provider-logo img")].every(i=>i.complete&&i.naturalWidth>0)');
