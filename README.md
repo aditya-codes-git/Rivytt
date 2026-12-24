@@ -14,5 +14,6 @@ Open the Rivytt desktop shortcut, or `dist/Rivytt/Rivytt.exe`. Build with `npm.c
 - [P02 connections, interruption and verification](docs/p02-verification.md)
 - [P03 source approval, citations and verification](docs/p03-verification.md)
 - [Workspace usability changes and verification](docs/workspace-ux-verification.md)
+- [AI orchestrator visual reference with images](docs/design/orchestrator-visual-reference.md)
 - [Project specification](ORCHESTRATOR_PROJECT_SPEC.md)
 

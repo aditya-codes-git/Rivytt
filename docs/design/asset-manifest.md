@@ -21,6 +21,10 @@ Every adopted external asset must record its upstream URL, exact version or comm
 
 The intended result is one cohesive visual system. Avoid mixing unrelated card styles, adding decorative 3D blocks to the main conversation, distorting approval labels, or loading a full animation library for one small effect.
 
+## External visual references
+
+The [AI orchestrator visual reference](orchestrator-visual-reference.md) includes four unmodified Orchestrator.inc screenshots/illustrations under `assets/orchestrator-reference/`. Sources are pinned to upstream commit `498b61bcf1d9f660b3de1db08e2b0e3a34f11115`; attribution, file provenance and a copy of the repository's Apache-2.0 license accompany the reference. These documentation assets are available offline and are not runtime UI assets. No upstream components or branding were added to Rivytt's interface.
+
 ## Created concept assets
 
 - [Glass mark](assets/rivytt-glass-mark-concept.png): created with built-in imagegen, requested transparent background. Bundled as the interface raster mark. It is not a final vector or replacement Windows shell icon.
