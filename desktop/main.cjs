@@ -190,6 +190,24 @@ function registerDesktopActions() {
     });return {state:current.state};
   });
   const workspace = createWorkspace({ conversations, runStore, operation, open, profiles: () => profiles,
+    previewApp: async bundle => {
+      const directory = join(app.getPath('userData'), 'browser-previews', randomUUID()); mkdirSync(directory, { recursive: true });
+      const allowed = new Set();
+      for (const path of ['index.html','styles.css','app.js']) {
+        if (typeof bundle[path] !== 'string' || Buffer.byteLength(bundle[path]) > 8192) throw new Error('Invalid app preview');
+        const file = join(directory, path); writeFileSync(file, bundle[path], { flag: 'wx', mode: 0o600 }); allowed.add(pathToFileURL(file).href);
+      }
+      const preview = new BrowserWindow({ title: 'Rivytt app preview', width: 1100, height: 800,
+        webPreferences: { partition: 'rivytt-preview-' + randomUUID(), sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true } });
+      preview.setMenuBarVisibility(false);
+      preview.webContents.session.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));
+      preview.webContents.session.setPermissionCheckHandler(()=>false);
+      preview.webContents.session.webRequest.onBeforeRequest((details,callback)=>callback({cancel:!allowed.has(details.url)}));
+      preview.webContents.session.on('will-download',event=>event.preventDefault());
+      preview.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+      preview.webContents.on('will-navigate',(event,url)=>{if(!allowed.has(url))event.preventDefault();});
+      await preview.loadFile(join(directory,'index.html'));
+    },
     projects: join(app.getPath('userData'), 'projects'),
     chooseProject: async () => {
       const result = await dialog.showOpenDialog(window, { title: 'Choose a project folder', properties: ['openDirectory'] });
@@ -209,7 +227,7 @@ function registerDesktopActions() {
       const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Local runtime request failed'); return result;
     } });
   withInput('workspace', input => workspace({ ...input,
-    ...(workspaceSmoke && setupSmoke?.proposal && input.action === 'send' && input.mode === 'plan' && { proposal: setupSmoke.proposal }) }));
+    ...(workspaceSmoke && setupSmoke?.proposal && input.action === 'send' && ['plan','build'].includes(input.mode) && { proposal: setupSmoke.proposal }) }));
   handle('advanced', () => window.loadFile(join(__dirname, 'welcome.html')));
   handle('readiness', () => operation({ action: 'readiness' }));
   handle('repository-info', () => {

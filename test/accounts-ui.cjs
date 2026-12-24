@@ -32,6 +32,12 @@ app.whenReady().then(async()=>{
   try{
     await window.loadFile(join(appRoot,'desktop/renderer/index.html'));
     await wait('[...document.querySelectorAll("button")].some(b=>b.textContent.includes("3 connected accounts"))');
+    await evaluate('document.querySelector("#account").click();true');await wait('document.querySelector(".account-picker-panel")!==null');
+    await evaluate('(()=>{const i=document.querySelector("#account-search");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(i,"Second");i.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+    await wait('document.querySelectorAll(".account-picker-options [role=option]").length===1');
+    await evaluate('document.querySelector("#account-search").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true}));true');
+    await wait('document.querySelector("#account").textContent.includes("Second ChatGPT")&&document.querySelector(".account-picker-panel")===null');
+    phases.push('picker-filter-enter-select-no-form-submit');
     await click('3 connected accounts');await wait('document.querySelector(".accounts-hub")');
     await wait('[...document.querySelectorAll(".provider-logo img")].every(i=>i.complete&&i.naturalWidth>0)');
     assert.equal(await evaluate('document.querySelector("#account-panel-antigravity").hidden'),true);

@@ -28,7 +28,7 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
   const audit = async stage => {
     if (!setupSmoke.axePath) return;
     await evaluate('Promise.all(document.getAnimations().filter(animation=>Number.isFinite(animation.effect?.getComputedTiming().endTime)).map(animation=>animation.finished.catch(()=>{})))');
-    await evaluate(readFileSync(setupSmoke.axePath,'utf8'));
+    await evaluate(readFileSync(setupSmoke.axePath,'utf8')+';true');
     const result = await evaluate('axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21aa"]}}).then(result=>({violations:result.violations.map(item=>({id:item.id,impact:item.impact,targets:item.nodes.map(node=>node.target)})),incomplete:result.incomplete.length}))');
     accessibility.push({stage,...result});
     if(result.violations.length)throw new Error('Accessibility audit failed: '+JSON.stringify(result.violations));
@@ -102,6 +102,7 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
     dialog.showMessageBox = async () => ({response:0});
     await click('Choose a project');
     await wait('document.querySelector("#composer")&&!document.querySelector("#composer").disabled');
+    if(setupSmoke.bootstrap){await require('./bootstrap-smoke.cjs')({window,setupSmoke,smokeFile,wait,evaluate,click,fill,capture,audit,phase,phases,accessibility,captureWarnings});return;}
     if(setupSmoke.folderOpenOnly){
       if(existsSync(join(setupSmoke.repository,'.git')))throw new Error('Opening a folder initialized Git');
       if(await evaluate('document.querySelector(".inspector-body").textContent.includes("Commit JavaScript")'))throw new Error('Obsolete Git requirement text remains');
@@ -122,7 +123,9 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
       await click('Check connection');await wait('![...document.querySelectorAll("button")].find(item=>item.textContent.trim()==="Check connection")?.disabled');
       await audit('google-accounts');await capture('google-accounts');
       await evaluate('document.querySelector(".modal button[aria-label=\\"Close dialog\\"]").click();true');
-      await evaluate(`(()=>{const input=document.querySelector('#account');input.value=${JSON.stringify(accounts[0].id)};input.dispatchEvent(new Event('change',{bubbles:true}));const mode=document.querySelector('#mode');mode.value='ask';mode.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`);
+      await evaluate('document.querySelector("#account").click();true');await wait('document.querySelector(".account-picker-panel")!==null');
+      await evaluate(`document.querySelector('[data-profile="${accounts[0].id}"]').click();true`);
+      await evaluate('(()=>{const mode=document.querySelector("#mode");mode.value="ask";mode.dispatchEvent(new Event("change",{bubbles:true}));return true;})()');
       await fill('#composer','Reply with exactly RIVYTT_GOOGLE_ONLY_OK. Do not include JSON in the answer text.');
       await evaluate('document.querySelector("button[aria-label=\\"Send message\\"]").click();true');
       await wait('[...document.querySelectorAll(".message-text")].some(item=>item.textContent.trim()==="RIVYTT_GOOGLE_ONLY_OK")&&!document.querySelector("#composer").disabled');

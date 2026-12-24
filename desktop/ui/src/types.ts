@@ -4,9 +4,9 @@ export type Edit = { path: string; before: string | null; after: string | null }
 export type Task = { id: string; goal?: string; dependsOn: string[]; checks?: string[]; edits?: Edit[] };
 export type Plan = { base: string; plan: { tasks: Task[]; finalChecks: string[] } | null; intents: Record<string,{goal:string;acceptance:string[]}>; questions: string[] };
 export type Message = { id:string;role:string;text:string;kind:string;at:number;status?:string;plan?:Plan;revision?:number;provider?:string };
-export type Conversation = { id:string;name:string;title:string;messages:Message[];selection:Selection;revision:number;busy:boolean;hasRun:boolean;plan?:Plan; importedScheduler?:boolean;contextSuggestion?:Selection;folderMode?:boolean;folderApplication?:{state:string;commit:string;files:number} };
+export type Conversation = { id:string;name:string;title:string;messages:Message[];selection:Selection;revision:number;busy:boolean;hasRun:boolean;plan?:Plan; importedScheduler?:boolean;contextSuggestion?:Selection;folderMode?:boolean;browserApp?:boolean;folderApplication?:{state:string;commit:string;files:number} };
 export type Recent = {id:string;title:string;name?:string;kind?:string;updatedAt:number};
-export type Repository = {root:string;base:string;branch:string;dirty:boolean;files:string[];checks:string[];truncated:boolean;kind:'folder'|'git';git:boolean;unborn:boolean};
+export type Repository = {root:string;base:string;branch:string;dirty:boolean;files:string[];checks:string[];truncated:boolean;kind:'folder'|'git';git:boolean;unborn:boolean;empty?:boolean};
 export type SourceStatus = {root:string;git:boolean;available:boolean;unborn:boolean;parentRepository?:boolean;cancelled?:boolean;branch:string|null;head:string|null;upstream:string|null;branches:string[];remotes:{name:string;fetch:string;push:string}[];token:string;backup?:string;files:{path:string;index:string;worktree:string;untracked:boolean;conflict:boolean}[]};
 export type Run = {runId:string;state:string;coordinator:boolean;localOnly:boolean;cursor:number;pausedAt:number|null;cancelledAt:number|null;summary:{passed:number;tasks:number};
   graph:Task[];tasks:{id:string;state:string;adapter:string;reason?:string}[];
