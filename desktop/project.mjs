@@ -1,4 +1,5 @@
 import { projectRepository } from './folder.mjs';
+import { emptyProject } from './bootstrap.mjs';
 
 export function inspectProject(path) {
   const repo = projectRepository(path);
@@ -6,7 +7,7 @@ export function inspectProject(path) {
   const files = [...repo.files.keys()].filter(file => !checks.includes(file)).slice(0, 2000);
   return { root: repo.root, base: repo.base, branch: repo.branch, dirty: repo.dirty, kind: repo.kind, git: repo.git, unborn: repo.unborn,
     files, checks: checks.slice(0, 80), omitted: repo.overview.omitted,
-    total: repo.files.size, truncated: files.length + checks.length < repo.files.size };
+    total: repo.files.size, empty: repo.kind === 'folder' && emptyProject(repo.root), truncated: files.length + checks.length < repo.files.size };
 }
 
 export function guidedScope(selection) {

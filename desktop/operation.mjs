@@ -21,6 +21,7 @@ import { chatgptEnvironment } from '../src/codex-auth.ts';
 import { inspectProject, guidedScope, suggestContext } from './project.mjs';
 import { projectRepository, snapshotFolder, validateFolderSnapshot, applyFolder } from './folder.mjs';
 import { sourceControl } from './source-control.mjs';
+import { emptyProject, starterSeeds, starterScope, starterInstructions, validateStarterProposal } from './bootstrap.mjs';
 
 process.once('message', async message => {
   try {
@@ -88,6 +89,20 @@ process.once('message', async message => {
       result = { original: archive.manifest.original, kind: archive.manifest.kind, files: archive.manifest.files.length, bytes: archive.bytes };
     } else if (message.action === 'restore') {
       result = restoreArchive(message.path, message.destination);
+    } else if (message.action === 'browser-preview') {
+      const run = readGitRun(message.path), journal = new IntegrationJournal(message.path), git = new Git(message.path, run.git, run.stamp);
+      try {
+        const promotion = journal.promotion(), gate = journal.gate();
+        if (!promotion?.done || gate?.verdict !== 'passed' || gate.commit !== promotion.new_oid || git.readRef(run.branch) !== promotion.new_oid) throw new Error('Publish the verified app before previewing');
+        readEvidence(message.path, JSON.parse(gate.evidence));
+        const files = git.files(promotion.new_oid);
+        result = Object.fromEntries(['index.html','styles.css','app.js'].map(path => {
+          const file = files.get(path); if (!file) throw new Error('Verified app file missing');
+          const bytes = git.git(['cat-file','blob',file.oid]).stdout;
+          if (bytes.length > 8192) throw new Error('App preview exceeds its file limit');
+          return [path, new TextDecoder('utf8',{fatal:true}).decode(bytes)];
+        }));
+      } finally { journal.close(); }
     } else if (message.action === 'profile') {
       const launcher = findCodex();
       const home = realpathSync(message.home);
@@ -97,21 +112,25 @@ process.once('message', async message => {
       const directory = join(message.projects, randomUUID());
       mkdirSync(directory, { recursive: true });
       const folder = projectRepository(message.repository).kind === 'folder';
-      const repo = discover(folder ? snapshotFolder(message.repository, directory) : message.repository);
-      const inputScope = message.selection ? guidedScope(message.selection) : message.scope;
+      if (message.bootstrap && (!folder || !emptyProject(message.repository))) throw new Error('Browser app setup requires an empty folder. Existing files were preserved.');
+      const repo = discover(folder ? snapshotFolder(message.repository, directory, message.bootstrap ? starterSeeds : {}) : message.repository);
+      const inputScope = message.bootstrap ? starterScope() : message.selection ? guidedScope(message.selection) : message.scope;
       const approvedScope = { ...inputScope, quality: inputScope.quality ?? {
         requirements: message.goal.match(/[\s\S]{1,1024}/g)?.filter(value => value.trim()) ?? [],
         contractChecks: inputScope.finalChecks, frozenPaths: [], maxRepairs: 3,
       } };
       const scope = parseScope(approvedScope, repo);
-      const context={ ...planningContext(repo, message.goal, scope), conversation: message.history ?? [] };
+      const context={ ...planningContext(repo, message.goal, scope), conversation: message.history ?? [],
+        ...(message.bootstrap && { starterInstructions }) };
       const proposal = message.proposal ?? (message.profile?.provider==='antigravity'
         ?(await generateGoogle({...context,instruction:'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.'},proposalSchema,message.profile.account,{launcher:message.profile.launcher})).value
         :await propose(context, undefined, { profile: message.profile }));
+      if (message.bootstrap) validateStarterProposal(proposal);
       const draft = compileDraft(repo, message.goal, scope, proposal, message.proposal ? 'imported' : message.profile?.provider==='antigravity'?'antigravity-google':'codex-chatgpt');
       const file = join(directory, 'draft.json');
       writeNewJson(file, draft);
       result = { file, directory, base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions, request: draft.request,
+        ...(message.bootstrap && { browserApp: true }),
         ...(folder && { folderDirectory: directory }) };
     } else if (message.action === 'submit-draft') {
       const draft = loadDraft(message.file);

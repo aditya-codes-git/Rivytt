@@ -8,6 +8,7 @@ import { Git, findGit, inside } from '../src/git/repository.ts';
 import { readGitRun, IntegrationJournal } from '../src/git/state.ts';
 import { readEvidence } from '../src/git/quality.ts';
 import { gitLocation } from './source-control.mjs';
+import { starterSeeds } from './bootstrap.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const omittedDirectories = new Set(['.git','node_modules','dist','build','.desktop','.cache','.next','coverage','vendor','__pycache__','.venv']);
@@ -69,7 +70,7 @@ function save(file, value) {
   try { writeFileSync(fd, JSON.stringify(value)); fsyncSync(fd); } finally { closeSync(fd); }
   renameSync(temporary, file);
 }
-export function snapshotFolder(project, directory) {
+export function snapshotFolder(project, directory, seeds = {}) {
   const source = discoverFolder(project), snapshot = join(directory, 'folder-snapshot');
   mkdirSync(snapshot, { recursive: true });
   for (const file of source.files.values()) {
@@ -85,9 +86,15 @@ export function snapshotFolder(project, directory) {
     const oid = git.text(['hash-object', '-w', '--stdin'], { cwd: snapshot, input: readFileSync(join(snapshot, file.path)) });
     entries.push(`${file.mode & 0o111 ? '100755' : '100644'} ${oid}\t${file.path}\0`);
   }
+  for (const [path, text] of Object.entries(seeds)) {
+    const target = folderPath(snapshot, path);
+    mkdirSync(dirname(target), { recursive: true }); writeFileSync(target, text, { flag: 'wx', mode: 0o600 });
+    const oid = git.text(['hash-object', '-w', '--stdin'], { cwd: snapshot, input: text });
+    entries.push(`100644 ${oid}\t${path}\0`);
+  }
   if (entries.length) git.git(['update-index', '-z', '--index-info'], { cwd: snapshot, input: entries.join('') });
   git.git(['commit', '--allow-empty', '-m', 'Folder snapshot'], { cwd: snapshot });
-  const manifest = { version: 1, project: source.root, snapshot, base: git.sourceHead(snapshot), files: [...source.files.values()] };
+  const manifest = { version: 1, project: source.root, snapshot, base: git.sourceHead(snapshot), files: [...source.files.values()], seeds: Object.keys(seeds) };
   save(join(directory, 'folder.json'), manifest);
   validateFolderSnapshot(directory, project);
   return snapshot;
@@ -135,10 +142,16 @@ export function applyFolder(directory, state, project, commit, restore = false, 
       validateFolderSnapshot(directory, project);
       const before = git.files(run.base), after = git.files(commit);
       const allowed = new Set(run.plan.tasks.flatMap(task => task.edits.map(edit => edit.path)));
-      const changed = [...new Set([...before.keys(), ...after.keys()])].filter(path => before.get(path)?.oid !== after.get(path)?.oid);
+      const seeds = new Set(manifest.seeds || []);
+      for (const path of seeds) {
+        if (!Object.hasOwn(starterSeeds, path) || !before.has(path) || !after.has(path) || before.get(path).oid !== after.get(path).oid
+          || hash(git.git(['cat-file', 'blob', after.get(path).oid]).stdout) !== hash(Buffer.from(starterSeeds[path]))) throw new Error('Trusted starter check changed');
+        allowed.add(path);
+      }
+      const changed = [...new Set([...before.keys(), ...after.keys()])].filter(path => seeds.has(path) || before.get(path)?.oid !== after.get(path)?.oid);
       if (changed.some(path => !allowed.has(path))) throw new Error('Verified result changed a file outside approved edits');
       record = { version: 1, project: manifest.project, commit, state: 'prepared', rows: changed.map(path => {
-        const prior = before.has(path) ? git.git(['cat-file', 'blob', before.get(path).oid]).stdout : null;
+        const prior = !seeds.has(path) && before.has(path) ? git.git(['cat-file', 'blob', before.get(path).oid]).stdout : null;
         const next = after.has(path) ? git.git(['cat-file', 'blob', after.get(path).oid]).stdout : null;
         return { path, before: prior?.toString('base64') ?? null, after: next?.toString('base64') ?? null, beforeHash: prior ? hash(prior) : null, afterHash: next ? hash(next) : null,
           beforeMode: manifest.files.find(file => file.path === path)?.mode, afterMode: after.get(path)?.mode === '100755' ? 0o755 : 0o644 };

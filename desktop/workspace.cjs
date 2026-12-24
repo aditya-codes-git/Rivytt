@@ -103,6 +103,11 @@ module.exports = function workspace(services) {
       } finally { projectBusy.delete(row.project); busy.delete(row.id); }
     }
     if (action === 'snapshot') return runtime(row, '');
+    if (action === 'preview-app') {
+      if (!row.browserApp || !row.run || busy.has(row.id)) throw new Error('Select a verified browser app run');
+      const bundle = await operation({ action: 'browser-preview', path: row.run.path });
+      await services.previewApp(bundle); return view(row);
+    }
     if (action === 'review-packet') {
       if (!/^[a-zA-Z0-9_-]{1,64}$/.test(input.task)) throw new Error('Select a task');
       return runtime(row, '/review/' + input.task);
@@ -121,10 +126,14 @@ module.exports = function workspace(services) {
       row.selection = selection; delete row.contextSuggestion; row.draft = undefined; row.revision++; conversations.save(); return view(row);
     }
     if (action === 'send') {
-      if (!['ask','plan'].includes(input.mode) || typeof input.text !== 'string' || !input.text.trim() || input.text.length > 4096
+      if (!['ask','plan','build'].includes(input.mode) || typeof input.text !== 'string' || !input.text.trim() || input.text.length > 4096
         || !/^[0-9a-f-]{36}$/.test(input.requestId)) throw new Error('Enter a request up to 4096 characters');
       if (row.messages.some(message => message.requestId === input.requestId)) return view(row);
-      if (input.mode === 'plan' && row.run) throw new Error('Start a new task to prepare another executable plan');
+      if (input.mode !== 'ask' && row.run) throw new Error('Start a new task to prepare another executable plan');
+      if (input.mode === 'build') {
+        const info = await operation({ action: 'repository', repository: row.project });
+        if (!info.empty) throw new Error('Build browser app needs an empty folder. Use Plan change for an existing project.');
+      }
       const profile = profiles()[input.profile];
       if (!profile && !input.proposal) throw new Error('Connect and select a Google or ChatGPT account first');
       if (input.mode === 'plan' && (!row.selection.checks.length || !(row.selection.writePaths.length || row.selection.newPaths.length))) {
@@ -136,10 +145,10 @@ module.exports = function workspace(services) {
       try {
         const execution = input.mode === 'ask' && row.run ? await runtime(row, '') : undefined;
         if (row.importedScheduler && execution?.localOnly) throw new Error('This run is local-only. Cloud conversation is disabled for its context.');
-        row.draft = input.mode === 'plan' ? undefined : row.draft;
+        row.draft = input.mode !== 'ask' ? undefined : row.draft;
         conversations.message(row, 'user', input.text.trim(), 'text', input.requestId);
         if (row.title === 'New task') row.title = input.text.trim().slice(0, 100);
-        pending = conversations.message(row, 'assistant', input.mode === 'plan' ? 'Preparing a scoped plan…' : 'Thinking…');
+        pending = conversations.message(row, 'assistant', input.mode !== 'ask' ? 'Preparing a scoped plan…' : 'Thinking…');
         pending.status = 'pending'; conversations.save();
         pending.provider=input.proposal?'imported':profile?.provider||'codex';
         if (input.mode === 'ask') {
@@ -153,7 +162,7 @@ module.exports = function workspace(services) {
           const goal = row.pendingGoal ? row.pendingGoal + '\nClarification: ' + input.text.trim() : input.text.trim();
           if (goal.length > 4096) throw new Error('Combined request exceeds 4096 characters. Start a focused new task.');
           const result = await operation({ action: 'draft', repository: row.project, goal, selection: row.selection,
-            profile, proposal: input.proposal, history: history(row), projects: services.projects });
+            profile, proposal: input.proposal, history: history(row), projects: services.projects, bootstrap: input.mode === 'build' });
           row.revision++; row.draft = { ...result, hash: digest(result.file) };
           pending.plan = { base: result.base, plan: result.plan, intents: result.intents, questions: result.questions };
           pending.revision = row.revision;
@@ -189,6 +198,7 @@ module.exports = function workspace(services) {
         }
         const remembered = runStore.remember('state', run.directory, row.title);
         row.run = { kind: 'state', path: run.directory, runId: run.runId, historyId: remembered.id };
+        if (row.draft.browserApp) row.browserApp = true;
         if (row.draft.folderDirectory) row.folderRun = row.draft.folderDirectory;
         delete row.pendingSubmission;
         conversations.message(row, 'system', 'Private run created. Baseline checks are recorded. Choose Start work to execute the plan.', 'run');
