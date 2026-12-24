@@ -2,12 +2,15 @@ const { join, basename } = require('node:path');
 const { readFileSync, existsSync } = require('node:fs');
 const { createHash,randomUUID } = require('node:crypto');
 const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex');
+const historyPacket=require('./context-history.cjs');
+const recipientFor=(id,profile)=>({id,name:profile.name||'Selected account',generation:createHash('sha256').update(JSON.stringify({provider:profile.provider||'codex',account:profile.account,home:profile.home,credentials:profile.credentials,launcher:profile.launcher})).digest('hex')});
 
 module.exports = function workspace(services) {
   const { conversations, runStore, operation, profiles } = services;
   const busy = new Set();
   const projectBusy = new Set();
   const turns=new Map();
+  const lookups=new Map();
   const epoch=randomUUID(),viewSequences=new Map();
   const notify=id=>services.onChange?.(id);
   let serial = Promise.resolve();
@@ -29,7 +32,9 @@ module.exports = function workspace(services) {
       folderApplication = { state: record.state, commit: record.commit, files: record.rows.length };
     }
     const sequence=(viewSequences.get(row.id)||0)+1;viewSequences.set(row.id,sequence);
-    return { ...conversations.public(row),sourceEpoch:epoch,viewSequence:sequence, folderMode: Boolean(row.folderRun || row.projectKind === 'folder'), folderApplication, busy: busy.has(row.id) };
+    const grant=row.contextGrant;
+    const context=grant?{id:grant.id,revision:grant.revision,recipient:{id:grant.recipient.id,name:grant.recipient.name},ranges:grant.ranges,bytes:grant.bytes,note:grant.note}:undefined;
+    return { ...conversations.public(row),context,sourceEpoch:epoch,viewSequence:sequence, folderMode: Boolean(row.folderRun || row.projectKind === 'folder'), folderApplication, busy: busy.has(row.id) };
   };
   const history = row => row.messages.filter(message => message.role==='user'||message.role==='assistant'&&(!message.status||message.status==='complete'))
     .slice(-8).map(({ role, text }) => ({ role, text: text.slice(0, 1800) }));
@@ -58,6 +63,41 @@ module.exports = function workspace(services) {
     }
     const row = conversations.get(input.id);
     if (action === 'get') return view(row);
+    if(action==='context-cancel'){lookups.get(row.id+':'+input.requestId)?.abort();return {cancelled:true};}
+    if(action==='context-revoke'){
+      const turn=turns.get(row.id);if(turn){turn.revoked=true;turn.cancelled=true;turn.controller.abort();}
+      row.contextGrant=undefined;row.executionGrant=undefined;row.providerBinding=undefined;row.contextRevision=(row.contextRevision||0)+1;row.contextRequired=true;
+      if(input.excluded!==undefined){if(!Array.isArray(input.excluded)||input.excluded.length>200||input.excluded.some(path=>typeof path!=='string'||path.length>240))throw Error('Invalid exclusions');row.contextExcluded=[...new Set(input.excluded)];}
+      services.retireContext?.(row.id);conversations.save();notify(row.id);return view(row);
+    }
+    if(action==='context-state'){
+      const profile=profiles()[input.profile];const recipient=profile?recipientFor(input.profile,profile):{id:'',generation:'',name:'Choose an account'};
+      const packet=historyPacket(row,recipient,row.contextGrant?.hash||'none:'+String(row.contextRevision||0));
+      return {conversation:view(row),history:packet.budget,recipient:{id:recipient.id,name:recipient.name},approved:Boolean(row.contextGrant?.recipient.generation===recipient.generation)};
+    }
+    if(['context-index','context-suggest','context-preview','context-citation'].includes(action)){
+      if(row.importedScheduler)throw Error('Open a project conversation to select local context');
+      if(action==='context-citation'){
+        const message=row.messages.find(message=>message.id===input.messageId);if(!message?.contextReceipt)throw Error('No approved sources for this message');
+        return operation({action,repository:row.project,manifest:message.contextReceipt,sourceId:input.sourceId,excluded:row.contextExcluded||[]});
+      }
+      const controller=new AbortController(),key=row.id+':'+input.requestId;
+      if(!/^[a-f\d-]{36}$/.test(input.requestId||''))throw Error('Context lookup requires a request ID');lookups.set(key,controller);
+      try{const result=await operation({action,repository:row.project,query:typeof input.query==='string'?input.query.slice(0,4096):'',range:input.range,excluded:row.contextExcluded||[]},{signal:controller.signal});if(controller.signal.aborted)throw Error('Local lookup cancelled');return result;}
+      finally{lookups.delete(key);}
+    }
+    if(action==='context-approve'){
+      if(busy.has(row.id)||projectBusy.has(row.project))throw Error('Wait for the active operation');
+      const profile=profiles()[input.profile];if(!profile)throw Error('Choose an account before approval');
+      if(input.revision!==(row.contextRevision||0))throw Error('Context revision changed. Review again.');
+      busy.add(row.id);
+      try{
+        const grant=await operation({action,repository:row.project,input:input.selection,recipient:recipientFor(input.profile,profile),revision:(row.contextRevision||0)+1});
+        row.contextGrant=grant;row.contextRevision=grant.revision;row.contextRequired=true;row.contextExcluded=grant.excluded;row.providerBinding=undefined;
+        services.retireContext?.(row.id);conversations.save();
+      }finally{busy.delete(row.id);notify(row.id);}
+      return view(row);
+    }
     if(action==='provider-capabilities'){
       if(busy.has(row.id))throw new Error('Wait for the current turn to finish');
       if(row.importedScheduler&&(await runtime(row,''))?.localOnly)throw new Error('This run is local-only');
@@ -140,6 +180,8 @@ module.exports = function workspace(services) {
       }
       if (new Set([...selection.readPaths, ...selection.writePaths]).size > 24 || selection.checks.length > 16) throw new Error('Select at most 24 source files and 16 checks');
       if ([...selection.readPaths, ...selection.writePaths].some(path => !info.files.includes(path)) || selection.checks.some(path => !info.checks.includes(path))) throw new Error('Context must use the discovered eligible files');
+      const profile=profiles()[input.profile];
+      row.executionGrant=profile?await operation({action:'context-execution-approve',repository:row.project,selection,recipient:recipientFor(input.profile,profile)}):undefined;
       row.selection = selection; delete row.contextSuggestion; row.draft = undefined; row.revision++; conversations.save(); return view(row);
     }
     if (action === 'send') {
@@ -155,6 +197,9 @@ module.exports = function workspace(services) {
       }
       const profile = profiles()[input.profile];
       if (!profile && !input.proposal) throw new Error('Connect and select a Google or ChatGPT account first');
+      const recipient=profile?recipientFor(input.profile,profile):undefined;
+      if(input.mode==='ask'&&row.contextRequired&&!row.contextGrant)throw Error('Review and approve discussion context, or approve an empty selection.');
+      if(input.mode==='ask'&&row.contextGrant&&row.contextGrant.recipient.generation!==recipient?.generation)throw Error('Approve context for the selected account');
       if (input.mode === 'plan' && (!row.selection.checks.length || !(row.selection.writePaths.length || row.selection.newPaths.length))) {
         row.contextSuggestion = await operation({ action: 'context-suggestion', repository: row.project, goal: input.text });
         conversations.save(); return view(row);
@@ -181,17 +226,20 @@ module.exports = function workspace(services) {
         if(turn.cancelled)throw new Error('Request interrupted');
         if (row.importedScheduler && execution?.localOnly) throw new Error('This run is local-only. Cloud conversation is disabled for its context.');
         row.draft = input.mode !== 'ask' ? undefined : row.draft;
-        conversations.message(row, 'user', input.text.trim(), 'text', input.requestId);
+        const user=conversations.message(row, 'user', input.text.trim(), 'text', input.requestId);
+        const contextKey=row.contextGrant?.hash||'none:'+String(row.contextRevision||0);
+        user.recipientGeneration=recipient?.generation;user.contextKey=contextKey;
         if (row.title === 'New task') row.title = input.text.trim().slice(0, 100);
         pending = conversations.message(row, 'assistant', input.mode !== 'ask' ? 'Preparing a scoped plan…' : 'Thinking…');
         pending.status = 'pending'; conversations.save();notify(row.id);
         pending.provider=input.proposal?'imported':profile?.provider||'codex';
         pending.accountName=row.turn.accountName;
+        pending.recipientGeneration=recipient?.generation;pending.contextKey=contextKey;
         if (input.mode === 'ask') {
+          const packet=historyPacket(row,recipient,contextKey);pending.contextReceipt=row.contextGrant;
           const result = await operation({ action: 'chat',sessionId:row.id,model:input.model,effort:input.effort,native:input.native!==false, traceId:input.requestId, repository: row.importedScheduler ? undefined : row.project,
-            name: row.name, messages: history(row), selection: row.selection, profile,
-            brief: { originalRequest: row.messages.find(message => message.role === 'user')?.text.slice(0, 2000),
-              currentPlan: row.draft?.plan ? Object.values(row.draft.intents).map(intent => intent.goal).slice(0, 32) : [] },
+            name: row.name, messages:packet.messages,historyBudget:packet.budget, selection:row.contextRequired?{readPaths:[],writePaths:[]}:row.selection,profile,contextManifest:row.contextGrant,recipient,contextGeneration:contextKey,
+            brief: { currentPlan: [] },
             execution },options);
           if(turn.cancelled)throw new Error('Request interrupted');
           row.providerBinding=result.session?{version:1,profile:input.profile,available:true,ephemeral:true,generation:createHash('sha256').update(JSON.stringify({account:profile.account,home:profile.home,credentials:profile.credentials,launcher:profile.launcher})).digest('hex'),...result.session}:undefined;
@@ -202,7 +250,7 @@ module.exports = function workspace(services) {
           const goal = row.pendingGoal ? row.pendingGoal + '\nClarification: ' + input.text.trim() : input.text.trim();
           if (goal.length > 4096) throw new Error('Combined request exceeds 4096 characters. Start a focused new task.');
           const result = await operation({ action: 'draft', traceId:input.requestId, repository: row.project, goal, selection: row.selection,
-            profile, proposal: input.proposal, history: history(row), projects: services.projects, bootstrap: input.mode === 'build' },options);
+            profile,recipient,executionGrant:row.executionGrant, proposal: input.proposal, history: history(row), projects: services.projects, bootstrap: input.mode === 'build' },options);
           if(turn.cancelled)throw new Error('Request interrupted');
           row.revision++; row.draft = { ...result, hash: digest(result.file) };
           pending.plan = { base: result.base, plan: result.plan, intents: result.intents, questions: result.questions };
@@ -216,7 +264,7 @@ module.exports = function workspace(services) {
       } catch (error) {
         row.turn.status=turn.cancelled?'interrupted':'error';row.turn.stage=turn.cancelled?'Interrupted. No response was accepted.':error.message;
         row.turn.continuity='reconstructed';row.providerBinding=undefined;
-        if (pending) { pending.status = turn.cancelled?'interrupted':'error'; pending.text = turn.cancelled?(turn.hadPartial?pending.text+'\n\n[Interrupted. This reply is incomplete.]':'This request was interrupted. Send a new request when ready.'):error.message; }
+        if (pending) { pending.status = turn.cancelled?'interrupted':'error'; pending.text = turn.revoked?'Context revoked. Response discarded.':turn.cancelled?(turn.hadPartial?pending.text+'\n\n[Interrupted. This reply is incomplete.]':'This request was interrupted. Send a new request when ready.'):error.message; }
         else throw error;
       } finally { turns.delete(row.id);busy.delete(row.id); conversations.save();notify(row.id); }
       return view(row);

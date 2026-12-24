@@ -26,6 +26,7 @@
     "vite": "8.4.5"
   },
   "dependencies": {
+    "ignore": "^7.0.5",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "^10.1.0",

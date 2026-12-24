@@ -14,6 +14,8 @@ renameSync(join(target, 'electron.exe'), join(target, 'Rivytt.exe'));
 const app = join(target, 'resources', 'app');
 mkdirSync(app, { recursive: true });
 for (const directory of ['desktop','src']) cpSync(directory, join(app, directory), { recursive: true });
+mkdirSync(join(app,'node_modules'),{recursive:true});
+cpSync('node_modules/ignore',join(app,'node_modules','ignore'),{recursive:true});
 mkdirSync(join(app, 'runtime'));
 cpSync(process.execPath, join(app, 'runtime', 'node.exe'));
 const metadata = JSON.parse(readFileSync('package.json', 'utf8'));

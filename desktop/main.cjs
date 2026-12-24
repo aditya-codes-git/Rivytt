@@ -23,6 +23,7 @@ const ownedChatHelpers=new Set();
 let operationQuarantined=false;
 let operationKind;
 const operationWaiters=new Set();
+const passiveOperations=new Set(['chat-capabilities','context-index','context-suggest','context-preview','context-citation','context-approve','context-execution-approve']);
 function retireChatHosts(){for(const entry of chatHosts.values()){clearTimeout(entry.timer);if(entry.child.connected)entry.child.send({control:'close'},()=>{});}chatHosts.clear();}
 const smokeFile = process.env.RIVYTT_DESKTOP_SMOKE;
 const fixtureDb = process.env.RIVYTT_DESKTOP_FIXTURE_DB;
@@ -109,10 +110,10 @@ async function choose(kind) {
 }
 
 async function operation(message,options={}) {
-  while(operationBusy&&(message.action==='chat-capabilities'||operationKind==='chat-capabilities')){
+  while(operationBusy&&(passiveOperations.has(message.action)||passiveOperations.has(operationKind))){
     if(operationWaiters.size>=32)throw new Error('Too many pending connection checks');
     await new Promise((resolve,reject)=>{
-      const entry={capability:message.action==='chat-capabilities',resolve:()=>{options.signal?.removeEventListener('abort',abort);resolve();}};
+      const entry={capability:passiveOperations.has(message.action),resolve:()=>{options.signal?.removeEventListener('abort',abort);resolve();}};
       const abort=()=>{operationWaiters.delete(entry);reject(new Error('Request interrupted before provider dispatch'));};
       operationWaiters.add(entry);options.signal?.addEventListener('abort',abort,{once:true});if(options.signal?.aborted)abort();
     });
@@ -137,7 +138,7 @@ async function operation(message,options={}) {
         ownedChatHelpers.add(child);child.once('exit',()=>ownedChatHelpers.delete(child));
         child.on('message',response=>{if(response?.retired&&response.quarantined)operationQuarantined=true;});
         while(chatHosts.size>=4){const oldest=chatHosts.keys().next().value,old=chatHosts.get(oldest);clearTimeout(old.timer);if(old.child.connected)old.child.send({control:'close'},()=>{});chatHosts.delete(oldest);}
-        entry={child};chatHosts.set(hostKey,entry);
+        entry={child,sessionId:message.sessionId};chatHosts.set(hostKey,entry);
         child.once('exit',()=>{if(chatHosts.get(hostKey)?.child===child){clearTimeout(chatHosts.get(hostKey).timer);chatHosts.delete(hostKey);}});
       }
       let settled = false;
@@ -271,6 +272,7 @@ function registerDesktopActions() {
     });return {state:current.state};
   });
   const workspace = createWorkspace({ conversations, runStore, operation, open, profiles: () => profiles,
+    retireContext:id=>{for(const [key,entry]of chatHosts){if(entry.sessionId===id){clearTimeout(entry.timer);if(entry.child.connected)entry.child.send({control:'close'},()=>{});chatHosts.delete(key);}}},
     onChange:id=>{if(!window.isDestroyed())window.webContents.send('desktop:conversation-changed',id);},
     previewApp: async bundle => {
       const directory = join(app.getPath('userData'), 'browser-previews', randomUUID()); mkdirSync(directory, { recursive: true });

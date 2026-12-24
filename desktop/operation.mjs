@@ -18,7 +18,8 @@ import { readGitRun, IntegrationJournal } from '../src/git/state.ts';
 import { readEvidence } from '../src/git/quality.ts';
 import { createArchive, readArchive, restoreArchive } from '../src/ops/archive.ts';
 import { chatgptEnvironment } from '../src/codex-auth.ts';
-import { inspectProject, guidedScope, suggestContext } from './project.mjs';
+import { inspectProject, guidedScope, suggestContext,executionContextGrant,validateExecutionContext } from './project.mjs';
+import {contextIndex,suggestRanges,previewRange,approveContext,validateContext,citationSource} from './context.mjs';
 import { projectRepository, snapshotFolder, validateFolderSnapshot, applyFolder } from './folder.mjs';
 import { sourceControl } from './source-control.mjs';
 import { emptyProject, starterSeeds, starterScope, starterInstructions, validateStarterProposal } from './bootstrap.mjs';
@@ -43,7 +44,16 @@ process.on('message', async message => {
   if(timingEnabled)emit({timing:'worker-ready'});
   try {
     let result;
-    if(message.action==='chat-capabilities'){
+    if(message.action==='context-index'){
+      const index=contextIndex(message.repository,message.excluded),query=String(message.query||'').toLowerCase();
+      const matching=index.files.filter(entry=>entry.path.toLowerCase().includes(query));
+      result={files:matching.slice(0,100),total:index.files.length,matching:matching.length,omitted:index.omitted,durationMs:index.durationMs,limits:index.limits};
+    }else if(message.action==='context-suggest')result=suggestRanges(message.repository,message.query,message.excluded);
+    else if(message.action==='context-preview')result=previewRange(message.repository,message.range,message.excluded);
+    else if(message.action==='context-approve')result=approveContext(message.repository,message.input,message.recipient,message.revision);
+    else if(message.action==='context-citation')result=citationSource(message.repository,message.manifest,message.sourceId,message.excluded);
+    else if(message.action==='context-execution-approve')result=executionContextGrant(message.repository,message.selection,message.recipient);
+    else if(message.action==='chat-capabilities'){
       if(!message.profile)throw new Error('Select a connected account');
       if(message.profile.provider==='antigravity')result={version:1,transport:'restricted-cli',continuity:'reconstructed',versionLabel:'Antigravity',models:[],reason:'This adapter uses buffered, independent turns. Native model and effort controls are not qualified.'};
       else {
@@ -54,12 +64,10 @@ process.on('message', async message => {
       if (!message.profile) throw new Error('Select a connected provider account');
       if (!Array.isArray(message.messages) || message.messages.length > 8 || message.messages.some(item => typeof item.text !== 'string' || !safeText(item.text))) throw new Error('Conversation contains sensitive or invalid text');
       if (message.brief && !safeText(JSON.stringify(message.brief))) throw new Error('Conversation summary contains sensitive text');
-      const repo = message.repository ? projectRepository(message.repository) : undefined;
       const paths = [...new Set([...(message.selection?.readPaths ?? []), ...(message.selection?.writePaths ?? [])])];
-      if (paths.length > 24) throw new Error('Select at most 24 context files');
-      const sources = paths.map(path => { if (!repo) throw new Error('No project context selected'); return repo.read(path); });
-      if (sources.reduce((total, item) => total + Buffer.byteLength(item.text), 0) > 65536) throw new Error('Selected context exceeds 64 KiB');
-      const context={ project: message.name, messages: message.messages, brief: message.brief, sources, execution: message.execution };
+      if(paths.length&&!message.contextManifest)throw new Error('Review discussion context and approve it for the selected account');
+      const approved=message.contextManifest?validateContext(message.repository,message.contextManifest,message.recipient):{sources:[],note:''};
+      const context={ project: message.name, messages: message.messages,historyBudget:message.historyBudget,historyPolicyKey:message.contextGeneration||'legacy',brief: message.brief, sources:approved.sources,note:approved.note,execution: message.execution,citationFormat:'Reference supplied source IDs with Markdown links such as [S1](rivytt-source:S1). Never invent source IDs or paths.' };
       if(timingEnabled)emit({timing:'context-ready'});
       if(message.profile.provider==='antigravity'){
         if(message.model||message.effort)throw new Error('Model and effort overrides are not qualified for Antigravity');
@@ -77,12 +85,12 @@ process.on('message', async message => {
           finally{if(timer)clearTimeout(timer);}
         }else{
           if(message.model||message.effort)throw new Error('Custom model settings are unavailable on this CLI version');
-          result=await reply(context,message.profile,{signal:cancellation.signal});
+          result=await reply(context,message.profile,{launcher:message.profile.launcher,signal:cancellation.signal});
         }
       }else {
         await native?.close();native=undefined;
         if(message.model||message.effort)throw new Error('Custom model settings require a qualified native connection');
-        result = await reply(context, message.profile,{signal:cancellation.signal});
+        result = await reply(context, message.profile,{launcher:message.profile.launcher,signal:cancellation.signal});
       }
     } else if(message.action==='antigravity-account'){
       result=await readGoogleAccount();
@@ -151,6 +159,7 @@ process.on('message', async message => {
       const account = await readAccount(launcher, home, message.credentials);
       result = { home, account: account.account, plan: account.plan, credentials: message.credentials, launcher };
     } else if (message.action === 'draft') {
+      if(!message.proposal&&!message.bootstrap&&message.selection)validateExecutionContext(message.repository,message.selection,message.executionGrant,message.recipient);
       const directory = join(message.projects, randomUUID());
       mkdirSync(directory, { recursive: true });
       const folder = projectRepository(message.repository).kind === 'folder';
@@ -166,7 +175,7 @@ process.on('message', async message => {
         ...(message.bootstrap && { starterInstructions }) };
       const proposal = message.proposal ?? (message.profile?.provider==='antigravity'
         ?(await generateGoogle({...context,instruction:'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.'},proposalSchema,message.profile.account,{launcher:message.profile.launcher,signal:cancellation.signal})).value
-        :await propose(context, undefined, { profile: message.profile,signal:cancellation.signal }));
+        :await propose(context, undefined, {launcher:message.profile?.launcher,profile: message.profile,signal:cancellation.signal }));
       if (message.bootstrap) validateStarterProposal(proposal);
       const draft = compileDraft(repo, message.goal, scope, proposal, message.proposal ? 'imported' : message.profile?.provider==='antigravity'?'antigravity-google':'codex-chatgpt');
       const file = join(directory, 'draft.json');
@@ -201,6 +210,7 @@ process.on('message', async message => {
       finally { journal.close(); }
     } else throw new Error('Unknown desktop operation');
     if(cancellation.signal.aborted)throw new Error('Request interrupted');
+    if(message.action==='chat'&&message.contextManifest)validateContext(message.repository,message.contextManifest,message.recipient);
     await new Promise((resolve, reject) => process.send({ result,traceId:currentTrace }, error => error ? reject(error) : resolve()));
   } catch (error) {
     await native?.close();const quarantined=native?.unresolved===true||error.unresolved===true||error.evidence?.terminationConfirmed===false;native=undefined;

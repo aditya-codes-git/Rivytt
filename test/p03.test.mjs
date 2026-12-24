@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,linkSync,symlinkSync} from 'node:fs';
+import {resolve,join} from 'node:path';
+import {createHash,randomUUID} from 'node:crypto';
+import {fork} from 'node:child_process';
+import {contextIndex,suggestRanges,previewRange,approveContext,validateContext,citationSource} from '../desktop/context.mjs';
+import historyPacket from '../desktop/context-history.cjs';
+import Conversations from '../desktop/conversations.cjs';
+import workspace from '../desktop/workspace.cjs';
+const recipient={id:'fixture',name:'Fixture account',generation:'fixture-generation'};
+function fixture(){
+ const root=mkdtempSync(resolve('.desktop/p03/fixture-')),project=join(root,'project');mkdirSync(project);
+ const lines=Array.from({length:1800},(_,i)=>'// ordinary line '+i+' '.repeat(20));lines[1499]='export function validation(input) { return input.length > 0; }';
+ writeFileSync(join(project,'validation.js'),lines.join('\n'));writeFileSync(join(project,'validation.test.js'),'// validation test\n');
+ writeFileSync(join(project,'innocent.js'),'const password="dummy-secret-not-for-model";');writeFileSync(join(project,'.env'),'TOKEN=never-send');writeFileSync(join(project,'.gitignore'),'ignored.js\n');writeFileSync(join(project,'ignored.js'),'ignored secret content');
+ return {root,project};
+}
+function operation(message){return new Promise((resolve,reject)=>{const child=fork(resolvePath('desktop/operation.mjs'),[],{execArgv:[],windowsHide:true,stdio:['ignore','ignore','pipe','ipc']});const timer=setTimeout(()=>{child.kill();reject(Error('Operation deadline'));},30000);child.once('error',reject);child.once('message',reply=>{clearTimeout(timer);reply.error?reject(Error(reply.error)):resolve(reply.result);});child.send(message);});}
+const resolvePath=path=>resolve(path);
+test('metadata, bounded suggestions, exclusions, links and canonical paths protect source selection',()=>{
+ const {root,project}=fixture(),index=contextIndex(project);
+ assert.ok(index.files.some(file=>file.path==='validation.js'));assert.ok(!index.files.some(file=>['.env','ignored.js'].includes(file.path)));
+ const suggested=suggestRanges(project,'where validation happens');assert.ok(suggested.ranges.some(range=>range.path==='validation.js'&&range.startLine<=1500&&range.endLine>=1500));assert.ok(!suggested.ranges.some(range=>range.path==='innocent.js'));
+ assert.throws(()=>previewRange(project,{path:'VALIDATION.js',startLine:1,endLine:2}),/spelling/);
+ assert.throws(()=>previewRange(project,{path:'../outside',startLine:1,endLine:2}));
+ assert.throws(()=>previewRange(project,{path:'innocent.js',startLine:1,endLine:1}),/Credential/);
+ assert.equal(contextIndex(project,['validation.js']).files.some(file=>file.path==='validation.js'),false);
+ writeFileSync(join(root,'outside.txt'),'outside body');linkSync(join(root,'outside.txt'),join(project,'linked.txt'));
+ mkdirSync(join(root,'outside-dir'));symlinkSync(join(root,'outside-dir'),join(project,'junction'),process.platform==='win32'?'junction':'dir');
+ assert.ok(!contextIndex(project).files.some(file=>file.path==='linked.txt'||file.path.startsWith('junction/')));
+});
+test('hash approvals bind ranges, account, ignores, budget and safe citation lookup',()=>{
+ const {project}=fixture(),range=previewRange(project,{path:'validation.js',startLine:1495,endLine:1505});
+ const grant=approveContext(project,{ranges:[range],excluded:[],note:'Investigate validation only.'},recipient,1);
+ assert.equal(validateContext(project,grant,recipient).sources[0].text,range.text);
+ assert.equal(citationSource(project,grant,'S1').startLine,1495);assert.throws(()=>citationSource(project,grant,'S99'),/approved/);
+ assert.throws(()=>validateContext(project,grant,{...recipient,generation:'other'}),/selected account/);
+ assert.throws(()=>approveContext(project,{ranges:[{...range,rangeHash:'forged'}]},recipient,2),/changed/);
+ writeFileSync(join(project,'.gitignore'),'ignored.js\nnew-ignore.js\n');assert.throws(()=>validateContext(project,grant,recipient),/policy changed/);
+ writeFileSync(join(project,'.gitignore'),'ignored.js\n');writeFileSync(join(project,'validation.js'),'changed');assert.throws(()=>validateContext(project,grant,recipient),/range|changed/i);
+ const text=Array.from({length:12},()=>'/'.repeat(6000)).join('\n');writeFileSync(join(project,'budget.js'),text);
+ const ranges=Array.from({length:12},(_,i)=>previewRange(project,{path:'budget.js',startLine:i+1,endLine:i+1}));
+ assert.throws(()=>approveContext(project,{ranges},recipient,2),/64 KiB/);
+ assert.throws(()=>approveContext(project,{ranges:[],note:'x'.repeat(2049)},recipient,2),/2 KiB/);
+});
+test('real worker sends no file body before consent and sends only approved ranges afterward',async()=>{
+ const {root,project}=fixture(),capture=join(root,'capture.txt'),home=join(root,'login');mkdirSync(home);
+ const profile={home,credentials:'file',account:createHash('sha256').update('fixture@example.invalid').digest('hex'),launcher:{executable:process.execPath,args:[resolve('test/p03-provider.mjs'),capture]}};
+ const base={action:'chat',repository:project,profile,messages:[{role:'user',text:'Where is validation?'}],selection:{readPaths:['validation.js'],writePaths:[]},recipient};
+ await assert.rejects(operation(base),/approve/i);assert.equal(existsSync(capture+'.calls'),false);
+ const range=previewRange(project,{path:'validation.js',startLine:1495,endLine:1505}),manifest=approveContext(project,{ranges:[range]},recipient,1);
+ const reply=await operation({...base,contextManifest:manifest});assert.match(reply.answer,/S1/);
+ const payload=JSON.parse(readFileSync(capture,'utf8').split('\n\n').slice(1).join('\n\n'));
+ assert.equal(payload.sources.length,1);assert.equal(payload.sources[0].text,range.text);assert.equal(payload.sources[0].startLine,1495);assert.ok(!JSON.stringify(payload).includes('dummy-secret'));assert.ok(!JSON.stringify(payload).includes('ignored secret'));assert.ok(!payload.sources[0].text.includes('ordinary line 0 '));
+ const calls=readFileSync(capture+'.calls','utf8');writeFileSync(join(project,'validation.js'),'changed after approval');await assert.rejects(operation({...base,contextManifest:manifest}),/range|changed/i);assert.equal(readFileSync(capture+'.calls','utf8'),calls);
+});
+test('history stays bounded and never carries revoked or other-recipient assistant content',()=>{
+ const row={messages:Array.from({length:1000},(_,i)=>({id:String(i),role:'assistant',text:'message '+i,recipientGeneration:recipient.generation,contextKey:'current'}))};
+ row.messages[999].contextKey='revoked';row.messages[998].recipientGeneration='another-account';
+ const packet=historyPacket(row,recipient,'current');assert.equal(packet.messages.length,8);assert.ok(packet.budget.bytes<=12288);assert.equal(packet.budget.omitted,992);assert.ok(!packet.messages.some(message=>['998','999'].includes(message.messageId)));
+});
+test('revocation fences an active turn and leaves no provider authority in the public view',async()=>{
+ const {root,project}=fixture(),store=new Conversations(join(root,'conversations.json')),row=store.create(project);let finish;
+ const handler=workspace({conversations:store,profiles:()=>({fixture:{account:'fixture',name:'Fixture'}}),operation:async(message,options)=>{
+   if(message.action==='context-approve')return approveContext(project,message.input,message.recipient,message.revision);
+   if(message.action==='chat')return new Promise(resolve=>{finish=resolve;});
+ },retireContext:()=>{}});
+ const range=previewRange(project,{path:'validation.js',startLine:1495,endLine:1505});
+ await handler({action:'context-approve',id:row.id,profile:'fixture',revision:0,selection:{ranges:[range]}});
+ const running=handler({action:'send',id:row.id,profile:'fixture',requestId:randomUUID(),mode:'ask',text:'Question'});await new Promise(resolve=>setImmediate(resolve));
+ const publicView=await handler({action:'get',id:row.id});assert.equal(publicView.contextGrant,undefined);assert.equal(publicView.messages.at(-1).contextReceipt,undefined);
+ await handler({action:'context-revoke',id:row.id});finish({answer:'LATE'});await running;
+ assert.equal(row.messages.at(-1).text,'Context revoked. Response discarded.');assert.equal(row.contextGrant,undefined);
+ await assert.rejects(handler({action:'send',id:row.id,profile:'fixture',requestId:randomUUID(),mode:'ask',text:'Try again'}),/approve/);
+});
+test('10k-file discovery remains metadata-first and exposes bounded search omissions',()=>{
+ const root=mkdtempSync(resolve('.desktop/p03/scale-'));
+ for(let i=0;i<10000;i++)writeFileSync(join(root,'file-'+String(i).padStart(5,'0')+'.js'),'export const value=1;\n');
+ const start=performance.now(),index=contextIndex(root),totalMs=performance.now()-start;
+ assert.equal(index.files.length,10000);const suggested=suggestRanges(root,'unmatchedword');assert.ok(suggested.unsearched>=9936);assert.ok(suggested.searchedBytes<=8388608);
+ writeFileSync(resolve('.desktop/p03/discovery.json'),JSON.stringify({files:10000,metadataMs:totalMs,indexMs:index.durationMs,searchedBytes:suggested.searchedBytes,unsearched:suggested.unsearched,targetMs:1000,metTarget:totalMs<1000},null,2));
+});

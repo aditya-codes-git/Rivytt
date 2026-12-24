@@ -1,13 +1,36 @@
 import { projectRepository } from './folder.mjs';
 import { emptyProject } from './bootstrap.mjs';
+import {contextIndex,workingSourceHash} from './context.mjs';
+import {gitLocation} from './source-control.mjs';
+import {createHash} from 'node:crypto';
 
 export function inspectProject(path) {
+  const location=gitLocation(path);
+  if(!location.git||location.unborn){
+    const index=contextIndex(location.root);
+    if(index.files.length>5000)return {root:index.root,base:'',branch:null,dirty:false,kind:'folder',git:location.git,unborn:location.unborn,files:index.files.slice(0,2000).map(entry=>entry.path),checks:[],total:index.files.length,empty:false,truncated:true,discussionOnly:true};
+  }
   const repo = projectRepository(path);
   const checks = [...repo.files.keys()].filter(file => /(?:\.(?:test|spec)\.[cm]?js$|(?:^|\/)(?:check|test)[^/]*\.[cm]?js$)/i.test(file));
   const files = [...repo.files.keys()].filter(file => !checks.includes(file)).slice(0, 2000);
   return { root: repo.root, base: repo.base, branch: repo.branch, dirty: repo.dirty, kind: repo.kind, git: repo.git, unborn: repo.unborn,
     files, checks: checks.slice(0, 80), omitted: repo.overview.omitted,
     total: repo.files.size, empty: repo.kind === 'folder' && emptyProject(repo.root), truncated: files.length + checks.length < repo.files.size };
+}
+
+// Execution keeps its existing whole-file, committed/snapshot limits. Approval pins exactly those inputs.
+export function executionContextGrant(project,selection,recipient){
+  const repo=projectRepository(project),paths=[...new Set([...selection.readPaths,...selection.writePaths])];
+  const index=contextIndex(project),sources=paths.map(path=>{
+    if(!index.files.some(entry=>entry.path===path))throw Error('Selected execution source is excluded');
+    const source=repo.read(path);return {path,hash:createHash('sha256').update(source.text).digest('hex'),ownerHash:workingSourceHash(project,path)};
+  });
+  return {version:1,recipient,base:repo.base,policyHash:index.policyHash,sources,selectionHash:createHash('sha256').update(JSON.stringify(selection)).digest('hex')};
+}
+export function validateExecutionContext(project,selection,grant,recipient){
+  if(!grant||grant.version!==1||grant.recipient?.generation!==recipient?.generation||grant.recipient?.id!==recipient?.id)throw Error('Approve execution context for the selected account');
+  const current=executionContextGrant(project,selection,recipient);
+  if(JSON.stringify(current)!==JSON.stringify(grant))throw Error('Execution context changed. Review and approve again.');
 }
 
 export function guidedScope(selection) {
