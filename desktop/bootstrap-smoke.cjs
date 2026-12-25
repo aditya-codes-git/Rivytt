@@ -25,7 +25,8 @@ module.exports=async({window,setupSmoke,smokeFile,wait,evaluate,click,fill,captu
   await capture('starter-plan');await audit('starter-plan');await click('Approve plan & create run');
   await wait('document.querySelector(".execution-card")&&!document.querySelector("#composer").disabled');
   await click('Start work');await wait('document.querySelectorAll(".worker-row[data-state=passed]").length===1&&![...document.querySelectorAll("button")].find(b=>b.textContent.trim()==="Start work")?.disabled');
-  await evaluate('[...document.querySelectorAll(".main-tabs [role=tab]")].find(b=>b.textContent==="Changes").click();true');
+  await evaluate('document.querySelector("[data-tabkey=Summary]").click();true');await wait('document.querySelector(".task-summary .summary-file")!==null');await capture('mockup-real-run-summary');
+  await evaluate('[...document.querySelectorAll(".main-tabs [role=tab]")].find(b=>b.textContent.trim().startsWith("Changes")).click();true');
   await click('Review app');await wait('document.querySelector(".modal .diff")!==null');
   await fill('.modal form input:not([type=checkbox])','Independent native starter fixture');
   await fill('.modal form textarea','Reviewed exact counter files and frozen structure checks. Browser behavior is exercised separately below.');

@@ -15,7 +15,7 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
     }
     throw new Error('Workspace did not reach expected state: ' + expression);
   };
-  const click = async text => evaluate(`(() => { const button=[...document.querySelectorAll('button')].find(item=>item.textContent.trim()===${JSON.stringify(text)}); if(!button||button.disabled)throw new Error('Button unavailable: '+${JSON.stringify(text)});button.click(); return true; })()`);
+  const click = async text => evaluate(`(() => { const button=[...document.querySelectorAll('button')].find(item=>item.textContent.trim()===${JSON.stringify(text)}&&item.getClientRects().length&&getComputedStyle(item).visibility!=='hidden'&&!item.closest('[inert]')); if(!button||button.disabled)throw new Error('Button unavailable: '+${JSON.stringify(text)});button.click(); return true; })()`);
   const fill = async (selector, value) => evaluate(`(() => {const input=document.querySelector(${JSON.stringify(selector)});if(!input)throw new Error('Missing input');const type=input.tagName==='TEXTAREA'?HTMLTextAreaElement:HTMLInputElement;Object.getOwnPropertyDescriptor(type.prototype,'value').set.call(input,${JSON.stringify(value)});input.dispatchEvent(new Event('input',{bubbles:true}));return true;})()`);
   const capture = async view => {
     let timer;
@@ -68,7 +68,7 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
         await wait(`document.documentElement.dataset.theme===${JSON.stringify(theme)}`);
         await evaluate('document.querySelector(".modal button[aria-label=\\"Close dialog\\"]").click();true');
       };
-      if(!await evaluate('getComputedStyle(document.querySelector(".topbar")).height==="40px"&&document.querySelector(".wordmark").closest(".sidebar")!==null&&parseFloat(getComputedStyle(document.querySelector(".sidebar")).borderBottomLeftRadius)>0'))throw new Error('Compact header/sidebar shape changed');
+      if(!await evaluate('getComputedStyle(document.querySelector(".topbar")).height==="40px"&&document.querySelector(".wordmark").closest(".sidebar")!==null&&parseFloat(getComputedStyle(document.querySelector(".sidebar")).borderBottomLeftRadius)===0&&getComputedStyle(document.querySelector(".app")).columnGap==="0px"'))throw new Error('Approved contiguous shell geometry changed');
       await settings('light');await audit('light-home');await capture('light');
       await settings('dark');await audit('dark-home');await capture('dark');
       if(!await evaluate('getComputedStyle(document.querySelector(".app")).backgroundColor==="rgb(8, 8, 8)"'))throw new Error('Dark canvas is not black');
