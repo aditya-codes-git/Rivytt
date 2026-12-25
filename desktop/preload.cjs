@@ -1,9 +1,40 @@
 const { contextBridge, ipcRenderer } = require('electron');
+
+const pendingConversationChanges = new Set();
+const conversationListeners = new Set();
+const maxPendingConversationChanges = 128;
+
+ipcRenderer.on('desktop:conversation-changed', (_event, id) => {
+  if (typeof id !== 'string') return;
+  if (conversationListeners.size) {
+    for (const listener of [...conversationListeners]) {
+      if (conversationListeners.has(listener)) listener(id);
+    }
+    return;
+  }
+
+  // Each ID invalidates a snapshot. Keep the newest distinct IDs until a listener attaches.
+  pendingConversationChanges.delete(id);
+  pendingConversationChanges.add(id);
+  if (pendingConversationChanges.size > maxPendingConversationChanges) {
+    pendingConversationChanges.delete(pendingConversationChanges.values().next().value);
+  }
+});
+
 contextBridge.exposeInMainWorld('rivyttDesktop', {
-  onConversationChanged:callback=>{
-    const listener=(_event,id)=>{if(typeof id==='string')callback(id);};
-    ipcRenderer.on('desktop:conversation-changed',listener);
-    return ()=>ipcRenderer.removeListener('desktop:conversation-changed',listener);
+  onConversationChanged: callback => {
+    if (typeof callback !== 'function') throw new TypeError('Expected a conversation change callback');
+    const listener = id => callback(id);
+    const pending = [...pendingConversationChanges];
+    pendingConversationChanges.clear();
+    conversationListeners.add(listener);
+    try {
+      for (const id of pending) listener(id);
+    } catch (error) {
+      conversationListeners.delete(listener);
+      throw error;
+    }
+    return () => { conversationListeners.delete(listener); };
   },
   applicationMenu: () => ipcRenderer.invoke('desktop:application-menu'),
   windowTheme: theme => ipcRenderer.invoke('desktop:window-theme', theme),
