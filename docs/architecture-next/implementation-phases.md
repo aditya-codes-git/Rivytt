@@ -30,7 +30,7 @@ Historical P02 live records include qualified Codex cold/warm/interrupt and a la
 
 1. P01 residual diagnostics and native replay are complete in 0.10.3. Preserve the [completion evidence](p01-completion.md) and existing presentation/timing checks.
 2. P02 residual races and the first versioned command family are complete in 0.10.4. Preserve the [completion evidence](p02-completion.md), qualified host and Google fallback.
-3. Close P03 current-build context demo and benchmark evidence. Proceed to P04 after consent and recipient checks pass.
+3. P03 residual context schemas, selection evaluation, approval/revoke ordering and installed demos are complete in 0.10.5. See the [completion evidence](p03-completion.md). Proceed to P04.
 4. Implement P04–P09 as the remaining product path. Carry forward reusable Git, scheduler, starter and delivery code.
 5. Keep P10–P13 optional. Recurrence can use proven scheduler primitives without requiring unrelated extension features.
 
@@ -79,6 +79,8 @@ Research placement is explicit. Early event handoff and diagnostics belong to P0
 **Handoff** Host + Core, desktop/{main.cjs,preload.cjs,workspace.cjs}, desktop/ui/src/AccountPicker.tsx, src/{planner/provider.ts,codex-profile.ts,antigravity.ts}. C1–C3. Add optional session binding sidecar. Discard incompatible bindings, retain transcripts and old restricted CLI route. No autonomous tools.
 
 ## P03 · See exactly what will be shared
+
+**Completion** Residual work shipped in 0.10.5. Context command schemas, six selection fixtures, 20-sample discovery measurements and all eight installed context-demo phases passed. See [P03 completion record](p03-completion.md), including the approval/revoke race fix and measurement limits. Next implementation work is P04.
 
 **Entry** P02. **F06 F07 F09.** Establish scope before granting writes. M / medium risk / offline ranking.
 
