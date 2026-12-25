@@ -96,6 +96,8 @@ module.exports = function workspace(services) {
       busy.add(row.id);
       try{
         const grant=await operation({action,repository:row.project,input:input.selection,recipient:recipientFor(input.profile,profile),revision:(row.contextRevision||0)+1});
+        const currentProfile=profiles()[input.profile];
+        if ((row.contextRevision||0)!==input.revision || !currentProfile || recipientFor(input.profile,currentProfile).generation!==grant.recipient.generation) throw Error('Context changed during approval. Review again.');
         row.contextGrant=grant;row.contextRevision=grant.revision;row.contextRequired=true;row.contextExcluded=grant.excluded;row.providerBinding=undefined;
         services.retireContext?.(row.id);conversations.save();
       }finally{busy.delete(row.id);notify(row.id);}

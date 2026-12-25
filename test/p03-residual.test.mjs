@@ -5,6 +5,25 @@ import { resolve, join, dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { suggestRanges, previewRange } from '../desktop/context.mjs';
 import { validateCommand } from '../desktop/commands.cjs';
+import Conversations from '../desktop/conversations.cjs';
+import workspace from '../desktop/workspace.cjs';
+import { approveContext } from '../desktop/context.mjs';
+
+test('revocation wins over an approval still awaiting its worker', async () => {
+  const root = mkdtempSync(resolve('.desktop/p03-approval-race-'));
+  const conversations = new Conversations(join(root, 'history.json')), row = conversations.create(root);
+  let finish;
+  const api = workspace({ conversations, profiles: () => ({ fixture: { account: 'fixture' } }), operation: async input => {
+    const grant = approveContext(root, input.input, input.recipient, input.revision);
+    return new Promise(resolve => { finish = () => resolve(grant); });
+  } });
+  const approval = api({ version: 1, action: 'context-approve', id: row.id, profile: 'fixture', revision: 0, selection: { ranges: [] } });
+  await api({ version: 1, action: 'context-revoke', id: row.id });
+  finish(); await assert.rejects(approval, /changed during approval/);
+  assert.equal(row.contextGrant, undefined);
+  assert.equal(row.contextRevision, 1);
+  assert.equal((await api({ version: 1, action: 'context-state', id: row.id, profile: 'fixture' })).approved, false);
+});
 
 test('context command schemas bound nested ranges, revision and exclusions before dispatch', () => {
   const command = { version: 1, action: 'context-approve', id: 'fixture', profile: 'one', revision: 0,

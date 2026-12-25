@@ -20,7 +20,13 @@ module.exports=async({window,smokeFile,setupSmoke,conversations,app})=>{
   await chooseRange('validation.js');await chooseRange('validation.test.js');await wait('document.querySelector(".context-budget").textContent.includes("2/24")');
   await wait('(()=>{const card=[...document.querySelectorAll(".range-card")].find(card=>card.querySelector("strong").textContent.startsWith("S2 ·")),button=card&&[...card.querySelectorAll("button")].find(b=>b.textContent==="Remove range");if(!button||button.disabled)return false;button.click();return true;})()');
   await wait('document.querySelector(".context-budget").textContent.includes("1/24")');assert.equal(existsSync(setupSmoke.capture),false);
-  await evaluate('document.querySelector(".context-advanced").open=true;true');await fill('#context-note','Decision: inspect validation only.');await wait('[...document.querySelectorAll("button")].some(b=>b.textContent==="Approve for Fixture account"&&!b.disabled)');await click('Approve for Fixture account');await wait('document.querySelector(".context-budget .badge").textContent==="Approved scope"');
+  await evaluate('document.querySelector(".context-advanced").open=true;true');await fill('#context-note','Decision: inspect validation only.');await wait('[...document.querySelectorAll("button")].some(b=>b.textContent==="Approve for Fixture account"&&!b.disabled)');if(setupSmoke.activeRevoke){
+   await click('Approve for Fixture account');assert.equal(conversations.get(setupSmoke.id).contextGrant,undefined,'Approval must still be pending');await click('Revoke sharing');
+   await wait('!document.querySelector(".context-progress")&&document.querySelector(".context-budget .badge")?.textContent==="Review required"');
+   assert.equal(conversations.get(setupSmoke.id).contextGrant,undefined);phases.push('revocation-wins-over-pending-approval');
+   await wait('[...document.querySelectorAll("button")].some(b=>b.textContent==="Approve for Fixture account"&&!b.disabled)');
+  }
+  await click('Approve for Fixture account');await wait('document.querySelector(".context-budget .badge").textContent==="Approved scope"');
   if(setupSmoke.accountSwap){
    await chooseAccount('other');await wait('document.querySelector(".context-budget strong")?.textContent.includes("Other fixture")');
    await wait('document.querySelector(".context-budget .badge")?.textContent==="Review required"');assert.equal(existsSync(setupSmoke.capture),false);
@@ -50,7 +56,7 @@ module.exports=async({window,smokeFile,setupSmoke,conversations,app})=>{
   await wait('document.querySelector(".context-selection .warning")?.textContent.includes("Whole-file mode")');assert.equal(await evaluate('[...document.querySelectorAll(".context-file-list button")].some(button=>button.textContent.startsWith("validation.js"))'),false);
   await wait('[...document.querySelectorAll(".context-file-list button")].some(button=>button.textContent.startsWith("validation.test.js")&&!button.disabled)');await evaluate('[...document.querySelectorAll(".context-file-list button")].find(button=>button.textContent.startsWith("validation.test.js")).click();true');await wait('document.querySelector(".context-preview pre")');await click('Add reviewed range');await click('Approve for Fixture account');await wait('document.querySelector(".context-budget .badge").textContent==="Approved scope"');assert.equal(conversations.get(setupSmoke.id).contextGrant.mode,'whole');await capture('whole-file-fallback');phases.push('whole-file-rollback-with-original-limits');
   await audit('desktop');window.setSize(620,850);await new Promise(r=>setTimeout(r,250));assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true);await capture('narrow-dark');await audit('narrow-dark');await evaluate('document.documentElement.dataset.theme="light";document.documentElement.dataset.effects="off";true');await capture('narrow-light');await audit('narrow-light');
-  writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,phases,audits,provider:'fake',sourceCount:payload.sources.length,sourceLines:[payload.sources[0].startLine,payload.sources[0].endLine],realCredentialsUsed:false},null,2));
+  writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,phases,audits,provider:'fake',sourceCount:payload.sources.length,sourceLines:[payload.sources[0].startLine,payload.sources[0].endLine],realCredentialsUsed:false,fixtureHash:setupSmoke.fixtureHash},null,2));
  }catch(error){try{await capture('failure');}catch{}writeFileSync(smokeFile,JSON.stringify({passed:false,error:error.stack,phases,audits},null,2));process.exitCode=1;}
  finally{app.quit();}
 };

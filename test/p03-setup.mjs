@@ -22,5 +22,6 @@ writeFileSync(join(data, 'profiles.json'), JSON.stringify({ fixture: profile, ot
 const store = new Conversations(join(data, 'conversations-v1.json')), row = store.create(project);
 row.title = 'P03 approved context demo'; store.save();
 writeFileSync(join(directory, 'setup.json'), JSON.stringify({ p03: true, directory, project, capture, id: row.id,
-  accountSwap: true, activeRevoke: true, axePath: resolve('node_modules/axe-core/axe.min.js') }));
+  accountSwap: true, activeRevoke: true, fixtureHash: createHash('sha256').update(lines.join('
+')).digest('hex'), axePath: resolve('node_modules/axe-core/axe.min.js') }));
 console.log(directory);
