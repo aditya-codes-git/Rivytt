@@ -48,6 +48,14 @@ The installed rapid-toggle runner passed 400 clicks. It also verified Ctrl+K ret
 - [Narrow light theme](../.desktop/mockup/installed/result.json.narrow-light.png)
 - [Actual starter run summary](../.desktop/mockup/real-run-installed.png)
 
+## 0.10.1 workspace polish
+
+The 0.10.1 refinement used Impeccable's audit and polish guides. In compact windows, the sidebar button opens a labeled project drawer. Opening a task closes the drawer and leaves the composer visible. The overlay inspector opens on demand below its docking breakpoint. Git actions refresh the active project's metadata without reopening the conversation or replacing draft text. The application menu lives in the title bar, branch labels omit the internal Git prefix, and the task tabs and board use restrained state colors.
+
+The [0.10.1 installed workspace run](../.desktop/mockup/polish-installed/result.json) covers the context, board, Git, and compact navigation paths. [Compact chat](../.desktop/mockup/polish-installed/result.json.compact-chat.png) and the [task board](../.desktop/mockup/polish-installed/result.json.board.png) show the shipped layout. The [core run](../.desktop/mockup/audit-core.log) passed 20 tests. Impeccable's targeted scan found no flags in the changed workspace files. The [installed release check](../.desktop/mockup/polish-delivery.json) matched all 199 files to the manifest.
+
+All [five installed suites](../.desktop/mockup/polish-installed-summary.json) passed. The workspace recorded zero automated accessibility violations across 11 scans, with incomplete rules remaining for manual review. The [toggle fixture](../.desktop/mockup/polish-toggles/result.json) passed 440 clicks including the compact drawer. It checked stable composer identity and retained draft text. The serial P01 run measured 17.6 ms p95 acknowledgement across 20 samples.
+
 ## Reproduction and rollback
 
 Run `node --test test/task-view.test.mjs test/ux.test.mjs test/p02.test.mjs test/p03.test.mjs test/conversation.test.mjs`. Use `node test/ux-prepare.mjs <fresh-output-directory>` and the documented desktop smoke environment variables to run the native fixture. Use `RIVYTT_SIDEBAR_APP_ROOT` and `RIVYTT_SIDEBAR_QA` with `test/sidebar-ui.cjs` for the rapid-toggle fixture. These paths use isolated data and never require normal account credentials.

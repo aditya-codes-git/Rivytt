@@ -35,7 +35,18 @@ app.whenReady().then(async()=>{
    const details=await evaluate(`(async()=>{const main=document.querySelector('.conversation-panel'),composer=document.querySelector('#composer'),button=document.querySelector('[aria-controls=workspace-inspector]'),before=button.getAttribute('aria-expanded');for(let i=0;i<20;i++)button.click();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const parity=button.getAttribute('aria-expanded')===before;let stable=true;for(let i=0;i<30;i++){button.click();await new Promise(r=>requestAnimationFrame(r));stable=stable&&main===document.querySelector('.conversation-panel')&&Number(getComputedStyle(main).opacity)===1;}return {parity,stable,sameDraft:composer.value==='Keep this draft',sameComposer:composer===document.querySelector('#composer'),finalParity:button.getAttribute('aria-expanded')===before};})()`);
    assert.deepEqual(details,{parity:true,stable:true,sameDraft:true,sameComposer:true,finalParity:true});scenarios.push({theme,inspector,burst,frames:frames.length,details});
   }
-  writeFileSync(join(directory,'result.json'),JSON.stringify({passed:true,scenarios,clicks:400,keyboardCompose:true,imeGuard:true,realProviderCalls:0},null,2));
+  window.setSize(800,850);await wait('matchMedia("(max-width: 900px)").matches&&document.querySelector("[aria-controls=project-sidebar]").getAttribute("aria-expanded")==="false"');
+  const compactStable=await evaluate(`(async()=>{
+   const toggle=document.querySelector('[aria-controls=project-sidebar]'),app=document.querySelector('.app'),composer=document.querySelector('#composer');
+   let stable=true;
+   for(let i=0;i<40;i++){
+    toggle.click();await new Promise(resolve=>requestAnimationFrame(resolve));
+    stable=stable&&(app.dataset.navigationOpen==='true')===(i%2===0)&&app.dataset.inspector==='false'&&document.querySelector('#composer')===composer;
+   }
+   return stable&&composer.value==='Keep this draft';
+  })()`);
+  assert.equal(compactStable,true,'Compact drawer must toggle without opening the inspector or replacing the composer');
+  writeFileSync(join(directory,'result.json'),JSON.stringify({passed:true,scenarios,clicks:440,keyboardCompose:true,imeGuard:true,compactStable,realProviderCalls:0},null,2));
  }catch(error){writeFileSync(join(directory,'result.json'),JSON.stringify({passed:false,error:error.stack,scenarios},null,2));process.exitCode=1;}
  finally{window.destroy();app.exit(process.exitCode||0);}
 });
