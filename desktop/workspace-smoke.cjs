@@ -48,10 +48,10 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
     window.webContents.setZoomFactor(2);await new Promise(resolve=>setTimeout(resolve,300));
     if(await evaluate('document.documentElement.scrollWidth>innerWidth'))throw new Error('Zoomed workspace overflows');
     await capture('zoom');window.webContents.setZoomFactor(1);
-    await evaluate('document.querySelector("[role=tab][aria-selected=true]").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));true');
-    await wait('document.querySelector("[role=tab][aria-selected=true]")?.textContent==="Activity"');
-    await evaluate('document.querySelector("[role=tab][aria-selected=true]").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true}));true');
-    await wait('document.querySelector("[role=tab][aria-selected=true]")?.textContent==="Context"');
+    await evaluate('document.querySelector(".inspector-tabs [role=tab][aria-selected=true]").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));true');
+    await wait('document.querySelector(".inspector-tabs [role=tab][aria-selected=true]")?.textContent==="Files"');
+    await evaluate('document.querySelector(".inspector-tabs [role=tab][aria-selected=true]").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true}));true');
+    await wait('document.querySelector(".inspector-tabs [role=tab][aria-selected=true]")?.textContent==="Summary"');
     phase('zoom-keyboard-tabs');
     await evaluate('document.querySelector("button[aria-label=\\"Settings\\"]").click();true');await wait('document.querySelector(".modal[open]")!==null');
     if(!await evaluate('matchMedia("(prefers-reduced-motion: reduce)").matches||document.documentElement.dataset.effects==="off"||getComputedStyle(document.querySelector(".modal")).animationName==="dialog-open"'))throw new Error('Dialog motion is missing');
@@ -83,14 +83,14 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
       await window.reload();await wait('document.querySelector("button[aria-label=\\"Expand sidebar\\"]")!==null&&document.documentElement.dataset.theme==="dark"');
       await evaluate('document.querySelector("button[aria-label=\\"Expand sidebar\\"]").click();true');
       await evaluate('document.querySelector("[aria-controls=workspace-inspector][aria-expanded=false]")?.click();true');
-      for (const name of await evaluate('[...document.querySelectorAll("[role=tab]")].map(tab=>tab.textContent)')) {
-        await evaluate(`[...document.querySelectorAll('[role=tab]')].find(item=>item.textContent===${JSON.stringify(name)}).click();true`);
+      for (const name of await evaluate('[...document.querySelectorAll(".inspector-tabs [role=tab]")].map(tab=>tab.textContent)')) {
+        await evaluate(`[...document.querySelectorAll('.inspector-tabs [role=tab]')].find(item=>item.textContent===${JSON.stringify(name)}).click();true`);
         await new Promise(resolve=>setTimeout(resolve,320));
-        const point=await evaluate('(()=>{const tab=document.querySelector("[role=tab][aria-selected=true]"),r=tab.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2),color:getComputedStyle(tab).color};})()');
+        const point=await evaluate('(()=>{const tab=document.querySelector(".inspector-tabs [role=tab][aria-selected=true]"),r=tab.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2),color:getComputedStyle(tab).color};})()');
         window.webContents.sendInputEvent({type:'mouseMove',x:point.x,y:point.y});
-        if(!await evaluate(`getComputedStyle(document.querySelector('[role=tab][aria-selected=true]')).color===${JSON.stringify(point.color)}`))throw new Error('Selected tab hover changes text color');
+        if(!await evaluate(`getComputedStyle(document.querySelector('.inspector-tabs [role=tab][aria-selected=true]')).color===${JSON.stringify(point.color)}`))throw new Error('Selected tab hover changes text color');
       }
-      await evaluate('[...document.querySelectorAll("[role=tab]")].find(item=>item.textContent==="Context").click();true');
+      await evaluate('[...document.querySelectorAll(".inspector-tabs [role=tab]")].find(item=>item.textContent==="Summary").click();true');
       window.webContents.debugger.attach('1.3');
       try {
         await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
@@ -107,6 +107,7 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
     await wait('document.querySelector("#composer")&&!document.querySelector("#composer").disabled');
     await evaluate('document.querySelector("[aria-controls=workspace-inspector][aria-expanded=false]")?.click();true');
     if(!setupSmoke.bootstrap&&!setupSmoke.folderOpenOnly&&!setupSmoke.googleProvider)await evaluate('document.querySelector("#mode").value="plan";document.querySelector("#mode").dispatchEvent(new Event("change",{bubbles:true}));true');
+    await evaluate('document.querySelector(".composer-context>button")?.click();true');
     if(setupSmoke.bootstrap){await require('./bootstrap-smoke.cjs')({window,setupSmoke,smokeFile,wait,evaluate,click,fill,capture,audit,phase,phases,accessibility,captureWarnings});return;}
     if(setupSmoke.folderOpenOnly){
       if(existsSync(join(setupSmoke.repository,'.git')))throw new Error('Opening a folder initialized Git');
@@ -160,7 +161,7 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
       await click('Start work');
       await wait('document.querySelectorAll(".worker-row[data-state=passed]").length===3&&![...document.querySelectorAll("button")].find(item=>item.textContent.trim()==="Start work")?.disabled');
       phase('tasks-verified');
-      await evaluate('[...document.querySelectorAll("[role=tab]")].find(item=>item.textContent==="Changes").click();true');
+      await evaluate('[...document.querySelectorAll(".main-tabs [role=tab]")].find(item=>item.textContent==="Changes").click();true');
       for(const task of ['api','web','notes']) {
         await click('Review '+task);await wait('document.querySelector(".modal .diff")!==null');
         await fill('.modal form input:not([type=checkbox])','Independent workspace fixture');
@@ -216,7 +217,7 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
       const {spawnSync}=require('node:child_process');
       const rawGit=args=>{const result=spawnSync(setupSmoke.gitExecutable,['-C',setupSmoke.sourceRepository,...args],{windowsHide:true,encoding:'utf8',timeout:30000});if(result.status!==0)throw new Error(result.stderr||'Fixture Git failed');return result.stdout.trim();};
       dialog.showOpenDialog=async()=>({canceled:false,filePaths:[setupSmoke.sourceRepository]});
-      await evaluate('document.querySelector(".topbar .project-picker").click();true');
+      await evaluate('document.querySelector(".conversation-head .project-picker").click();true');
       await wait('document.querySelector("#composer")&&!document.querySelector("#composer").disabled');
       await evaluate('document.querySelector(".sidebar button[aria-label=\\"Source Control\\"]").click();true');
       await wait('[...document.querySelectorAll("button")].some(item=>item.textContent.trim()==="Initialize repository"&&!item.disabled)');
