@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { validateCommand } from '../desktop/commands.cjs';
 import retireSessionHosts from '../desktop/session-retirement.cjs';
 import Conversations from '../desktop/conversations.cjs';
@@ -58,4 +58,13 @@ test('account retirement waits for confirmed exit and blocks uncertain shutdown'
   stuck.send = () => setImmediate(() => stuck.emit('message', { retired: true, quarantined: true }));
   await assert.rejects(retireSessionHosts(hosts, 'session', 'new', 100), { quarantined: true });
   assert.equal(stuck.listenerCount('exit'), 0);
+});
+
+test('source approval cannot move to a different profile with the same account identity', async () => {
+  const root = mkdtempSync(resolve('.desktop/p02-recipient-'));
+  const conversations = new Conversations(join(root, 'conversations.json')), row = conversations.create(root);
+  row.contextGrant = { recipient: { id: 'one', generation: createHash('sha256').update(JSON.stringify({ provider: 'codex', account: 'fixture' })).digest('hex') } };
+  const api = workspace({ conversations, profiles: () => ({ one: { account: 'fixture' }, two: { account: 'fixture' } }),
+    operation: () => { throw Error('Source must never be dispatched'); } });
+  await assert.rejects(api({ version: 1, action: 'send', id: row.id, requestId: randomUUID(), profile: 'two', mode: 'ask', text: 'Question' }), /Approve context/);
 });

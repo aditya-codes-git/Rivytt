@@ -209,7 +209,7 @@ module.exports = function workspace(services) {
       if (!profile && !input.proposal) throw new Error('Connect and select a Google or ChatGPT account first');
       const recipient=profile?recipientFor(input.profile,profile):undefined;
       if(input.mode==='ask'&&row.contextRequired&&!row.contextGrant)throw Error('Review and approve discussion context, or approve an empty selection.');
-      if(input.mode==='ask'&&row.contextGrant&&row.contextGrant.recipient.generation!==recipient?.generation)throw Error('Approve context for the selected account');
+      if(input.mode==='ask'&&row.contextGrant&&(row.contextGrant.recipient.id!==input.profile||row.contextGrant.recipient.generation!==recipient?.generation))throw Error('Approve context for the selected account');
       if (input.mode === 'plan' && (!row.selection.checks.length || !(row.selection.writePaths.length || row.selection.newPaths.length))) {
         row.contextSuggestion = await operation({ action: 'context-suggestion', repository: row.project, goal: input.text });
         conversations.save(); return view(row);
