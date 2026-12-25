@@ -30,6 +30,10 @@ const fixtureDb = process.env.RIVYTT_DESKTOP_FIXTURE_DB;
 const setupSmoke = smokeFile && process.env.RIVYTT_DESKTOP_SETUP_FIXTURE
   ? JSON.parse(readFileSync(process.env.RIVYTT_DESKTOP_SETUP_FIXTURE, 'utf8')) : undefined;
 if (smokeFile) app.setPath('userData', join(dirname(smokeFile), 'smoke-user-data'));
+const diagnostics = require('./diagnostics.cjs')(app.getPath('userData'), {
+  enabled: process.env.RIVYTT_LOCAL_DIAGNOSTICS !== '0',
+});
+diagnostics.lifecycle('shell-start');
 const node = app.isPackaged ? join(root, 'runtime', 'node.exe') : process.env.RIVYTT_NODE_EXECUTABLE || 'C:\\Program Files\\nodejs\\node.exe';
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -542,6 +546,14 @@ async function start() {
       offscreen: workspaceSmoke,
       preload: join(__dirname, 'preload.cjs'),
     } });
+  diagnostics.lifecycle('shell-ready');
+  ipcMain.on('desktop:renderer-error', (event, input) => {
+    if (event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame &&
+        [workspacePage, startPage].includes(event.senderFrame.url)) diagnostics.renderer(input);
+  });
+  window.webContents.on('did-finish-load', () => diagnostics.lifecycle('renderer-ready'));
+  window.webContents.on('render-process-gone', () => diagnostics.lifecycle('renderer-gone'));
+  window.on('unresponsive', () => diagnostics.lifecycle('renderer-unresponsive'));
   window.webContents.setWindowOpenHandler(({url}) => {
     if (window.webContents.getURL() === workspacePage && /^https?:\/\//i.test(url)) {
       void shell.openExternal(url).catch(() => {});
@@ -554,6 +566,7 @@ async function start() {
     { label: 'File', submenu: [
       { label: 'Conversation workspace', accelerator: 'CmdOrCtrl+N', click: () => void window.loadFile(join(__dirname, 'renderer/index.html')) },
       { label: 'Advanced setup…', accelerator: 'CmdOrCtrl+Shift+N', click: () => { selectedDraft = undefined; void window.loadFile(join(__dirname, 'welcome.html')); } },
+      { label: 'Show local diagnostics', click: () => shell.showItemInFolder(join(app.getPath('userData'), 'desktop-lifecycle.jsonl')) },
       { label: 'Open scheduler database…', accelerator: 'CmdOrCtrl+O', click: () => void choose('db') },
       { label: 'Open Git run…', accelerator: 'CmdOrCtrl+Shift+O', click: () => void choose('state') },
       { type: 'separator' },
@@ -717,6 +730,7 @@ function stopLogin() {
 
 app.on('before-quit', event => {
   if (quitting) return;
+  diagnostics.lifecycle('shell-quit');
   event.preventDefault();
   quitting = true;
   stopLogin();

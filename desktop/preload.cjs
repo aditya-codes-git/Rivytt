@@ -1,5 +1,28 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+// Install before application scripts. Only bounded metadata crosses into the main process.
+contextBridge.executeInMainWorld({
+  func: () => {
+    const types = new Set(['Error', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'URIError', 'EvalError']);
+    let sent = 0;
+    const report = (kind, error) => {
+      if (sent >= 200) return;
+      try {
+        if (error?.name === 'AbortError' || error?.expected === true) return;
+        const type = types.has(error?.name) ? error.name : 'Unknown';
+        // Hash bounded text locally. Never forward exception text or stacks.
+        const text = String(error?.message || error || '').slice(0, 2048);
+        let hash = 2166136261;
+        for (let index = 0; index < text.length; index++) hash = Math.imul(hash ^ text.charCodeAt(index), 16777619);
+        sent++;
+        window.rivyttDesktop.reportError({ kind, type, fingerprint: (hash >>> 0).toString(16).padStart(8, '0') });
+      } catch { /* A diagnostic failure cannot interrupt application error handling. */ }
+    };
+    window.addEventListener('error', event => report('error', event.error));
+    window.addEventListener('unhandledrejection', event => report('rejection', event.reason));
+  },
+});
+
 const pendingConversationChanges = new Set();
 const conversationListeners = new Set();
 const maxPendingConversationChanges = 128;
@@ -22,6 +45,7 @@ ipcRenderer.on('desktop:conversation-changed', (_event, id) => {
 });
 
 contextBridge.exposeInMainWorld('rivyttDesktop', {
+  reportError: input => ipcRenderer.send('desktop:renderer-error', input),
   onConversationChanged: callback => {
     if (typeof callback !== 'function') throw new TypeError('Expected a conversation change callback');
     const listener = id => callback(id);
