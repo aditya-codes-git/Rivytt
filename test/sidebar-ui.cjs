@@ -22,6 +22,23 @@ app.whenReady().then(async()=>{
  const wait=async code=>{const end=Date.now()+15000;while(Date.now()<end){if(await evaluate(`Boolean(${code})`))return;await new Promise(r=>setTimeout(r,40));}throw Error('Sidebar deadline '+code);};
  try{
   await window.loadFile(join(appRoot,'desktop/renderer/index.html'));await wait('document.querySelector("nav button")');await evaluate('document.querySelector("nav button").click();true');await wait('!document.querySelector("#composer").disabled');
+  const project='.project-group-heading', nav='.project-group nav';
+  await evaluate(`document.querySelector('${project}').click();true`);
+  await wait(`document.querySelector('${nav}').hidden&&document.querySelector('${project} .disclosure-chevron').dataset.expanded==='false'`);
+  await evaluate(`document.querySelector('${project}').click();true`);
+  await wait(`!document.querySelector('${nav}').hidden&&getComputedStyle(document.querySelector('${nav}')).animationName==='reveal-workspace-content'`);
+  await evaluate('document.querySelector("#account").click();true');
+  await wait('document.querySelector("#account .disclosure-chevron").dataset.expanded==="true"');
+  await evaluate('document.querySelector("#account-search").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));true');
+  await wait('document.querySelector("#account .disclosure-chevron").dataset.expanded==="false"');
+  await evaluate('document.documentElement.dataset.effects="off";true');
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('${nav}')).animationName`),'none');
+  await evaluate('document.documentElement.dataset.effects="on";true');
+  window.webContents.debugger.attach('1.3');
+  try{
+    await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    assert.equal(await evaluate(`getComputedStyle(document.querySelector('${nav}')).animationName`),'none');
+  }finally{await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{features:[]});window.webContents.debugger.detach();}
   await evaluate('(()=>{const t=document.querySelector("#composer");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(t,"Keep this draft");t.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
   await new Promise(r=>setTimeout(r,600));
   await evaluate('document.querySelector("[data-main-tab=Checks]").click();true');await wait('!document.querySelector("#main-panel-Checks").hidden');window.webContents.sendInputEvent({type:'keyDown',keyCode:'K',modifiers:['control']});window.webContents.sendInputEvent({type:'keyUp',keyCode:'K',modifiers:['control']});await wait('!document.querySelector("#main-panel-Chat").hidden&&document.activeElement.id==="composer"');assert.equal(await evaluate('document.querySelector("#composer").value'),'Keep this draft');

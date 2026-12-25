@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
 import type {Recent} from './types';
+import {DisclosureChevron} from './DisclosureChevron';
 
 export function ProjectNavigation({items,current,disabled,onOpen,search}:{items:Recent[];current?:string;disabled:boolean;onOpen:(id:string)=>void;search?:string}) {
   const [localQuery,setQuery]=useState(''),[closed,setClosed]=useState<Record<string,boolean>>({}),query=search??localQuery;
@@ -12,8 +13,9 @@ export function ProjectNavigation({items,current,disabled,onOpen,search}:{items:
       const visible=group.items.filter(item=>(group.name+' '+item.title).toLowerCase().includes(query.toLowerCase()));
       if(!visible.length)return null;
       return <section className="project-group" key={key}>
-        <button className="project-group-heading" type="button" aria-expanded={Boolean(query)||!closed[key]} aria-controls={'project-'+key} title={group.path||group.name} onClick={()=>setClosed({...closed,[key]:!closed[key]})}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 6h7l2 2h9v12H3V6Z"/></svg><span className="project-name">{group.name}{group.path&&[...groups.values()].filter(item=>item.name===group.name).length>1&&<small className="project-location">{group.path.split(/[\\/]/).slice(-3,-1).join('/')}</small>}</span><span aria-hidden="true">{!query&&closed[key]?'›':'⌄'}</span><small>{group.items.length}</small>
+        <button className="project-group-heading" type="button" aria-expanded={Boolean(query)||!closed[key]} aria-controls={'project-'+key} title={group.path||group.name} onClick={()=>setClosed(previous=>({...previous,[key]:!previous[key]}))}>
+          <DisclosureChevron expanded={Boolean(query)||!closed[key]}/>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 6h7l2 2h9v12H3V6Z"/></svg><span className="project-name">{group.name}{group.path&&[...groups.values()].filter(item=>item.name===group.name).length>1&&<small className="project-location">{group.path.split(/[\\/]/).slice(-3,-1).join('/')}</small>}</span><small>{group.items.length}</small>
         </button>
         <nav id={'project-'+key} aria-label={group.name+' tasks'} hidden={!query&&closed[key]}>{visible.map(item=><button type="button" key={item.id} title={item.title} aria-label={item.status?item.title+'. '+(item.status==='working'?'Working':item.status==='attention'?'Needs attention':item.status==='stopped'?'Stopped':'Reply ready'):item.title} disabled={disabled} aria-current={item.id===current?'page':undefined} onClick={()=>onOpen(item.id)}>
           <span className={'task-indicator '+(item.status||'idle')} aria-hidden="true"/><span className="task-name">{item.title}</span>

@@ -21,8 +21,6 @@
 .project-group{margin:0 0 14px}
 .sidebar .project-group-heading{font-size:13px;color:var(--chrome-ink);gap:8px;padding:6px 4px;font-weight:550}
 .project-group-heading>.project-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.project-group-heading>span:nth-child(2){flex:1}
-.project-group-heading>span:nth-child(3){flex:0}
 .project-group-heading small{font-size:10px;color:var(--chrome-muted)}
 .sidebar .project-group nav button{padding:7px 8px 7px 22px;min-height:34px;font-size:12px;border:0;border-radius:7px;gap:9px}
 .task-indicator{width:8px;height:8px}
@@ -178,3 +176,26 @@
 }
 
 .activity-marker{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:var(--tab-accent)}
+
+.disclosure-chevron{flex-shrink:0;color:var(--muted);transition:transform 160ms var(--ease)}
+.project-group-heading .disclosure-chevron{color:var(--chrome-muted)}
+.disclosure-chevron[data-expanded=true],.account-chevron{transform:rotate(90deg)}
+.account-chevron[data-expanded=true]{transform:rotate(-90deg)}
+
+/* Use one disclosure shape for native details and custom controls. */
+details>summary{list-style:none;padding-inline-start:17px;position:relative}
+details>summary::-webkit-details-marker{display:none}
+details>summary::before{content:'';position:absolute;inset-inline-start:2px;top:50%;width:6px;height:6px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:translateY(-50%) rotate(45deg);transition:transform 160ms var(--ease)}
+details[open]>summary::before{transform:translateY(-65%) rotate(135deg)}
+.message-details>summary,.connection-note>summary,.execution-context .context-approval details>summary{padding-inline-start:16px}
+
+/* Animate the revealed content without reflowing or fading the conversation shell. */
+@keyframes reveal-workspace-content{from{opacity:.66;transform:translateY(4px)}to{opacity:1;transform:none}}
+.project-group nav:not([hidden]),.inspector-body[data-panel]>.task-summary,.inspector-body[data-panel]>.task-files,
+.inspector-body[data-panel]>.task-browser,.center-detail:not([hidden]),.task-board{animation:reveal-workspace-content 180ms var(--ease) both}
+@media(min-width:1241px){
+ .app[data-inspector=true]:not([data-view=Board]) .inspector-surface{animation:reveal-workspace-content 180ms var(--ease) both}
+}
+@media(max-width:900px){
+ .app[data-navigation-open=true] .sidebar{animation:reveal-workspace-content 180ms var(--ease) both}
+}

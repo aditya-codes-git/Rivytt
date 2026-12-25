@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Profile } from './types';
+import { DisclosureChevron } from './DisclosureChevron';
 
 export function AccountPicker({profiles,value,onChange,disabled,onManage}:{profiles:Profile[];value:string;onChange:(id:string)=>void;disabled:boolean;onManage:()=>void}) {
   const [open,setOpen]=useState(false),[query,setQuery]=useState('');
@@ -15,7 +16,7 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage}:{profi
     if(open&&['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();const buttons=[...root.current!.querySelectorAll<HTMLButtonElement>('[role=option]')];if(!buttons.length)return;const index=buttons.indexOf(document.activeElement as HTMLButtonElement);buttons[(index+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length].focus();}
   }}>
     <button ref={trigger} id="account" type="button" className="account-picker-trigger" aria-haspopup="dialog" aria-expanded={open} aria-controls="account-picker-panel" disabled={disabled} onClick={()=>setOpen(!open)}>
-      {selected&&<img src={'./providers/'+(selected.provider==='antigravity'?'google':'openai')+'.svg'} alt=""/>}<span>{selected?.name||'Choose AI account'}</span><span aria-hidden="true">⌄</span>
+      {selected&&<img src={'./providers/'+(selected.provider==='antigravity'?'google':'openai')+'.svg'} alt=""/>}<span>{selected?.name||'Choose AI account'}</span><DisclosureChevron className="account-chevron" expanded={open}/>
     </button>
     {open&&<div className="account-picker-panel" id="account-picker-panel" role="dialog" aria-label="Choose AI account">
       <header><strong>Plans & replies</strong><p>Choose one account. Approved edits run locally.</p></header>
