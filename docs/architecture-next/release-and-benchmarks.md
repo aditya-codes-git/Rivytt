@@ -8,7 +8,7 @@ Require independent ChatGPT-only and Google-only completion through official CLI
 
 ## Timing protocol
 
-Proposed engineering budgets, **no measurements yet**. Instrument the 0.6 route before optimizing. Assign correlation IDs across renderer, main, supervisor, CLI and worker. Use monotonic durations within processes and common parent observations for cross-process boundaries. Record queue entry, dispatch, process ready, identity validated, context ready, request sent, first provider frame, first usable text, first paint, final result, each tool, independent checks and integration. Report overlapping spans separately.
+Engineering budgets remain release targets. Historical P01 acknowledgement and P02 provider traces exist, and P03 records a 10k-file discovery sample. See the [reconciled baseline](implementation-phases.md#reconciled-baseline-and-execution-order). Refresh measurements against a pinned current build before claiming release compliance. Assign correlation IDs across renderer, main, supervisor, CLI and worker. Use monotonic durations within processes and common parent observations for cross-process boundaries. Record queue entry, dispatch, process ready, identity validated, context ready, request sent, first provider frame, first usable text, first paint, final result, each tool, independent checks and integration. Report overlapping spans separately.
 
 |ID|Compare|Initial target and reason|
 |---|---|---|
