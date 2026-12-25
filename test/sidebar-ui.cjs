@@ -21,7 +21,7 @@ app.whenReady().then(async()=>{
  const evaluate=code=>window.webContents.executeJavaScript(code,true);
  const wait=async code=>{const end=Date.now()+15000;while(Date.now()<end){if(await evaluate(`Boolean(${code})`))return;await new Promise(r=>setTimeout(r,40));}throw Error('Sidebar deadline '+code);};
  try{
-  await window.loadFile(join(appRoot,'desktop/renderer/index.html'));await wait('document.querySelector("nav button")');await evaluate('document.querySelector("nav button").click();true');await wait('!document.querySelector("#composer").disabled');
+  await window.loadFile(join(appRoot,'desktop/renderer/index.html'));await wait('document.querySelector(".project-group nav button:not([disabled])")');await evaluate('document.querySelector(".project-group nav button:not([disabled])").click();true');await wait('!document.querySelector("#composer").disabled');
   const project='.project-group-heading', nav='.project-group nav';
   await evaluate(`document.querySelector('${project}').click();true`);
   await wait(`document.querySelector('${nav}').hidden&&document.querySelector('${project} .disclosure-chevron').dataset.expanded==='false'`);

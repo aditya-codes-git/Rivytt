@@ -28,7 +28,7 @@ Historical P02 live records include qualified Codex cold/warm/interrupt and a la
 
 **Next work order**
 
-1. Close P01 residual diagnostics and native replay demo. Reuse existing presentation and timing instrumentation.
+1. P01 residual diagnostics and native replay are complete in 0.10.3. Preserve the [completion evidence](p01-completion.md) and existing presentation/timing checks.
 2. Close P02 residual race tests and add C1 command schemas incrementally. Keep existing qualified Codex host and Google fallback.
 3. Close P03 current-build context demo and benchmark evidence. Proceed to P04 after consent and recipient checks pass.
 4. Implement P04–P09 as the remaining product path. Carry forward reusable Git, scheduler, starter and delivery code.
@@ -47,6 +47,8 @@ Research placement is explicit. Early event handoff and diagnostics belong to P0
 - Size S/M/L is relative engineering effort. Risk reflects uncertainty. Usage estimates reflect live model dependency, not token counts. Handoffs name existing entry files relative to repository root. New responsibilities belong to the listed contract owners.
 
 ## P01 · Read a reply immediately
+
+**Completion** Residual work shipped in 0.10.3. Native replay, diagnostics, original presentation demo, rapid toggles and rollback passed. See [P01 completion record](p01-completion.md) for evidence, timing and the recovered suite timeout. Next implementation work is P02 residual scope.
 
 **Entry** Reconciled 0.10.2 baseline. **F01 F26 F25.** Remove visible friction and measure the existing path before changing providers. M / low risk / offline.
 

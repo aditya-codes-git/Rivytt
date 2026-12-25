@@ -39,7 +39,7 @@ app.whenReady().then(async()=>{
   await window.loadFile(join(appRoot,'desktop/renderer/index.html'));
   window.focus();
   await evaluate('localStorage.removeItem("rivytt-ui-timing");true');
-  await wait('document.querySelector("nav button")');await evaluate('document.querySelector("nav button").click();true');
+  await wait('document.querySelector(".project-group nav button:not([disabled])")');await evaluate('document.querySelector(".project-group nav button:not([disabled])").click();true');
   await wait('document.querySelector(".message-markdown h2")');
   assert.equal(await evaluate('document.querySelector(".message-markdown h2").textContent'),'Portfolio structure');
   assert.equal(await evaluate('document.querySelectorAll(".message").length'),100);
@@ -90,7 +90,7 @@ app.whenReady().then(async()=>{
   phases.push('ctrl-k-send-ack-buffered-response-duplicate-guard-1000-history');
   await click('New activity');await capture('reply');
   const baseline=store.create(fixture);baseline.title='Latency baseline';store.save();
-  await window.reload();window.show();window.focus();await wait('document.querySelector("nav button")');await evaluate('document.querySelector("nav button").click();true');await wait('document.querySelector("h1").textContent==="Latency baseline"');
+  await window.reload();window.show();window.focus();await wait('document.querySelector(".project-group nav button:not([disabled])")');await evaluate('document.querySelector(".project-group nav button:not([disabled])").click();true');await wait('document.querySelector("h1").textContent==="Latency baseline"');
   await evaluate('document.querySelector("#mode").value="ask";document.querySelector("#mode").dispatchEvent(new Event("change",{bubbles:true}));true');
   for(let sample=0;sample<20;sample++){
     await wait('!document.querySelector("#composer").disabled');
