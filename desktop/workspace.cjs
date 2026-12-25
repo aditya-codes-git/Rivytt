@@ -3,11 +3,13 @@ const { readFileSync, existsSync } = require('node:fs');
 const { createHash,randomUUID } = require('node:crypto');
 const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 const historyPacket=require('./context-history.cjs');
+const { validateCommand } = require('./commands.cjs');
 const recipientFor=(id,profile)=>({id,name:profile.name||'Selected account',generation:createHash('sha256').update(JSON.stringify({provider:profile.provider||'codex',account:profile.account,home:profile.home,credentials:profile.credentials,launcher:profile.launcher})).digest('hex')});
 
 module.exports = function workspace(services) {
   const { conversations, runStore, operation, profiles } = services;
   const busy = new Set();
+  const preparing = new Set();
   const projectBusy = new Set();
   const turns=new Map();
   const lookups=new Map();
@@ -37,6 +39,7 @@ module.exports = function workspace(services) {
     return { ...conversations.public(row),context,sourceEpoch:epoch,viewSequence:sequence, folderMode: Boolean(row.folderRun || row.projectKind === 'folder'), folderApplication, busy: busy.has(row.id) };
   };
   return async (input) => {
+    input = validateCommand(input);
     const { action } = input;
     if (action === 'list') return conversations.list();
     if (action === 'new') {
@@ -99,7 +102,7 @@ module.exports = function workspace(services) {
       return view(row);
     }
     if(action==='provider-capabilities'){
-      if(busy.has(row.id))throw new Error('Wait for the current turn to finish');
+      if(busy.has(row.id)||preparing.has(row.id))throw new Error('Wait for the current turn to finish');
       if(row.importedScheduler&&(await runtime(row,''))?.localOnly)throw new Error('This run is local-only');
       const profile=profiles()[input.profile];if(!profile)throw new Error('Select a connected account');
       return operation({action:'chat-capabilities',profile,sessionId:row.id,traceId:input.requestId});
@@ -170,7 +173,7 @@ module.exports = function workspace(services) {
       return runtime(row, '/review/' + input.task);
     }
     if (action === 'gate') return runtime(row, '/gate');
-    if (busy.has(row.id) || projectBusy.has(row.project)) throw new Error('This project is still preparing a response or Source Control action');
+    if (busy.has(row.id) || preparing.has(row.id) || projectBusy.has(row.project)) throw new Error('This project is still preparing a response or Source Control action');
     if (action === 'context') {
       if (row.run) throw new Error('The running plan has frozen context. Start a new task to change scope.');
       const selection = input.selection;
@@ -189,7 +192,14 @@ module.exports = function workspace(services) {
       if(input.effort!==undefined&&(typeof input.effort!=='string'||!/^(none|minimal|low|medium|high|xhigh)$/.test(input.effort)))throw new Error('Invalid effort selection');
       if (!['ask','plan','build'].includes(input.mode) || typeof input.text !== 'string' || !input.text.trim() || input.text.length > 4096
         || !/^[0-9a-f-]{36}$/.test(input.requestId)) throw new Error('Enter a request up to 4096 characters');
-      if (row.messages.some(message => message.requestId === input.requestId)) return view(row);
+      const commandDigest = createHash('sha256').update(JSON.stringify([input.mode,input.text.trim(),input.profile,input.model,input.effort,input.native])).digest('hex');
+      const prior = row.messages.find(message => message.requestId === input.requestId);
+      if (prior) {
+        if (prior.commandDigest && prior.commandDigest !== commandDigest) throw new Error('Request ID was already used for a different command');
+        return view(row);
+      }
+      preparing.add(row.id);
+      try {
       if (input.mode !== 'ask' && row.run) throw new Error('Start a new task to prepare another executable plan');
       if (input.mode === 'build') {
         const info = await operation({ action: 'repository', repository: row.project });
@@ -228,6 +238,7 @@ module.exports = function workspace(services) {
         row.draft = input.mode !== 'ask' ? undefined : row.draft;
         const user=conversations.message(row, 'user', input.text.trim(), 'text', input.requestId);
         const contextKey=input.mode==='ask'?(row.contextGrant?.hash||'none:'+String(row.contextRevision||0)):'execution:'+createHash('sha256').update(JSON.stringify(row.executionGrant||'none')).digest('hex');
+        user.commandDigest=commandDigest;
         user.recipientGeneration=recipient?.generation;user.contextKey=contextKey;
         if (row.title === 'New task') row.title = input.text.trim().slice(0, 100);
         pending = conversations.message(row, 'assistant', input.mode !== 'ask' ? 'Preparing a scoped plan…' : 'Thinking…');
@@ -271,6 +282,7 @@ module.exports = function workspace(services) {
         else throw error;
       } finally { turns.delete(row.id);busy.delete(row.id); conversations.save();notify(row.id); }
       return view(row);
+      } finally { preparing.delete(row.id); }
     }
     if (action === 'approve-plan') {
       if (row.run || !row.draft?.plan || input.revision !== row.revision) throw new Error('Review the current plan before approving it');

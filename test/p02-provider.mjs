@@ -13,8 +13,8 @@ const input=createInterface({input:process.stdin});
 input.on('line',line=>{
  const m=JSON.parse(line),p=m.params||{};
  if(m.method==='initialize'){response(m.id,{});send({method:'account/updated',params:{authMode:'chatgpt',planType:'plus'}});}
- if(m.method==='account/read'){reads++;const value={account:mode==='expired'?null:{type:'chatgpt',email:(mode==='wrong'||mode==='changed'&&reads>=3)?'wrong@example.invalid':'fixture@example.invalid'}};if(mode==='slow-auth'&&reads>1)setTimeout(()=>response(m.id,value),500);else response(m.id,value);}
- if(m.method==='model/list')response(m.id,{data:[{id:'fixture-model',model:'fixture-model',displayName:'Fixture model',isDefault:true,supportedReasoningEfforts:[{reasoningEffort:'low'},{reasoningEffort:'high'}]}],nextCursor:null});
+ if(m.method==='account/read'){reads++;const value={account:mode==='expired'?null:{type:'chatgpt',email:(mode==='wrong'||mode==='changed'&&reads>=3)?'wrong@example.invalid':'fixture@example.invalid'}};if((mode==='slow-auth'||process.argv.includes('--slow-auth'))&&reads>1)setTimeout(()=>response(m.id,value),500);else response(m.id,value);}
+ if(m.method==='model/list')setTimeout(()=>response(m.id,{data:[{id:'fixture-model',model:'fixture-model',displayName:'Fixture model',isDefault:true,supportedReasoningEfforts:[{reasoningEffort:'low'},{reasoningEffort:'high'}]}],nextCursor:null}),process.argv.includes('--slow-catalog')?500:0);
  if(m.method==='thread/start')response(m.id,{thread:{id:'thread-'+(++threads)},model:'fixture-model',approvalPolicy:'never',sandbox:{type:mode==='bad-policy'?'dangerFullAccess':'readOnly',networkAccess:mode==='network-policy'}});
  if(m.method==='turn/start'){
   if(mode==='slow-auth')throw Error('Turn dispatched despite cancellation');
