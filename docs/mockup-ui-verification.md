@@ -1,0 +1,55 @@
+# Approved workspace implementation: 0.10.0
+
+The [approved mockup](design/assets/rivytt-orchestrator-approved.png) is implemented as an actual desktop workspace. It replaces the floating-pane presentation with contiguous navigation, conversation and inspector regions. The original logo file, Urbanist font and dark/light color tokens remain unchanged. The logo now displays its original blue artwork in dark mode as shown in the mockup.
+
+## Layout and behavior
+
+|Mockup region|Implemented behavior|
+|---|---|
+|Application bar|Sidebar toggle, functional previous/next task navigation, and inspector toggle. Native Windows window controls remain. The application menu is available beside the Rivytt wordmark.|
+|Navigation|Search, New task, Source Control, project groups and tasks, Accounts, Existing runs and Settings. Existing resizing, narrow navigation rail and stored collapse preference remain.|
+|Task header|Project/task breadcrumb, actual branch when available, and Board toggle. Project selection remains available through the breadcrumb and project-add action.|
+|Central task tabs|Chat, Changes and Checks. Existing exact plan previews, review packets and check evidence are presented in the center. The chat and composer remain mounted, retaining drafts and scroll position. Ctrl+K returns to Chat and focuses the composer.|
+|Work summary|Actual run tasks and latest recorded checks. Counts distinguish tasks from independent checks. Previous passing attempts cannot replace a newer failed or incomplete attempt.|
+|Summary inspector|Observed task status, selected provider/account, workspace type, planned files, approved context and recorded checks. Context, plan and detailed activity remain reachable.|
+|Files inspector|Searchable local names, approved-source labels for the selected recipient, proposed changes, bounded local previews and explicit access to sharing controls. Viewing a file does not grant cloud access.|
+|Browser inspector|The existing supported browser starter preview opens in its isolated window after private publication. Unsupported or unfinished tasks receive an explanation, not an empty browser or a fabricated preview.|
+|Board|A full-width overview of conversation status: Ready to start, Working, Needs attention and Reply ready. Search and task selection work. It does not claim verification or merge readiness from a completed model reply, and users cannot drag a task into a false state.|
+|Composer|Account followed by task mode, available model/effort choices, attachment/context action, Send/Stop and disclosure state. Source approval, account identity, cancellation and local-only restrictions are unchanged.|
+
+Sample counts and outcomes in the mockup were not hardcoded. Files are derived from real plan edits or approved sources. Checks come from the latest attempt for each task. Branches come from project metadata. The board uses stored conversation states, with live status for the active task. Its labels deliberately differ from a verified-delivery board until such evidence is available.
+
+Independent review approval returns to Chat so the existing integration/publication controls remain visible. Central tab switches do not destroy the conversation. Pane toggles use functional updates and never animate the main grid width or fade the main surface. Provider login and execution contracts are unchanged; this release does not implement P04 or a new autonomous worker loop.
+
+## Verification evidence
+
+All model responses in the acceptance fixtures are deterministic fake CLI outputs. Starter planning uses an imported fixture. Git pushes target an owned local bare remote. Tests do not require an API key or paid generation and do not inspect IPShakti.
+
+- [Core tests](../.desktop/mockup/core-final.log): 20 passing tests covering context, provider continuity, recipient identity, history, citations, cancellation, planned-file aggregation, current check evidence and board status semantics.
+- [Installed workspace acceptance](../.desktop/mockup/installed/result.json): Summary, Files, local preview without disclosure, Browser gating, central tabs, board search, back/forward history, context approval, recipient switching, draft retention, resizing and manual Git.
+- [P01 compatibility](../.desktop/mockup/p01-installed/result.json): formatted replies, safe Markdown, clipboard controls, long history, keyboard behavior and acknowledgement samples.
+- [P02 compatibility](../.desktop/mockup/p02-installed/result.json): qualified native controls, live output, warm reuse, Google buffering and cancellation.
+- [P03 compatibility](../.desktop/mockup/p03-installed/result.json): suggestions, manual ranges, removal, citations, stale-source rejection, refreshed approval, revocation and whole-file rollback.
+- [Starter compatibility](../.desktop/mockup/bootstrap-installed-result.json): plan, isolated execution, independent review, private publication, preview interaction/persistence, network denial, folder application/restore and reopened history.
+- [Rapid toggles](../.desktop/mockup/toggles-installed/result.json): 400 sidebar/inspector clicks across both themes and inspector states, with stable main/composer nodes, opacity, widths, drafts and scroll position.
+- [Installed files and shortcuts](../.desktop/mockup/delivery.json).
+
+The installed workspace audit covers new panels and the local preview dialog as well as desktop/narrow Source Control, both themes and 125% browser zoom. Visual screenshots are retained with the fixture results. Automated audits are not a screen-reader certification; incomplete checks require human review. Browser zoom does not prove every Windows DPI configuration.
+
+All five installed acceptance runners passed and exited successfully. The workspace runner passed 11 accessibility scans with zero violations; one or two rules per scan remained incomplete. P01's 20 local acknowledgement samples measured p95 18.4 ms and maximum 20.1 ms with a fake provider. These measurements do not describe real model completion latency. The complete starter flow preserved the owner folder without creating an owner Git repository.
+
+The installed rapid-toggle runner passed 400 clicks. It also verified Ctrl+K returning from Checks to the existing composer, retained draft text, and IME confirmation without submitting a message. TypeScript, renderer builds and JavaScript syntax checks passed. All 199 installed files match the release manifest, and 117 packaged source files match the checkout. Both shortcuts target 0.10.0. Hash comparisons confirm unchanged logo, font and theme-token files.
+
+## Visual evidence
+
+- [Implemented Summary](../.desktop/mockup/installed/result.json.summary.png)
+- [Implemented board](../.desktop/mockup/installed/result.json.board.png)
+- [Desktop workspace](../.desktop/mockup/installed/result.json.desktop-dark.png)
+- [Narrow light theme](../.desktop/mockup/installed/result.json.narrow-light.png)
+- [Actual starter run summary](../.desktop/mockup/real-run-installed.png)
+
+## Reproduction and rollback
+
+Run `node --test test/task-view.test.mjs test/ux.test.mjs test/p02.test.mjs test/p03.test.mjs test/conversation.test.mjs`. Use `node test/ux-prepare.mjs <fresh-output-directory>` and the documented desktop smoke environment variables to run the native fixture. Use `RIVYTT_SIDEBAR_APP_ROOT` and `RIVYTT_SIDEBAR_QA` with `test/sidebar-ui.cjs` for the rapid-toggle fixture. These paths use isolated data and never require normal account credentials.
+
+Version 0.9.1 remains installed for binary rollback. Conversation archive version 1, account storage and optional local preferences remain compatible. No project or account migration is performed. Existing untracked architecture planning documents remain outside implementation commits. IPShakti was not inspected, indexed, tested or changed.

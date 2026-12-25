@@ -27,6 +27,8 @@ The [AI orchestrator visual reference](orchestrator-visual-reference.md) include
 
 ## Created concept assets
 
+- [Approved Orchestrator-inspired workspace](assets/rivytt-orchestrator-approved.png): created with the built-in image generator using the official references and Rivytt's existing logo. Approved as a layout reference. Example task names, counts and results in the image are illustrative; the implementation derives its data from actual conversation and run records. This concept image is documentation only and is not bundled into the application UI.
+
 - [Glass mark](assets/rivytt-glass-mark-concept.png): created with built-in imagegen, requested transparent background. Bundled as the interface raster mark. It is not a final vector or replacement Windows shell icon.
 - [Conversation workspace reference](assets/conversation-workspace-reference.png): the second generated mockup, retained as the layout reference. Features in this image are proposed UI, not proof of implemented functionality.
 

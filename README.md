@@ -1,6 +1,6 @@
 # Rivytt
 
-Rivytt 0.9.1 is a Windows desktop workspace for scoped coding plans, isolated execution, and verified results. Projects group their tasks in a searchable sidebar. Resizable panels and a compact composer keep the work central. Before discussing an existing project without approved context, Rivytt offers local file suggestions or an explicit conversation without files. Source previews, recipient-bound approval, citations, revocation and stale-source rejection remain enforced. Qualified Codex discussion threads support provisional live replies, connection reuse and discovered model controls. Both Codex and Google responses can be interrupted. Build an offline browser app in an empty folder, or work on an existing project. A repository is optional. Source Control supports staging, commits, branches, push, fetch, and fast-forward pull. Cloud work uses your Google login through Antigravity or your ChatGPT login through Codex, without an API key. Antigravity works without a Codex account or executable.
+Rivytt 0.10.0 is a Windows desktop workspace for scoped coding plans, isolated execution, and verified results. Its approved conversation layout combines searchable project tasks, central Chat/Changes/Checks views, and a Summary/Files/Browser inspector. A task board, back/forward navigation, local file previews and recorded work summaries keep progress inspectable. Before discussing an existing project without approved context, Rivytt offers local file suggestions or an explicit conversation without files. Source previews, recipient-bound approval, citations, revocation and stale-source rejection remain enforced. Qualified Codex discussion threads support provisional live replies, connection reuse and discovered model controls. Both Codex and Google responses can be interrupted. Build an offline browser app in an empty folder, or work on an existing project. A repository is optional. Source Control supports staging, commits, branches, push, fetch, and fast-forward pull. Cloud work uses your Google login through Antigravity or your ChatGPT login through Codex, without an API key. Antigravity works without a Codex account or executable.
 
 Open the Rivytt desktop shortcut, or `dist/Rivytt/Rivytt.exe`. Build with `npm.cmd run desktop:build`; install with `dist/Install-Rivytt.ps1`.
 
@@ -14,6 +14,7 @@ Open the Rivytt desktop shortcut, or `dist/Rivytt/Rivytt.exe`. Build with `npm.c
 - [P02 connections, interruption and verification](docs/p02-verification.md)
 - [P03 source approval, citations and verification](docs/p03-verification.md)
 - [Workspace usability changes and verification](docs/workspace-ux-verification.md)
+- [Approved mockup implementation and verification](docs/mockup-ui-verification.md)
 - [AI orchestrator visual reference with images](docs/design/orchestrator-visual-reference.md)
 - [Project specification](ORCHESTRATOR_PROJECT_SPEC.md)
 
