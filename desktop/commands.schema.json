@@ -124,5 +124,486 @@
         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       }
     }
+  },
+  "context-state": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "action",
+      "id"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "action": {
+        "const": "context-state"
+      },
+      "profile": {
+        "type": "string",
+        "maxLength": 128
+      }
+    }
+  },
+  "context-index": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "action",
+      "id",
+      "requestId"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "action": {
+        "const": "context-index"
+      },
+      "requestId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "query": {
+        "type": "string",
+        "maxLength": 4096
+      }
+    }
+  },
+  "context-suggest": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "action",
+      "id",
+      "requestId"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "action": {
+        "const": "context-suggest"
+      },
+      "requestId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "query": {
+        "type": "string",
+        "maxLength": 4096
+      }
+    }
+  },
+  "context-preview": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "action",
+      "id",
+      "requestId",
+      "range"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "action": {
+        "const": "context-preview"
+      },
+      "requestId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "range": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "startLine": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "endLine": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "wholeFile": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 180
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 8192
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0
+          },
+          "fileHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "rangeHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "policyHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "fileBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalLines": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  },
+  "context-cancel": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "action",
+      "id",
+      "requestId"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "action": {
+        "const": "context-cancel"
+      },
+      "requestId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      }
+    }
+  },
+  "context-citation": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "action",
+      "id",
+      "messageId",
+      "sourceId"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "action": {
+        "const": "context-citation"
+      },
+      "messageId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "sourceId": {
+        "type": "string",
+        "pattern": "^S[1-9][0-9]?$"
+      }
+    }
+  },
+  "context-revoke": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "action",
+      "id"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "action": {
+        "const": "context-revoke"
+      },
+      "excluded": {
+        "type": "array",
+        "maxItems": 200,
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      }
+    }
+  },
+  "context-approve": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "action",
+      "id",
+      "profile",
+      "revision",
+      "selection"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "action": {
+        "const": "context-approve"
+      },
+      "profile": {
+        "type": "string",
+        "maxLength": 128
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "selection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ranges"
+        ],
+        "properties": {
+          "ranges": {
+            "type": "array",
+            "maxItems": 24,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path",
+                "startLine",
+                "endLine",
+                "fileHash",
+                "rangeHash"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "startLine": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "endLine": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "wholeFile": {
+                  "type": "boolean"
+                },
+                "id": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "reason": {
+                  "type": "string",
+                  "maxLength": 180
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 8192
+                },
+                "score": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "fileHash": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "rangeHash": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "policyHash": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "fileBytes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "totalLines": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "excluded": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "wholeFiles": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "context": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "action",
+      "id",
+      "selection"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "action": {
+        "const": "context"
+      },
+      "profile": {
+        "type": "string",
+        "maxLength": 128
+      },
+      "selection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "readPaths",
+          "writePaths",
+          "newPaths",
+          "checks"
+        ],
+        "properties": {
+          "readPaths": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          "writePaths": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          "newPaths": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          "checks": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          "allowDelete": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
   }
 }

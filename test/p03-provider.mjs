@@ -8,5 +8,6 @@ else if(process.argv.includes('app-server'))createInterface({input:process.stdin
 else{
  let input='';for await(const chunk of process.stdin)input+=chunk;
  writeFileSync(capture,input);
- for(const value of [{type:'thread.started'},{type:'turn.started'},{type:'item.completed',item:{id:'answer',type:'agent_message',text:JSON.stringify({answer:'Validation is in [S1](rivytt-source:S1).'})}},{type:'turn.completed'}])console.log(JSON.stringify(value));
+ const delay=process.argv.includes('--hold-revocation')&&input.includes('Hold while revoking')?10000:0;
+ setTimeout(()=>{for(const value of [{type:'thread.started'},{type:'turn.started'},{type:'item.completed',item:{id:'answer',type:'agent_message',text:JSON.stringify({answer:'Validation is in [S1](rivytt-source:S1).'})}},{type:'turn.completed'}])console.log(JSON.stringify(value));},delay);
 }

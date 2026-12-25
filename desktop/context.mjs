@@ -76,7 +76,7 @@ export function suggestRanges(project,query,excluded=[]){
   const index=contextIndex(project,excluded),words=[...new Set(String(query).toLowerCase().match(/[a-z][a-z0-9_]{2,}/g)||[])].filter(word=>!['the','and','with','where','does','this','happens','please'].includes(word)).slice(0,24);
   const overview=/\b(project|codebase|repository|app)\b/i.test(query)&&/\b(about|overview|summari[sz]e|explain|purpose|what)\b/i.test(query);
   const overviewRank=path=>/(^|\/)readme(?:\.[^/]*)?$/i.test(path)?24:/(^|\/)(package\.json|pyproject\.toml|pom\.xml|cargo\.toml|go\.mod)$/i.test(path)?20:/(^|\/)(main|app|index)\.[^/]+$/i.test(path)?12:0;
-  const candidates=index.files.filter(entry=>/\.(?:[cm]?[jt]sx?|py|rs|go|css|html|md|json|toml|xml|mod)$/.test(entry.path)).map(entry=>({...entry,score:words.reduce((n,word)=>n+(entry.path.toLowerCase().includes(word)?8:0),0)+(overview?overviewRank(entry.path):0)})).sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path)).slice(0,contextLimits.searchFiles);
+  const candidates=index.files.filter(entry=>/\.(?:[cm]?[jt]sx?|py|rs|go|css|html|md|json|toml|xml|mod)$/i.test(entry.path)).map(entry=>({...entry,score:words.reduce((n,word)=>n+(entry.path.toLowerCase().includes(word)?8:0),0)+(overview?overviewRank(entry.path):0)})).sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path)).slice(0,contextLimits.searchFiles);
   const ranges=[];let searchedBytes=0,skippedFiles=0;
   for(const entry of candidates){
     if(searchedBytes+entry.bytes>contextLimits.searchBytes){skippedFiles++;continue;}searchedBytes+=entry.bytes;

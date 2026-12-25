@@ -1,0 +1,8 @@
+[
+  {"name": "overview", "query": "What is this project about?", "files": {"README.md": "# Tasks\nA local task manager.\n", "package.json": "{\"name\":\"tasks\"}", "app.js": "export const app = true;"}, "expected": "README.md", "line": 2},
+  {"name": "validation", "query": "Where does email validation happen?", "files": {"src/email.ts": "export function validateEmail(email) { return email.includes('@'); }", "test/email.test.ts": "// independent email check"}, "expected": "src/email.ts", "line": 1},
+  {"name": "dependencies", "query": "Which dependencies are used?", "files": {"package.json": "{\"dependencies\":{\"example\":\"1.0.0\"}}", "src/main.ts": "export const main = true;"}, "expected": "package.json", "line": 1},
+  {"name": "symbol", "query": "How does parseInvoice calculate tax?", "files": {"src/billing.ts": "export function parseInvoice(value) { return calculateTax(value); }", "test/billing.test.ts": "// independent billing check"}, "expected": "src/billing.ts", "line": 1},
+  {"name": "configuration", "query": "Where is the retry timeout configured?", "files": {"config/retry.json": "{\"timeout\":3000}", "src/request.ts": "export const request = true;"}, "expected": "config/retry.json", "line": 1},
+  {"name": "uppercase-extension", "query": "Where is greeting generated?", "files": {"src/HELLO.TS": "export function greeting() { return \"Hello\"; }", "README.md": "# Example"}, "expected": "src/HELLO.TS", "line": 1}
+]
