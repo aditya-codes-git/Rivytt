@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, fork } from 'node:child_process';
 import { mkdtempSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
@@ -67,4 +67,23 @@ test('source approval cannot move to a different profile with the same account i
   const api = workspace({ conversations, profiles: () => ({ one: { account: 'fixture' }, two: { account: 'fixture' } }),
     operation: () => { throw Error('Source must never be dispatched'); } });
   await assert.rejects(api({ version: 1, action: 'send', id: row.id, requestId: randomUUID(), profile: 'two', mode: 'ask', text: 'Question' }), /Approve context/);
+});
+
+test('disabling connected turns still runs the existing buffered CLI route', { timeout: 15000 }, async t => {
+  const root = mkdtempSync(resolve('.desktop/p02-fallback-'));
+  const child = fork(resolve('desktop/operation.mjs'), [], { execArgv: [], windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+  t.after(() => { if (child.connected) child.disconnect(); child.kill(); });
+  const result = await new Promise((resolveResult, reject) => {
+    child.once('error', reject);
+    child.on('message', reply => {
+      if (reply.error) reject(Error(reply.error));
+      else if (reply.result) resolveResult(reply.result);
+    });
+    child.send({ action: 'chat', persistent: false, native: false, repository: root,
+      profile: { home: root, credentials: 'file', account: createHash('sha256').update('fixture@example.invalid').digest('hex'),
+        launcher: { executable: process.execPath, args: [resolve('test/p03-provider.mjs'), join(root, 'capture.txt')] } },
+      messages: [{ role: 'user', text: 'Explain the fixture' }], selection: { readPaths: [], writePaths: [] } });
+  });
+  assert.match(result.answer, /Validation/);
+  assert.equal(result.session, undefined);
 });

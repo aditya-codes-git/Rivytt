@@ -29,7 +29,7 @@ Historical P02 live records include qualified Codex cold/warm/interrupt and a la
 **Next work order**
 
 1. P01 residual diagnostics and native replay are complete in 0.10.3. Preserve the [completion evidence](p01-completion.md) and existing presentation/timing checks.
-2. Close P02 residual race tests and add C1 command schemas incrementally. Keep existing qualified Codex host and Google fallback.
+2. P02 residual races and the first versioned command family are complete in 0.10.4. Preserve the [completion evidence](p02-completion.md), qualified host and Google fallback.
 3. Close P03 current-build context demo and benchmark evidence. Proceed to P04 after consent and recipient checks pass.
 4. Implement P04–P09 as the remaining product path. Carry forward reusable Git, scheduler, starter and delivery code.
 5. Keep P10–P13 optional. Recurrence can use proven scheduler primitives without requiring unrelated extension features.
@@ -63,6 +63,8 @@ Research placement is explicit. Early event handoff and diagnostics belong to P0
 **Handoff** Shell, desktop/ui/src/{main.tsx,theme.css}, desktop/main.cjs, desktop/operation.mjs. Add C2 timestamps and safe message view. Preserve plain-text copy. Roll back to escaped text. Excludes provider streaming.
 
 ## P02 · Know who is working and stop a turn
+
+**Completion** Residual work shipped in 0.10.4. Versioned command validation, account/option races, single-send admission, exact-profile consent, Stop and Google-only packaged demos passed. See [P02 completion record](p02-completion.md). Next implementation work is P03 residual scope.
 
 **Entry** P01. **F02 F03 F04 F30.** Separate provider latency from display and identity checks. L / high protocol risk / limited live probes.
 
