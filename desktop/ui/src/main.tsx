@@ -112,17 +112,25 @@ function App() {
   useEffect(()=>{void job('Opening workspace…',async()=>{await refreshList();const accounts=await api.profiles();setProfiles(accounts);if(accounts.length===1)setProfile(accounts[0].id);});},[]);
   useEffect(()=>{
     const watcher=watchTranscript(()=>selected.current,(id,cursor)=>call('transcript-sync',{id,cursor}),setConversation);
-    const unsubscribe=api.onConversationChanged?.(watcher.changed);
+    const unsubscribe=api.onConversationChanged?.(id=>{
+      if(id==='!core-paused')setNotice('Recovery paused after repeated Core exits. Restart Rivytt.');
+      else if(id==='!core-restarting')setNotice('Core reconnecting. Inspect Recovery in Checks before retrying.');
+      else watcher.changed(id);
+    });
     return()=>{watcher.stop();unsubscribe?.();};
   },[]);
   useEffect(()=>{const stable=Boolean(run&&(run.git?.published||run.git?.cancelled||['failed','unresolved','cancelled'].includes(run.state)||(!run.git&&run.state==='passed')));
     if(!conversation || (!conversation.hasRun && !conversation.busy && !loading) || (stable&&!loading))return;
     const id=conversation.id;let stopped=false,inFlight=false;
-    const timer=setInterval(async()=>{if(inFlight||stopped)return;inFlight=true;
+    let dirty=false;
+    const refresh=async()=>{if(stopped)return;if(inFlight){dirty=true;return;}inFlight=true;
       try{const current=await call<Conversation>('get',{id});if(stopped||selected.current!==id)return;setConversation(current);
         if(current.hasRun){const snapshot=await call<Run>('snapshot',{id});if(!stopped&&selected.current===id)setRun(snapshot);}
-      }catch(error){if(!stopped)setNotice(cleanError(error));}finally{inFlight=false;}
-    },1500);return()=>{stopped=true;clearInterval(timer);};
+      }catch(error){if(!stopped)setNotice(cleanError(error));}finally{inFlight=false;if(dirty&&!stopped){dirty=false;void refresh();}}
+    };
+    const unsubscribe=api.onConversationChanged?.(name=>{if(name==='!runtime'&&conversation.hasRun)void refresh();});
+    const timer=setInterval(refresh,api.onConversationChanged?5000:1500);
+    return()=>{stopped=true;clearInterval(timer);unsubscribe?.();};
   },[conversation?.id,conversation?.hasRun,conversation?.busy,Boolean(loading),run?.git?.published,run?.state]);
   useEffect(()=>{if(centerView!=='Chat'){setActivity(true);return;}if(nearBottom.current)scroller.current?.scrollTo({top:scroller.current.scrollHeight});else{if(scroller.current)scroller.current.scrollTop=chatScroll.current;setActivity(true);}},[centerView,conversation?.messages.length,run?.cursor,loading]);
   useEffect(()=>{document.documentElement.dataset.effects=effects?'on':'off';localStorage.setItem('rivytt-effects',effects?'on':'off');},[effects]);
@@ -204,7 +212,13 @@ function App() {
   const taskStatus=working?(sourceWorking?'Updating Source Control…':conversation?.busy?conversation.turn?.stage||'Working…':loading||'Working…'):conversation?.turn?.status==='interrupted'?'Response stopped':conversation?.turn?.status==='error'?'Needs attention':conversation?.hasRun&&run?runTitle(run):conversation?.turn?.status==='complete'?'Reply ready':'Ready';
   const terminal=Boolean(run?.git?.published||run?.git?.cancelled||run?.cancelledAt||run?.git?.verdict==='failed'||run?.git?.steps.some(step=>step.conflict)||['failed','unresolved','cancelled'].includes(run?.state||''));
   const changesPanel=<><h2>Changes & reviews</h2>{run?.git&&run.tasks.filter(task=>task.state==='passed').map(task=><Button className="review-task" key={task.id} icon="file" onClick={()=>void openReview(task.id)}>Review {task.id}</Button>)}{conversation?.plan?.plan?.tasks.map(task=><section className="change-task" key={task.id}><h3>{conversation.plan!.intents[task.id]?.goal||task.id}</h3>{task.edits?.map(edit=><details key={edit.path}><summary>{edit.path}</summary><h4>Committed content</h4><pre>{edit.before??'(new file)'}</pre><h4>Proposed content</h4><pre>{edit.after??'(delete)'}</pre></details>)}</section>)}{!conversation?.plan&&!run&&<Empty icon="file" title="No changes yet" text="Plans include exact file previews. Completed tasks expose commit-bound review packets."/>}</>;
-  const checksPanel=<><h2>Independent checks</h2>{conversation&&repo&&<PrivateCheck last={conversation.lastCheck} key={conversation.id} id={conversation.id} files={repo.files} checks={repo.checks}/>}{run?.attempts.map(attempt=><section className="check-result" key={attempt.id}><h3>{attempt.task}</h3>{attempt.checks?.map(check=><p key={check.id}><span className={`badge ${check.status}`}>{label(check.status)}</span> {check.id}{check.reason&&` · ${check.reason}`}</p>)}</section>)}{run?.git?.candidate&&<Button onClick={()=>void job('Verifying integration evidence…',async()=>{const id=conversation!.id,evidence=await call('gate',{id});if(selected.current===id)setGate(evidence);})}>Inspect integration evidence</Button>}{gate!==undefined&&<pre>{JSON.stringify(gate,null,2)}</pre>}{!run&&!repo?.checks.length&&<Empty icon="check" title="Evidence appears after execution" text="A plan is not proof. Independent checks and review receipts are shown here when recorded."/>}</>;
+  const [unknown,setUnknown]=useState<Array<{action:string;at:number}>>([]);
+  useEffect(()=>{
+    let active=true;setUnknown([]);
+    if(conversation&&centerView==='Checks')void call<typeof unknown>('recovery',{id:conversation.id}).then(items=>{if(active)setUnknown(items);},error=>{if(active)setNotice(cleanError(error));});
+    return()=>{active=false;};
+  },[conversation?.id,centerView]);
+  const checksPanel=<><h2>Independent checks</h2>{!!unknown.length&&<section role="status"><h3>Recovery · inspect before retrying</h3><p>These operations have no confirmed outcome. Check your files and run history. Rivytt will not retry them automatically.</p>{unknown.map((item,i)=><p key={i}>{item.action} · {new Date(item.at).toLocaleString()}</p>)}</section>}{conversation&&repo&&<PrivateCheck last={conversation.lastCheck} key={conversation.id} id={conversation.id} files={repo.files} checks={repo.checks}/>}{run?.attempts.map(attempt=><section className="check-result" key={attempt.id}><h3>{attempt.task}</h3>{attempt.checks?.map(check=><p key={check.id}><span className={`badge ${check.status}`}>{label(check.status)}</span> {check.id}{check.reason&&` · ${check.reason}`}</p>)}</section>)}{run?.git?.candidate&&<Button onClick={()=>void job('Verifying integration evidence…',async()=>{const id=conversation!.id,evidence=await call('gate',{id});if(selected.current===id)setGate(evidence);})}>Inspect integration evidence</Button>}{gate!==undefined&&<pre>{JSON.stringify(gate,null,2)}</pre>}{!run&&!repo?.checks.length&&<Empty icon="check" title="Evidence appears after execution" text="A plan is not proof. Independent checks and review receipts are shown here when recorded."/>}</>;
   return <div className="app" data-view={centerView} data-navigation-open={compact&&navigationOpen} style={{'--saved-nav-width':navigationWidth+'px','--saved-detail-width':detailsWidth+'px'} as React.CSSProperties} data-resizing={resizing} data-wide={wide} data-inspector={inspector} data-sidebar-collapsed={sidebarCollapsed} data-sidebar-view={sidebarView}>
     <a className="skip" href="#composer">Skip to message</a>
     <header className="topbar"><div className="top-actions"><Button className="icon-only" icon="panel" aria-label={(compact?navigationOpen:!sidebarCollapsed)?'Collapse sidebar':'Expand sidebar'} aria-expanded={compact?navigationOpen:!sidebarCollapsed} aria-controls="project-sidebar" onClick={toggleNavigation}/><Button className="icon-only" icon="back" aria-label="Previous task" disabled={working||history.current.at<=0} onClick={()=>void moveHistory(-1)}/><Button className="icon-only" icon="forward" aria-label="Next task" disabled={working||history.current.at>=history.current.ids.length-1} onClick={()=>void moveHistory(1)}/></div><Button className="icon-only" icon="menu" aria-label="Application menu" onClick={()=>void job('Opening menu…',()=>api.applicationMenu())}/><div className="topbar-spacer"/><Button className="icon-only" icon="panel" hidden={centerView==='Board'} aria-label={inspector?'Hide inspector':'Show inspector'} aria-expanded={inspector} aria-controls="workspace-inspector" onClick={()=>{setNavigationOpen(false);if(compact)setSidebarView('projects');setInspector(previous=>!previous);}}/></header>

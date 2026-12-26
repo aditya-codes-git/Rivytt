@@ -16,7 +16,7 @@ const root = join(__dirname, '..');
 const startPage = pathToFileURL(join(__dirname, 'welcome.html')).href;
 const workspacePage = pathToFileURL(join(__dirname, 'renderer', 'index.html')).href;
 const workspaceSmoke = Boolean(process.env.RIVYTT_DESKTOP_SMOKE && process.env.RIVYTT_WORKSPACE_SMOKE === '1');
-let window, runtime, origin, quitting = false, switching = false;
+let core,window, runtime, origin, quitting = false, switching = false;
 let selectedRepository, selectedPolicy, selectedDraft, operationBusy = false;
 let runStore, login, activeSelection, conversations, activeOperation;
 const selections = new Map();
@@ -86,6 +86,9 @@ async function open(kind, path, title, embedded = false) {
     await closeRuntime();
     runtime = child;
     origin = address;
+    child.on('message',message=>{
+      if(child===runtime&&message?.changed&&!window.isDestroyed())window.webContents.send('desktop:conversation-changed','!runtime');
+    });
     child.once('exit', () => {
       if (runtime !== child || quitting) return;
       runtime = undefined;
@@ -294,7 +297,7 @@ function registerDesktopActions() {
       }catch{current.state='failed';}
     });return {state:current.state};
   });
-  const workspace = createWorkspace({ conversations, runStore, operation, open, profiles: () => profiles,
+  const workspace = createWorkspace({ core, conversations, runStore, operation, open, profiles: () => profiles,
     retireContext:id=>{for(const [key,entry]of chatHosts){if(entry.sessionId===id){clearTimeout(entry.timer);entry.retiring=true;if(entry.child.connected)entry.child.send({control:'close'},()=>{});}}},
     onChange:id=>{if(!window.isDestroyed())window.webContents.send('desktop:conversation-changed',id);},
     previewApp: bundle => previewService.previewApp(BrowserWindow,bundle),
@@ -418,6 +421,20 @@ function registerDesktopActions() {
     if (chosen.canceled) return null;
     const path = chosen.filePaths[0];
     const verified = await operation({ action: 'verify-backup', path });
+    if(verified.kind==='scheduler'){
+      const choice=await dialog.showMessageBox(window,{type:'question',message:'Where should this scheduler backup be restored?',
+        detail:'Only completed, passing schedules may be restored separately. Active work and Git publication stay bound to the original location.',
+        buttons:['Choose a new folder','Original location','Cancel'],defaultId:2,cancelId:2});
+      if(choice.response===2)return null;
+      if(choice.response===0){
+        const target=await dialog.showOpenDialog(window,{title:'Choose a folder for the restored schedule',properties:['openDirectory']});
+        if(target.canceled)return null;
+        const destination=join(target.filePaths[0],'Rivytt-restored-'+randomUUID()+'.sqlite');
+        await operation({action:'restore',path,destination,copyCompleted:true});
+        runStore.remember('db',destination,'Restored schedule');
+        return {restored:true};
+      }
+    }
     if (existsSync(verified.original)) throw new Error('The original run still exists. Restore only replaces missing state; no files were changed.');
     const approval = await dialog.showMessageBox(window, { type: 'question', message: 'Restore this verified backup?',
       detail: verified.files + ' files will return to ' + verified.original + '. Git publication will require fresh approval.',
@@ -505,6 +522,9 @@ function registerDesktopActions() {
 
 async function start() {
   mkdirSync(app.getPath('userData'), { recursive: true });
+  core=require('./core-supervisor.cjs')(node,app.getPath('userData'),paused=>{
+    if(window&&!window.isDestroyed())window.webContents.send('desktop:conversation-changed',paused?'!core-paused':'!core-restarting');
+  });
   runStore = new RunStore(join(app.getPath('userData'), 'recent-runs.json'));
   conversations = new Conversations(join(app.getPath('userData'), 'conversations-v1.json'));
   for (const row of conversations.rows.filter(item => item.pendingSubmission && !item.run)) {
@@ -578,11 +598,18 @@ async function start() {
     { label: 'View', submenu: [{ role: 'reload' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }] },
   ]));
   window.setMenuBarVisibility(false);
+  window.on('close',event=>{
+    if(quitting||smokeFile||(!operationBusy&&!runtime))return;
+    const index=dialog.showMessageBoxSync(window,{type:'question',message:'Keep Rivytt running?',
+      detail:'Keep work running in the background and reopen from the Rivytt shortcut. Quitting interrupts active tools. Uncertain operations need inspection.',
+      buttons:['Keep running','Quit Rivytt','Cancel'],defaultId:0,cancelId:2});
+    if(index!==1){event.preventDefault();if(index===0)window.hide();}
+  });
   window.on('closed', () => app.quit());
   await window.loadFile(join(__dirname, smokeFile && !workspaceSmoke ? 'welcome.html' : 'renderer/index.html'));
   if(smokeFile&&workspaceSmoke&&setupSmoke?.ux){await require('./ux-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app,dialog});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.repairDemo){await require('./repair-smoke.cjs')({window,smokeFile,app,dialog,kind:setupSmoke.kind,id:setupSmoke.id});return;}
-  if(smokeFile&&workspaceSmoke&&setupSmoke?.restrictedCheck){await require('./check-smoke.cjs')({window,smokeFile,app,positive:setupSmoke.positive});return;}
+  if(smokeFile&&workspaceSmoke&&setupSmoke?.restrictedCheck){await require('./check-smoke.cjs')({window,smokeFile,app,positive:setupSmoke.positive,core,recovery:setupSmoke.recovery,task:conversations.rows[0]?.id});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.p03){await require('./p03-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.p02){await require('./p02-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app,chatHosts});return;}
   if (smokeFile && workspaceSmoke) { await require('./workspace-smoke.cjs')({ window, dialog, smokeFile, setupSmoke, conversations, closeRuntime, app }); return; }
@@ -737,6 +764,7 @@ app.on('before-quit', event => {
   diagnostics.lifecycle('shell-quit');
   event.preventDefault();
   quitting = true;
+  core?.close();
   stopLogin();
   for(const entry of chatHosts.values())clearTimeout(entry.timer);
   for(const child of ownedChatHelpers){

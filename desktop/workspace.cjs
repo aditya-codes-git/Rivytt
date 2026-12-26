@@ -9,6 +9,7 @@ const recipientFor=(id,profile)=>({id,name:profile.name||'Selected account',gene
 module.exports = function workspace(services) {
   const { conversations, runStore, operation, profiles } = services;
   const reviewPages=require('./review-pages.cjs')();
+  const effect=(row,action,run)=>services.core?services.core.effect(row.id,action,run):run();
   const reviews=new Map(), checks=new Map();
   const busy = new Set();
   const preparing = new Set();
@@ -65,6 +66,7 @@ module.exports = function workspace(services) {
       return view(row);
     }
     const row = conversations.get(input.id);
+    if(action==='recovery')return services.core?.inspect(row.id)??[];
     if(action==='check-stop'){
       reviews.delete(row.id);checks.get(row.id)?.abort();return {stopping:checks.has(row.id)};
     }
@@ -175,7 +177,8 @@ module.exports = function workspace(services) {
             command === 'push' ? `${status.branch} to ${target || 'selected remote'}, branch ${input.branch || status.branch}. No force push.`
               : command === 'discard' ? `${input.path}. A recoverable file backup is saved before discarding.` : 'Working tree must be clean. Diverged history will be left unchanged.')) return { ...status, cancelled: true };
         }
-        const result = await operation({ action: 'source-control', repository: row.project, input: request, projects: services.projects });
+        const execute=()=>operation({ action:'source-control',repository:row.project,input:request,projects:services.projects });
+        const result=readOnly?await execute():await effect(row,'source-control',execute);
         if (!readOnly) for (const other of conversations.rows.filter(other => other.project === row.project && !other.run)) {
           other.draft = undefined; other.revision++; delete other.contextSuggestion;
           other.projectKind = result.git && !result.unborn ? 'git' : 'folder';
@@ -194,8 +197,8 @@ module.exports = function workspace(services) {
         const restore = action === 'folder-restore';
         if (!await services.confirm(restore ? 'Restore folder files from backup?' : 'Apply verified changes to your folder?',
           `Commit ${commit}. Changed files are checked against the saved snapshot. Concurrent edits are preserved; backups stay in Rivytt data.`)) return view(row);
-        const result = await operation({ action: 'folder-apply', directory: row.folderRun, path: row.run.path,
-          repository: row.project, commit, restore });
+        const result = await effect(row,action,()=>operation({ action: 'folder-apply', directory: row.folderRun, path: row.run.path,
+          repository: row.project, commit, restore }));
         conversations.message(row, 'system', `${restore ? 'Restored folder backup' : 'Applied verified folder changes'} (${result.files} files). Backup: ${result.backup}`, 'action');
         return view(row);
       } finally { projectBusy.delete(row.project); busy.delete(row.id); }
@@ -367,7 +370,7 @@ module.exports = function workspace(services) {
           ...(row.draft.folderDirectory && { folderDirectory: row.draft.folderDirectory }) };
         conversations.save();
         let run;
-        try { run = await operation({ action: 'submit-draft', file: row.draft.file, directory: row.draft.directory }); }
+        try { run = await effect(row,'submit-draft',()=>operation({ action: 'submit-draft', file: row.draft.file, directory: row.draft.directory })); }
         catch (error) {
           let recovered;
           try { recovered = await operation({ action: 'run-info', path: row.pendingSubmission.path }); } catch { throw error; }
@@ -388,7 +391,8 @@ module.exports = function workspace(services) {
       const publication = ['approve','reject'].includes(input.control);
       if ((publication || input.control === 'cancel') && !await services.confirm(publication ? 'Confirm private publication decision?' : 'Cancel unfinished work?',
         publication ? 'This applies only to the exact verified commit displayed. Your checkout is preserved.' : 'Unfinished work will be fenced. Accepted evidence remains available.')) return view(row);
-      await runtime(row, '/control/' + input.control, publication ? { commit: input.commit } : {});
+      const control=()=>runtime(row,'/control/'+input.control,publication?{commit:input.commit}:{});
+      if(publication)await effect(row,'publication-'+input.control,control);else await control();
       conversations.message(row, 'system', { start: 'Execution requested.', pause: 'New tasks paused.', resume: 'Resume requested.', cancel: 'Cancellation requested.', approve: 'Exact-commit publication approval recorded.', reject: 'Publication rejected.' }[input.control], 'action');
       return view(row);
     }

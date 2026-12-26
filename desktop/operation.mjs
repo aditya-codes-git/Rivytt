@@ -156,7 +156,7 @@ process.on('message', async message => {
       const archive = readArchive(message.path);
       result = { original: archive.manifest.original, kind: archive.manifest.kind, files: archive.manifest.files.length, bytes: archive.bytes };
     } else if (message.action === 'restore') {
-      result = restoreArchive(message.path, message.destination);
+      result = restoreArchive(message.path, message.destination,message.copyCompleted===true);
     } else if (message.action === 'browser-preview') {
       const run = readGitRun(message.path), journal = new IntegrationJournal(message.path), git = new Git(message.path, run.git, run.stamp);
       try {

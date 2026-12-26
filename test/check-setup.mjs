@@ -10,5 +10,5 @@ if(positive)writeFileSync(join(project,'long.test.cjs'),"setInterval(()=>console
 writeFileSync(join(project,'sample.test.cjs'),positive?"console.log('sample-passed')":"throw Error('No execution expected')");
 writeFileSync(join(data,'profiles.json'),'{}');
 new Conversations(join(data,'conversations-v1.json')).create(project);
-writeFileSync(join(directory,'setup.json'),JSON.stringify({restrictedCheck:true,positive}));
+writeFileSync(join(directory,'setup.json'),JSON.stringify({restrictedCheck:true,positive,recovery:process.argv.includes('--recovery')}));
 console.log(directory);

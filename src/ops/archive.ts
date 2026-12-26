@@ -241,11 +241,19 @@ export function readArchive(input: string) {
   return { archive, contents, manifest, bytes };
 }
 
-export function restoreArchive(input: string, destination: string) {
+export function restoreArchive(input: string, destination: string, copyCompleted = false) {
   const { contents, manifest, bytes } = readArchive(input);
   const target = canonicalDestination(destination);
   const git = manifest.kind === 'git';
-  if (!samePath(target, manifest.original) || existsSync(target) || (!git && existsSync(target + '-wal'))
+  if(copyCompleted){
+    if(git||samePath(target,manifest.original))throw new InvalidInput('Choose a separate location for a completed scheduler backup');
+    const db=new DatabaseSync(own(contents,'journal.sqlite'),{readOnly:true});
+    try{
+      if(!db.prepare('SELECT 1 FROM tasks LIMIT 1').get()||db.prepare("SELECT 1 FROM tasks WHERE state!='passed' LIMIT 1").get())
+        throw new InvalidInput('Only fully passed scheduler archives can be copied to another location');
+    }finally{db.close();}
+  }
+  if ((!copyCompleted&&!samePath(target, manifest.original)) || existsSync(target) || (!git && existsSync(target + '-wal'))
     || (!git && existsSync(target + '-shm'))) throw new InvalidInput('Restore requires the original, unoccupied state path');
   const entries = manifest.files.filter(entry => entry.path !== (git ? 'run.json' : 'journal.sqlite'));
   if (git) {

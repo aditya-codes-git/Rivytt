@@ -1,5 +1,5 @@
 const {writeFileSync}=require('node:fs');
-module.exports=async({window,smokeFile,app,positive})=>{
+module.exports=async({window,smokeFile,app,positive,core,recovery,task})=>{
   const evaluate=code=>window.webContents.executeJavaScript(code,true);
   async function wait(code){
     const until=Date.now()+15000;
@@ -13,6 +13,23 @@ module.exports=async({window,smokeFile,app,positive})=>{
     await wait('!!document.querySelector(".project-group nav button:enabled")');
     await evaluate('document.querySelector(".project-group nav button:enabled").click();true');
     await wait('!!document.querySelector(".private-check")');
+    if(recovery){
+      let count=0;
+      const start=performance.now();
+      window.hide();
+      await core.effect(task,'folder-apply',async()=>{
+        count++;const exited=require('node:events').once(core.process,'close');core.process.kill();await exited;
+      }).catch(()=>{});
+      await new Promise(resolve=>setTimeout(resolve,250));
+      if(count!==1||(await core.inspect(task)).length!==1)throw Error('Recovery replay mismatch');
+      await evaluate('document.querySelector("#main-tab-Checks").click();true');
+      await wait('document.body.innerText.includes("inspect before retrying")');
+      const elapsed=performance.now()-start;
+      await new Promise(resolve=>setTimeout(resolve,150));
+      writeFileSync(smokeFile+'.png',(await window.webContents.capturePage()).toPNG());
+      writeFileSync(smokeFile,JSON.stringify({passed:elapsed<1000,packaged:app.isPackaged,count,elapsed}));
+      core.close();app.exit(elapsed<1000?0:1);return;
+    }
     await evaluate('document.querySelector("#main-tab-Checks").click();true');
     const click=()=>evaluate('document.querySelector(".private-check button").click();true');
     const samples=[];
