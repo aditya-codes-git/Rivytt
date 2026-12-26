@@ -53,3 +53,5 @@ writeFileSync(join(target, 'release.json'), JSON.stringify({ format: 1, name: 'r
 const manifestHash = createHash('sha256').update(readFileSync(join(target, 'release.json'))).digest('hex');
 writeFileSync(join(output, 'Install-Rivytt.ps1'), readFileSync('desktop/install.ps1', 'utf8')
   .replace('__RIVYTT_MANIFEST_SHA256__', manifestHash));
+writeFileSync(join(output, 'Uninstall-Rivytt.ps1'), readFileSync('desktop/uninstall.ps1', 'utf8')
+  .replace('__RIVYTT_MANIFEST_SHA256__', manifestHash));
