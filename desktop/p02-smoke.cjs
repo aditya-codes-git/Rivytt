@@ -9,10 +9,21 @@ module.exports=async({window,smokeFile,setupSmoke,conversations,app,chatHosts})=
  const fill=async text=>{await evaluate(`(()=>{const t=document.querySelector('#composer');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(t,${JSON.stringify(text)});t.dispatchEvent(new Event('input',{bubbles:true}));return true;})()`);await new Promise(r=>setTimeout(r,50));await evaluate('document.querySelector(".composer-area").requestSubmit();document.querySelector(".composer-area").requestSubmit();true');};
  const capture=async name=>{await new Promise(r=>setTimeout(r,100));let timer;try{const image=await Promise.race([window.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Capture deadline')),5000);})]);writeFileSync(smokeFile+'.'+name+'.png',image.toPNG());}finally{clearTimeout(timer);}};
  const choose=async id=>{await evaluate('document.querySelector("#account").click();true');await wait('document.querySelector(".account-picker-panel")');await evaluate(`document.querySelector('[data-profile=${id}]').click();true`);};
- const audit=async name=>{await evaluate(readFileSync(setupSmoke.axePath,'utf8')+';true');const result=await evaluate('axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21aa"]}}).then(r=>({violations:r.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)})),incomplete:r.incomplete.length}))');audits.push({name,...result});assert.equal(result.violations.length,0,JSON.stringify(result));};
+ const audit=async name=>{await evaluate(readFileSync(setupSmoke.axePath,'utf8')+';true');const result=await evaluate('axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21aa"]}}).then(r=>({violations:r.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)})),incomplete:r.incomplete.length,manual:r.incomplete.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))}))');audits.push({name,...result});assert.equal(result.violations.length,0,JSON.stringify(result));};
  let firstThread;
  try{
   await wait('document.querySelector(".project-group nav button:not([disabled])")');await evaluate('document.querySelector(".project-group nav button:not([disabled])").click();true');await wait('!document.querySelector("#composer").disabled');
+  const press=async(keyCode,modifiers=[])=>{
+    for(const type of ['keyDown','keyUp'])window.webContents.sendInputEvent({type,keyCode,modifiers});
+    await evaluate('new Promise(resolve=>requestAnimationFrame(()=>resolve(true)))');
+  };
+  await press('K',['control']);
+  await wait('document.activeElement.id==="composer"');
+  await press('Tab');
+  assert.ok(await evaluate('document.activeElement!==document.body&&document.activeElement.id!=="composer"'));
+  await press('Tab',['shift']);
+  await wait('document.activeElement.id==="composer"');
+  phases.push('keyboard-compose-and-return');
   if(!setupSmoke.googleOnly){
   await choose('codex');await evaluate('document.querySelector("#mode").value="ask";document.querySelector("#mode").dispatchEvent(new Event("change",{bubbles:true}));true');
   if(setupSmoke.race){

@@ -15,7 +15,7 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage}:{profi
     if(event.key==='Escape'){event.stopPropagation();setOpen(false);trigger.current?.focus();}
     if(open&&['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();const buttons=[...root.current!.querySelectorAll<HTMLButtonElement>('[role=option]')];if(!buttons.length)return;const index=buttons.indexOf(document.activeElement as HTMLButtonElement);buttons[(index+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length].focus();}
   }}>
-    <button ref={trigger} id="account" type="button" className="account-picker-trigger" aria-haspopup="dialog" aria-expanded={open} aria-controls="account-picker-panel" disabled={disabled} onClick={()=>setOpen(!open)}>
+    <button ref={trigger} id="account" type="button" className="account-picker-trigger" aria-haspopup="dialog" aria-expanded={open} aria-controls={open?'account-picker-panel':undefined} disabled={disabled} onClick={()=>setOpen(!open)}>
       {selected&&<img src={'./providers/'+(selected.provider==='antigravity'?'google':'openai')+'.svg'} alt=""/>}<span>{selected?.name||'Choose AI account'}</span><DisclosureChevron className="account-chevron" expanded={open}/>
     </button>
     {open&&<div className="account-picker-panel" id="account-picker-panel" role="dialog" aria-label="Choose AI account">

@@ -24,7 +24,7 @@ function cli(args,{signal,stdin='',limit=131072,timeout=5000}={}){
     const chunks=[];let size=0,reason;
     function stop(message){reason??=message;child.kill();}
     const abort=()=>stop('Check cancelled');
-    const timer=setTimeout(()=>stop('Container operation timed out'),timeout);
+    const timer=setTimeout(()=>stop('Container '+args[0]+' timed out'),timeout);
     signal?.addEventListener('abort',abort,{once:true});
     for(const stream of [child.stdout,child.stderr])stream.on('data',chunk=>{
       size+=chunk.length;
@@ -42,7 +42,7 @@ function cli(args,{signal,stdin='',limit=131072,timeout=5000}={}){
   });
 }
 async function query(args,signal){
-  const {code,output}=await cli(args,{signal});
+  const {code,output}=await cli(args,{signal,timeout:12000});
   if(code!==0)throw Error(missing);
   return output.trim();
 }
@@ -139,7 +139,7 @@ async function container(payload,configId,signal,onCreated){
     '--memory=256m','--memory-swap=256m','--pids-limit=32','--cpus=1','--log-driver=none',
     ...(payload.archives?['--tmpfs','/tools:'+toolsMount]:[]),
     '--tmpfs','/work:'+profile.scratch,'--workdir=/work','--entrypoint',executable,image,
-    '-e','('+supervisor.toString()+')().catch(()=>process.exit(1))']);
+    '-e','('+supervisor.toString()+')().catch(()=>process.exit(1))'],signal);
   if(!/^[a-f0-9]{64}$/.test(id))throw Error('Invalid container identity');
   try{
     onCreated?.(id);
@@ -152,7 +152,7 @@ async function container(payload,configId,signal,onCreated){
       throw Error('Check exceeded limits or stopped unexpectedly');
     return {status:result.code===0?'exited':'failed',output:redact(result.output.replace(/[\x00-\x08\x0b-\x1f\x7f]/g,''))};
   }finally{
-    const removed=await cli(['rm','-f',id],{timeout:2200});
+    const removed=await cli(['rm','-f',id],{timeout:5000});
     if(removed.code!==0||removed.output.trim()!==id)throw Error('Container cleanup unconfirmed. Inspect '+id);
     release();
   }
