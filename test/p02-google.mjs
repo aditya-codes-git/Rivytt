@@ -6,4 +6,8 @@ for(const name of ['CODEX_HOME','OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KE
 let input='';for await(const chunk of process.stdin)input+=chunk;
 const count=(existsSync(state)?Number(readFileSync(state,'utf8')):0)+1;writeFileSync(state,String(count));
 console.log(JSON.stringify({event:'init',init:{permission_mode:'strict'}}));
-setTimeout(()=>console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify({answer:'Google fixture answer.'})}})),count===2?10000:700);
+if(process.argv.includes('--date')){
+ const after=count===1?'module.exports = year => year % 4 === 0;\n':'module.exports = year => year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);\n';
+ const task={id:'date',goal:'Fix leap year validation',acceptance:['Century boundary'],dependsOn:[],readPaths:['date.cjs'],checks:['date.test.cjs'],edits:[{path:'date.cjs',after}]};
+ console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify({version:1,questions:[],tasks:[task]})}}));
+}else setTimeout(()=>console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify({answer:'Google fixture answer.'})}})),count===2?10000:700);
