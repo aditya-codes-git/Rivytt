@@ -203,7 +203,7 @@ module.exports = function workspace(services) {
     if (action === 'snapshot') return runtime(row, '');
     if (action === 'preview-app') {
       if (!row.browserApp || !row.run || busy.has(row.id)) throw new Error('Select a verified browser app run');
-      const bundle = await operation({ action: 'browser-preview', path: row.run.path });
+      const bundle = await operation({ action: 'browser-preview', path: row.run.path,template:row.draft?.template,projects:services.projects });
       await services.previewApp(bundle); return view(row);
     }
     if(action==='review-page')return reviewPages.page(row.id,input.token,input.page);
@@ -229,7 +229,7 @@ module.exports = function workspace(services) {
     if (action === 'send') {
       if(input.model!==undefined&&(typeof input.model!=='string'||!/^[\w.-]{1,100}$/.test(input.model)))throw new Error('Invalid model selection');
       if(input.effort!==undefined&&(typeof input.effort!=='string'||!/^(none|minimal|low|medium|high|xhigh)$/.test(input.effort)))throw new Error('Invalid effort selection');
-      if (!['ask','plan','build','repair'].includes(input.mode) || typeof input.text !== 'string' || !input.text.trim() || input.text.length > 4096
+      if (!['ask','plan','build','repair','vite','http'].includes(input.mode) || typeof input.text !== 'string' || !input.text.trim() || input.text.length > 4096
         || !/^[0-9a-f-]{36}$/.test(input.requestId)) throw new Error('Enter a request up to 4096 characters');
       const commandDigest = createHash('sha256').update(JSON.stringify([input.mode,input.text.trim(),input.profile,input.model,input.effort,input.native])).digest('hex');
       const prior = row.messages.find(message => message.requestId === input.requestId);
@@ -240,13 +240,21 @@ module.exports = function workspace(services) {
       preparing.add(row.id);
       try {
       if (input.mode !== 'ask' && row.run) throw new Error('Start a new task to prepare another executable plan');
-      if (input.mode === 'build') {
+      const template=['vite','http'].includes(input.mode)?input.mode:undefined;
+      if (input.mode === 'build'||template) {
         const info = await operation({ action: 'repository', repository: row.project });
         if (!info.empty) throw new Error('Build browser app needs an empty folder. Use Plan change for an existing project.');
       }
       const profile = profiles()[input.profile];
       if (!profile && !input.proposal) throw new Error('Connect and select a Google or ChatGPT account first');
       const recipient=profile?recipientFor(input.profile,profile):undefined;
+      if(template){
+        if(process.env['RIVYTT_'+template.toUpperCase()+'_STARTER']==='0'||process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Template disabled');
+        if(!recipient)throw Error('Select a connected account.');
+        const detail=template==='vite'?'Download missing integrity-checked Vite packages from registry.npmjs.org. Build offline in Docker and test adding and saving a task in an isolated preview.':'Run a private Node HTTP server in Docker on an internal port. Check /health and / then stop it. No exposed port.';
+        if(!await services.confirm('Create '+(template==='vite'?'a Vite task list':'a Node JSON endpoint')+'?',detail+' Up to three requests to '+recipient.name+'. No changes to your folder until you apply.'))return view(row);
+        if(!profiles()[input.profile]||recipientFor(input.profile,profiles()[input.profile]).generation!==recipient.generation)throw Error('Account changed.');
+      }
       if(input.mode==='repair'){
         if(!recipient||!row.executionGrant||row.executionGrant.recipient.id!==input.profile||row.executionGrant.recipient.generation!==recipient.generation)
           throw Error('Approve execution context for this account before repair.');
@@ -318,7 +326,7 @@ module.exports = function workspace(services) {
           const goal = previousGoal ? previousGoal + '\nClarification: ' + input.text.trim() : input.text.trim();
           if (goal.length > 4096) throw new Error('Combined request exceeds 4096 characters. Start a focused new task.');
           const result = await operation({ action: 'draft', traceId:input.requestId, repository: row.project, goal, selection: row.selection,
-            profile,recipient,repair:input.mode==='repair',excluded:row.contextExcluded,executionGrant:row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, bootstrap: input.mode === 'build' },options);
+            profile,recipient,repair:input.mode==='repair',excluded:row.contextExcluded,executionGrant:row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template },options);
           if(turn.cancelled)throw new Error('Request interrupted');
           row.revision++; row.draft = { ...result, hash: digest(result.file) };
           pending.plan = { base: result.base, plan: result.plan, intents: result.intents, questions: result.questions };

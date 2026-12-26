@@ -45,23 +45,26 @@ async function query(args,signal){
   if(code!==0)throw Error(missing);
   return output.trim();
 }
-export function verifyContainer(info,id,configId){
+const toolsMount='rw,exec,nosuid,nodev,size=128m,uid=1000,gid=1000,mode=0700';
+export function verifyContainer(info,id,configId,vite=false){
   const h=info.HostConfig,c=info.Config;
   if(info.Id!==id||info.Image!==configId||info.State.Status!=='created'||c.User!==profile.user||
      c.Entrypoint?.[0]!==executable||!h.ReadonlyRootfs||h.Privileged||h.NetworkMode!=='none'||
      h.IpcMode!=='private'||h.PidMode||h.Binds?.length||h.Devices?.length||h.DeviceRequests?.length||
-     info.Mounts?.some(m=>m.Type!=='tmpfs'||m.Destination!=='/work')||
-     Object.keys(h.Tmpfs||{}).length!==1||h.Tmpfs['/work']!==profile.scratch||
+     info.Mounts?.some(m=>m.Type!=='tmpfs'||(m.Destination!=='/work'&&(!vite||m.Destination!=='/tools')))||
+     Object.keys(h.Tmpfs||{}).length!==(vite?2:1)||(vite&&h.Tmpfs['/tools']!==toolsMount)||h.Tmpfs['/work']!==profile.scratch||
      h.CapAdd?.length||!h.CapDrop?.includes('ALL')||!h.SecurityOpt?.some(x=>/^no-new-privileges(?::true)?$/.test(x))||
      h.Memory!==profile.memory||h.MemorySwap!==profile.memory||h.PidsLimit!==profile.pids||
      h.NanoCpus!==profile.cpus||h.LogConfig?.Type!=='none'||h.RestartPolicy?.Name!=='no')
     throw Error('Container isolation could not be verified');
 }
 // Only this fixed supervisor appears in container metadata. Project bytes travel over stdin.
-function supervisor(){
+async function supervisor(){
   const fs=require('node:fs'),{spawn}=require('node:child_process');
   setTimeout(()=>process.exit(124),30000).unref();
-  const input=JSON.parse(fs.readFileSync(0,'utf8'));
+  const chunks=[];
+  for await(const chunk of process.stdin)chunks.push(chunk);
+  const input=JSON.parse(Buffer.concat(chunks).toString());chunks.length=0;
   if(input.boundary){
     // A fixed child without Node permissions must still be contained by Linux.
     const assert=require('node:assert/strict');
@@ -81,6 +84,42 @@ function supervisor(){
     fs.mkdirSync(require('node:path').dirname(path),{recursive:true});
     fs.writeFileSync(path,text,{flag:'wx'});
   }
+  if(input.archives){
+    for(const [name,encoded] of input.archives){
+      const target='/tools/node_modules/'+name;
+      fs.mkdirSync(target,{recursive:true});
+      require('node:child_process').execFileSync('/bin/tar',['-xz','--strip-components=1','-C',target],{input:Buffer.from(encoded,'base64')});
+    }
+    const {build}=await import('/tools/node_modules/vite/dist/node/index.js');
+    const [result]=await build({configFile:false,envFile:false,publicDir:false,logLevel:'silent',root:'/work',
+      build:{write:false,minify:false,lib:{entry:'/work/main.ts',formats:['iife'],name:'App'}}});
+    if(result.output.length!==1||result.output[0].type!=='chunk')throw Error('Expected a single browser module');
+    console.log(JSON.stringify({js:result.output[0].code}));return;
+  }
+  if(input.http){
+    const token=require('node:crypto').randomUUID();
+    const child=spawn(process.execPath,['--permission','--allow-fs-read=/work','server.cjs'],{
+      env:{RIVYTT_NONCE:token,PORT:'0'},stdio:['ignore','pipe','ignore']});
+    let line='';
+    for await(const data of child.stdout){
+      line+=data;
+      if(line.length>256)throw Error('Startup overflow');
+      if(line.includes('\n'))break;
+    }
+    const port=Number(line.trim());
+    if(!Number.isInteger(port)||port<1||port>65535)throw Error('No port');
+    const responses=[];
+    for(const path of ['/health','/']){
+      const res=await fetch('http://127.0.0.1:'+port+path,{signal:AbortSignal.timeout(2500),redirect:'error'});
+      if(!res.ok||!res.headers.get('content-type')?.startsWith('application/json'))throw Error('Invalid endpoint');
+      let body='';
+      for await(const chunk of res.body){body+=Buffer.from(chunk).toString();if(body.length>8192)throw Error('Response overflow');}
+      const value=JSON.parse(body);
+      if(path==='/health'&&value.nonce!==token)throw Error('Wrong health nonce');
+      if(path==='/')responses.push(value);
+    }
+    child.kill('SIGKILL');console.log(JSON.stringify({response:responses[0]}));return;
+  }
   const child=spawn(process.execPath,['--permission','--allow-fs-read=/work','./'+check],{
     env:{PATH:'/usr/local/bin'},stdio:['ignore','inherit','inherit']});
   child.on('exit',code=>process.exit(code===0?0:1));
@@ -91,13 +130,14 @@ async function container(payload,configId,signal,onCreated){
   const id=await query(['create','--name',name,'--pull=never','-i','--network=none','--read-only',
     '--cap-drop=ALL','--security-opt=no-new-privileges','--ipc=private','--user',profile.user,
     '--memory=256m','--memory-swap=256m','--pids-limit=32','--cpus=1','--log-driver=none',
+    ...(payload.archives?['--tmpfs','/tools:'+toolsMount]:[]),
     '--tmpfs','/work:'+profile.scratch,'--workdir=/work','--entrypoint',executable,image,
-    '-e','('+supervisor.toString()+')()']);
+    '-e','('+supervisor.toString()+')().catch(()=>process.exit(1))']);
   if(!/^[a-f0-9]{64}$/.test(id))throw Error('Invalid container identity');
   try{
     onCreated?.(id);
     const info=JSON.parse(await query(['container','inspect',id],signal))[0];
-    verifyContainer(info,id,configId);
+    verifyContainer(info,id,configId,!!payload.archives);
     const result=await cli(['start','-ai',id],{stdin:JSON.stringify(payload),signal,timeout:35000,limit:profile.output});
     const state=JSON.parse(await query(['inspect','--format','{{json .State}}',id],signal));
     if(state.Status!=='exited'||state.OOMKilled||state.Error||state.ExitCode!==result.code||![0,1].includes(result.code))
@@ -159,4 +199,17 @@ export async function runCandidate(files,check,runtime,signal){
   const current=await diagnose(signal);
   if(current.environment!==runtime.environment)throw Error('Check environment changed.');
   return container({files,check},current.configId,signal);
+}
+
+export async function runTemplate(kind,files,archives,signal){
+  if(process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Docker checks disabled');
+  const {configId,environment}=await diagnose(signal);
+  const result=await container({files,http:kind==='http',archives:kind==='vite'?archives:undefined},configId,signal);
+  if(result.status!=='exited')return {ok:false,environment};
+  try{
+    const value=JSON.parse(result.output);
+    if(kind==='vite'&&typeof value.js==='string'&&Buffer.byteLength(value.js)<=8192)return {ok:true,environment,js:value.js};
+    if(kind==='http'&&Object.hasOwn(value,'response'))return {ok:true,environment,response:value.response};
+  }catch{}
+  return {ok:false,environment};
 }

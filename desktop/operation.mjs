@@ -27,6 +27,16 @@ import { channel } from 'node:diagnostics_channel';
 import { CodexSessionHost } from '../src/planner/session-host.ts';
 
 const timingStages=new Set(['auth-start','auth-ready','provider-start','provider-first-frame','provider-first-text','provider-complete','response-validated']);
+import {templates,templateScope,generateTemplate,buildTemplate} from './templates.mjs';
+let interaction;
+function interact(bundle){
+  return new Promise(resolve=>{
+    const id=randomUUID();
+    const timer=setTimeout(()=>{interaction=undefined;resolve(false);},12000);
+    interaction={id,finish:ok=>{clearTimeout(timer);interaction=undefined;resolve(ok===true);}};
+    emit({interaction:{bundle,id}});
+  });
+}
 let cancellation=new AbortController(),handling=false,currentTrace,native;
 const emit=value=>{if(process.connected)process.send({...value,traceId:currentTrace},()=>{});};
 let timingEnabled=false;
@@ -36,7 +46,8 @@ channel('rivytt.timing').subscribe(({stage})=>{
 
 process.on('disconnect',()=>{cancellation.abort();void native?.close();});
 process.on('message', async message => {
-  if(message?.control==='cancel'){if(!message.traceId||message.traceId===currentTrace)cancellation.abort();return;}
+  if(message?.control==='interaction'){if(interaction&&interaction.id===message.id)interaction.finish(message.ok);return;}
+  if(message?.control==='cancel'){if(!message.traceId||message.traceId===currentTrace)cancellation.abort();interaction?.finish(false);return;}
   if(message?.control==='close'){cancellation.abort();await native?.close();if(process.connected){await new Promise(resolve=>process.send({retired:true,quarantined:native?.unresolved===true},()=>resolve()));process.disconnect();}return;}
   if(handling){emit({error:'This provider host is busy'});return;}
   handling=true;cancellation=new AbortController();currentTrace=message.traceId;
@@ -153,12 +164,18 @@ process.on('message', async message => {
         if (!promotion?.done || gate?.verdict !== 'passed' || gate.commit !== promotion.new_oid || git.readRef(run.branch) !== promotion.new_oid) throw new Error('Publish the verified app before previewing');
         readEvidence(message.path, JSON.parse(gate.evidence));
         const files = git.files(promotion.new_oid);
-        result = Object.fromEntries(['index.html','styles.css','app.js'].map(path => {
+        const t=message.template&&templates[message.template];
+        result = Object.fromEntries((t?[t.entry]:['index.html','styles.css','app.js']).map(path => {
           const file = files.get(path); if (!file) throw new Error('Verified app file missing');
           const bytes = git.git(['cat-file','blob',file.oid]).stdout;
           if (bytes.length > 8192) throw new Error('App preview exceeds its file limit');
           return [path, new TextDecoder('utf8',{fatal:true}).decode(bytes)];
         }));
+        if(t){
+          const built=await buildTemplate(message.template,result[t.entry],message.projects,cancellation.signal);
+          if(!built.ok)throw Error('Published template failed preview verification.');
+          result=built.bundle;
+        }
       } finally { journal.close(); }
     } else if (message.action === 'profile') {
       const launcher = findCodex();
@@ -171,20 +188,27 @@ process.on('message', async message => {
       mkdirSync(directory, { recursive: true });
       const folder = projectRepository(message.repository).kind === 'folder';
       if (message.bootstrap && (!folder || !emptyProject(message.repository))) throw new Error('Browser app setup requires an empty folder. Existing files were preserved.');
-      const repo = discover(folder ? snapshotFolder(message.repository, directory, message.bootstrap ? starterSeeds : {}) : message.repository);
-      const inputScope = message.bootstrap ? starterScope() : message.selection ? guidedScope(message.selection) : message.scope;
+      const t=message.template&&templates[message.template];
+      const repo = discover(folder ? snapshotFolder(message.repository, directory, t?t.seeds:message.bootstrap ? starterSeeds : {}) : message.repository);
+      const inputScope = t?templateScope(t):message.bootstrap ? starterScope() : message.selection ? guidedScope(message.selection) : message.scope;
       const approvedScope = { ...inputScope, quality: inputScope.quality ?? {
         requirements: message.goal.match(/[\s\S]{1,1024}/g)?.filter(value => value.trim()) ?? [],
         contractChecks: inputScope.finalChecks, frozenPaths: [], maxRepairs: 3,
       } };
       const scope = parseScope(approvedScope, repo);
       const context={ ...planningContext(repo, message.goal, scope), conversation: message.history ?? [],
-        ...(message.bootstrap && { starterInstructions }) };
+        ...(message.bootstrap&&!t && { starterInstructions }) };
       const ask=async(input,signal)=>message.profile?.provider==='antigravity'
         ?(await generateGoogle({...input,instruction:'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.'},proposalSchema,message.profile.account,{launcher:message.profile.launcher,signal})).value
         :propose(input,undefined,{launcher:message.profile?.launcher,profile:message.profile,signal});
       let draft,repairBase;
-      if(message.repair){
+      if(t){
+        const generated=await generateTemplate({kind:message.template,context,ask,interact,directory:message.projects,
+          compile:proposal=>compileDraft(repo,message.goal,scope,proposal,message.profile.provider==='antigravity'?'antigravity-google':'codex-chatgpt'),
+          signal:AbortSignal.any([cancellation.signal,AbortSignal.timeout(210000)]),emit:repair=>emit({repair})});
+        draft=generated.draft;
+        writeNewJson(join(directory,'template-receipts.json'),generated.receipts);
+      }else if(message.repair){
         const {repair}=await import('./repair.mjs');
         const checked=await repair({message,repo,scope,context,ask,progress:repair=>emit({repair}),
           signal:AbortSignal.any([cancellation.signal,AbortSignal.timeout(210000)])});
@@ -198,7 +222,7 @@ process.on('message', async message => {
       const file = join(directory, 'draft.json');
       writeNewJson(file, draft);
       result = { file, directory, repairBase, base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions, request: draft.request,
-        ...(message.bootstrap && { browserApp: true }),
+        ...(message.bootstrap && { browserApp: true,template:message.template }),
         ...(folder && { folderDirectory: directory }) };
     } else if (message.action === 'submit-draft') {
       const draft = loadDraft(message.file);

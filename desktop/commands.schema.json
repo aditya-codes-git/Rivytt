@@ -36,7 +36,9 @@
           "ask",
           "plan",
           "build",
-          "repair"
+          "repair",
+          "vite",
+          "http"
         ]
       },
       "text": {

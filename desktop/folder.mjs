@@ -1,4 +1,4 @@
-import { existsSync, realpathSync, readdirSync, lstatSync, readFileSync, mkdirSync, writeFileSync, renameSync, unlinkSync, openSync, fsyncSync, closeSync, chmodSync } from 'node:fs';
+import { existsSync, realpathSync, readdirSync, lstatSync, readFileSync, mkdirSync, rmdirSync, writeFileSync, renameSync, unlinkSync, openSync, fsyncSync, closeSync, chmodSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { discover } from '../src/planner/repository.ts';
@@ -8,7 +8,9 @@ import { Git, findGit, inside } from '../src/git/repository.ts';
 import { readGitRun, IntegrationJournal } from '../src/git/state.ts';
 import { readEvidence } from '../src/git/quality.ts';
 import { gitLocation } from './source-control.mjs';
-import { starterSeeds } from './bootstrap.mjs';
+import { starterSeeds as offline } from './bootstrap.mjs';
+import {templates} from './templates.mjs';
+const starterSeeds={...offline,...templates.vite.seeds,...templates.http.seeds};
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const omittedDirectories = new Set(['.git','node_modules','dist','build','.desktop','.cache','.next','coverage','vendor','__pycache__','.venv']);
@@ -168,6 +170,23 @@ export function applyFolder(directory, state, project, commit, restore = false, 
       if (unchanged.some(file => current.files.get(file.path)?.oid !== file.oid)
         || [...current.files.keys()].some(path => !affected.has(path) && !unchanged.some(file => file.path === path))) throw new Error('Other folder source changed; application stopped');
     }
+    // Journal only directories we created. Never remove a pre-existing or replaced directory.
+    const directoryId=stat=>[stat.dev,stat.ino,stat.birthtimeNs].join(':');
+    if(!restore){
+      for(const row of record.rows){
+        if(row.after===null)continue;
+        const parts=row.path.split('/');
+        for(let i=1;i<parts.length;i++){
+          const path=parts.slice(0,i).join('/'),full=folderPath(project,path);
+          if(existsSync(full))continue;
+          mkdirSync(full);
+          const stat=lstatSync(full,{bigint:true});
+          if(!stat.isDirectory())throw Error('Directory changed during application');
+          (record.createdDirectories??=[]).push({path,id:directoryId(stat)});
+          save(recordFile,record);
+        }
+      }
+    }
     record.state = restore ? 'restoring' : 'applying'; save(recordFile, record);
     for (const row of record.rows) {
       const expected = restore ? row.beforeHash : row.afterHash;
@@ -177,6 +196,15 @@ export function applyFolder(directory, state, project, commit, restore = false, 
       const bytes = row[restore ? 'before' : 'after'];
       replace(project, row.path, bytes === null ? null : Buffer.from(bytes, 'base64'), row[restore ? 'beforeMode' : 'afterMode']);
       hooks.afterWrite?.(row.path);
+    }
+    if(restore){
+      for(const {path,id} of [...(record.createdDirectories||[])].reverse()){
+        if(!record.rows.some(row=>row.path.startsWith(path+'/')))continue;
+        const full=folderPath(project,path),stat=lstatSync(full,{bigint:true,throwIfNoEntry:false});
+        if(!stat?.isDirectory()||directoryId(stat)!==id)continue;
+        try{rmdirSync(full);}catch(error){if(!['ENOENT','ENOTEMPTY','EEXIST'].includes(error.code))throw error;}
+      }
+      record.createdDirectories=[];
     }
     record.state = restore ? 'restored' : 'complete'; save(recordFile, record);
     return { state: record.state, commit, files: record.rows.length, backup: recordFile };

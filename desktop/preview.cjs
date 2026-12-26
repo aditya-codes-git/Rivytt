@@ -20,13 +20,13 @@ function grant(bundle,now=Date.now){
     }});
   }};
 }
-async function previewApp(BrowserWindow,bundle){
+async function previewApp(BrowserWindow,bundle,probe=false){
   const access=grant(bundle);
-  const preview=new BrowserWindow({title:'Rivytt app preview',width:1100,height:800,
+  const preview=new BrowserWindow({title:'Rivytt app preview',show:!probe,width:1100,height:800,
     webPreferences:{partition:'rivytt-preview-'+randomUUID(),sandbox:true,contextIsolation:true,
       nodeIntegration:false,webviewTag:false,webSecurity:true}});
   const contents=preview.webContents,session=contents.session;
-  const timer=setTimeout(()=>preview.destroy(),900000);
+  const timer=setTimeout(()=>preview.destroy(),probe?9500:900000);
   preview.once('closed',()=>{
     clearTimeout(timer);access.revoke();
     session.protocol.unhandle(scheme);
@@ -43,6 +43,16 @@ async function previewApp(BrowserWindow,bundle){
     contents.on('will-navigate',(event,url)=>{if(url!==access.url)event.preventDefault();});
     contents.on('will-redirect',event=>event.preventDefault());
     await preview.loadURL(access.url);
+    if(probe){
+      const key='task-'+randomUUID();
+      const check="document.querySelector('#tasks')?.textContent.includes("+JSON.stringify(key)+")===true";
+      try{
+        await contents.executeJavaScript("(()=>{const e=document.querySelector('#task');e.value="+JSON.stringify(key)+";e.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#add').click();return true;})()");
+        if(!await contents.executeJavaScript(check))return false;
+        await preview.loadURL(access.url);
+        return await contents.executeJavaScript(check);
+      }finally{if(!preview.isDestroyed())preview.destroy();}
+    }
   }catch(error){if(!preview.isDestroyed())preview.destroy();throw error;}
 }
 module.exports={scheme,grant,previewApp};

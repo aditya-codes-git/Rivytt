@@ -169,7 +169,7 @@ async function operation(message,options={}) {
             killer.once('error',()=>{operationQuarantined=true;child.kill();});
             killer.once('exit',code=>{if(code!==0)operationQuarantined=true;});
           }else child.kill();
-        },message.action==='check-review'||message.action==='check-run'||message.repair?8500:3000);
+        },message.action==='check-review'||message.action==='check-run'||message.repair||message.template?8500:3000);
       };
       options.signal?.addEventListener('abort',abort,{once:true});
       const finish = (error, result) => {
@@ -191,6 +191,13 @@ async function operation(message,options={}) {
         if(response.retired){finish(new Error(response.quarantined?'Provider shutdown could not be confirmed. Restart Rivytt.':'Provider connection was closed. No automatic retry.'));return;}
         if(persistent&&response.traceId!==message.traceId)return;
         if(response.quarantined)operationQuarantined=true;
+        if(response.interaction&&message.template==='vite'&&!settled){
+          const {id,bundle}=response.interaction;
+          void previewService.previewApp(BrowserWindow,bundle,true).catch(()=>false).then(ok=>{
+            if(child.connected&&!settled)child.send({control:'interaction',id,ok},()=>{});
+          });
+          return;
+        }
         if(response.repair){if(!options.signal?.aborted)options.onProgress?.({repair:response.repair});return;}
         if(response.session){if(!options.signal?.aborted)options.onProgress?.({session:response.session});return;}
         if(typeof response.snapshot==='string'){
@@ -574,7 +581,7 @@ async function start() {
   window.on('closed', () => app.quit());
   await window.loadFile(join(__dirname, smokeFile && !workspaceSmoke ? 'welcome.html' : 'renderer/index.html'));
   if(smokeFile&&workspaceSmoke&&setupSmoke?.ux){await require('./ux-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app,dialog});return;}
-  if(smokeFile&&workspaceSmoke&&setupSmoke?.repairDemo){await require('./repair-smoke.cjs')({window,smokeFile,app,dialog,id:setupSmoke.id});return;}
+  if(smokeFile&&workspaceSmoke&&setupSmoke?.repairDemo){await require('./repair-smoke.cjs')({window,smokeFile,app,dialog,kind:setupSmoke.kind,id:setupSmoke.id});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.restrictedCheck){await require('./check-smoke.cjs')({window,smokeFile,app,positive:setupSmoke.positive});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.p03){await require('./p03-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.p02){await require('./p02-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app,chatHosts});return;}
