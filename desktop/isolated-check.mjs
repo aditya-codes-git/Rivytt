@@ -1,3 +1,4 @@
+import {recordLease,reconcileLeases} from './check-leases.mjs';
 import {spawn} from 'node:child_process';
 import {createHash,randomUUID} from 'node:crypto';
 import {join} from 'node:path';
@@ -127,7 +128,8 @@ async function supervisor(){
 async function container(payload,configId,signal,onCreated){
   const name='rivytt-'+randomUUID();
   signal.throwIfAborted();
-  const id=await query(['create','--name',name,'--pull=never','-i','--network=none','--read-only',
+  const release=recordLease(name);
+  const id=await query(['create','--name',name,'--label','rivytt.lease='+name,'--pull=never','-i','--network=none','--read-only',
     '--cap-drop=ALL','--security-opt=no-new-privileges','--ipc=private','--user',profile.user,
     '--memory=256m','--memory-swap=256m','--pids-limit=32','--cpus=1','--log-driver=none',
     ...(payload.archives?['--tmpfs','/tools:'+toolsMount]:[]),
@@ -137,6 +139,7 @@ async function container(payload,configId,signal,onCreated){
   try{
     onCreated?.(id);
     const info=JSON.parse(await query(['container','inspect',id],signal))[0];
+    if(info.Name!=='/'+name||info.Config?.Labels?.['rivytt.lease']!==name)throw Error('Private check ownership changed.');
     verifyContainer(info,id,configId,!!payload.archives);
     const result=await cli(['start','-ai',id],{stdin:JSON.stringify(payload),signal,timeout:35000,limit:profile.output});
     const state=JSON.parse(await query(['inspect','--format','{{json .State}}',id],signal));
@@ -146,6 +149,7 @@ async function container(payload,configId,signal,onCreated){
   }finally{
     const removed=await cli(['rm','-f',id],{timeout:2200});
     if(removed.code!==0||removed.output.trim()!==id)throw Error('Container cleanup unconfirmed. Inspect '+id);
+    release();
   }
 }
 export async function boundaryTest(signal,onCreated){
@@ -156,6 +160,7 @@ export async function diagnose(signal){
   const engine=JSON.parse(await query(['info','--format','{{json .}}'],signal));
   if(engine.OSType!=='linux'||!engine.SecurityOptions?.some(x=>x.includes('seccomp'))||
      !engine.MemoryLimit||!engine.PidsLimit||!(engine.CpuCfsQuota||engine.CPUCfsQuota||engine.CPUQuota))throw Error('Linux resource controls or seccomp unavailable');
+  await reconcileLeases(cli,image);
   const local=JSON.parse(await query(['image','inspect',image],signal))[0];
   if(local.Os!=='linux'||local.Architecture!=='amd64'||!/^sha256:[a-f0-9]{64}$/.test(local.Id)||
     !local.RepoDigests.some(d=>d.endsWith('@'+image.split('@')[1])))throw Error(missing);

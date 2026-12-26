@@ -174,7 +174,7 @@ async function operation(message,options={}) {
       if(entry&&(entry.child.exitCode!==null||!entry.child.connected)){clearTimeout(entry.timer);chatHosts.delete(hostKey);entry=undefined;}
       if(entry)clearTimeout(entry.timer);
       const child = entry?.child||spawn(node, [join(__dirname, 'operation.mjs')], { cwd: root, windowsHide: true,
-        stdio: ['ignore', 'ignore', 'ignore', 'ipc'], env: { ...process.env, NODE_OPTIONS: undefined, ELECTRON_RUN_AS_NODE: undefined } });
+        stdio: ['ignore', 'ignore', 'ignore', 'ipc'], env: { ...process.env, RIVYTT_CHECK_LEASES:join(app.getPath("userData"),"check-leases"), NODE_OPTIONS: undefined, ELECTRON_RUN_AS_NODE: undefined } });
       if(hostKey&&!entry){
         child.on('error',()=>{});
         ownedChatHelpers.add(child);child.once('exit',()=>ownedChatHelpers.delete(child));
