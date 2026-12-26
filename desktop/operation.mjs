@@ -18,7 +18,7 @@ import { readGitRun, IntegrationJournal } from '../src/git/state.ts';
 import { readEvidence } from '../src/git/quality.ts';
 import { createArchive, readArchive, restoreArchive } from '../src/ops/archive.ts';
 import { chatgptEnvironment } from '../src/codex-auth.ts';
-import { inspectProject, guidedScope, suggestContext,executionContextGrant,validateExecutionContext } from './project.mjs';
+import { inspectProject, guidedScope, suggestContext,discoverRepair,executionContextGrant,validateExecutionContext } from './project.mjs';
 import {contextIndex,suggestRanges,previewRange,approveContext,validateContext,citationSource} from './context.mjs';
 import { projectRepository, snapshotFolder, validateFolderSnapshot, applyFolder } from './folder.mjs';
 import { sourceControl } from './source-control.mjs';
@@ -120,6 +120,8 @@ process.on('message', async message => {
       validateFolderSnapshot(message.directory, message.repository); result = { valid: true };
     } else if (message.action === 'folder-apply') {
       result = applyFolder(message.directory, message.path, message.repository, message.commit, message.restore === true);
+    } else if (message.action === 'repair-discovery') {
+      result=discoverRepair(message.repository,message.goal,message.recipient,message.excluded);
     } else if (message.action === 'context-suggestion') {
       result = suggestContext(message.repository, message.goal);
     } else if (message.action === 'run-info') {

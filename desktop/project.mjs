@@ -1,6 +1,6 @@
 import { projectRepository } from './folder.mjs';
 import { emptyProject } from './bootstrap.mjs';
-import {contextIndex,workingSourceHash} from './context.mjs';
+import {contextIndex,workingSourceHash,checkSnapshot} from './context.mjs';
 import {gitLocation} from './source-control.mjs';
 import {createHash} from 'node:crypto';
 
@@ -30,6 +30,10 @@ export function executionContextGrant(project,selection,recipient){
 export function validateExecutionContext(project,selection,grant,recipient){
   if(!grant||grant.version!==1||grant.recipient?.id!==recipient?.id||grant.recipient?.generation!==recipient?.generation||grant.recipient?.id!==recipient?.id)throw Error('Approve execution context for the selected account');
   const current=executionContextGrant(project,selection,recipient);
+  if(grant.inferredCheckHash){
+    const [check]=checkSnapshot(project,selection.writePaths,selection.checks[0]);
+    current.inferredCheckHash=check.fileHash;
+  }
   const {recipient:oldRecipient,...previous}=grant,{recipient:newRecipient,...present}=current;
   if(JSON.stringify(present)!==JSON.stringify(previous))throw Error('Execution context changed. Review and approve again.');
 }
@@ -62,4 +66,33 @@ export function suggestContext(path, request) {
   }
   readable.sort((left,right) => right.score-left.score);
   return { readPaths: [], writePaths: readable.slice(0, 4).map(item => item.file), newPaths: [], checks: info.checks.slice(0, 16), allowDelete: false };
+}
+
+// Keep automatic repair narrower than manual selection. Never execute an import to infer scope.
+export function discoverRepair(project,goal,recipient,excluded=[]){
+  const info=inspectProject(project);
+  if(info.empty||info.truncated||info.dirty||info.discussionOnly||!info.checks.length)return null;
+  const terms=new Set(goal.toLowerCase().match(/[a-z0-9_-]+/g)||[]);
+  const candidates=info.checks.filter(path=>/\.(test|spec)\.[cm]?js$/.test(path));
+  const matches=candidates.filter(path=>{
+    const name=path.split('/').pop().replace(/\.(test|spec)\.[cm]?js$/,'');
+    return info.checks.length===1||terms.has(name.toLowerCase());
+  });
+  if(matches.length!==1)return null;
+  const check=matches[0],base=check.replace(/\.(test|spec)\.[cm]?js$/,'');
+  if(!/^[a-zA-Z0-9_./-]+$/.test(base))return null;
+  const files=info.files.filter(path=>['.js','.mjs','.cjs'].some(ext=>path===base+ext));
+  if(files.length!==1)return null;
+  const path=files[0],selection={readPaths:[],writePaths:[path],checks:[check],newPaths:[],allowDelete:false};
+  try{
+    const [test,source]=checkSnapshot(project,[path],check,excluded);
+    const imports=[...test.text.matchAll(/(?:\brequire\s*\(\s*|\bfrom\s+|\bimport\s*)['"]([.][^'"]+)['"]/g)];
+    if(imports.length!==1||imports[0][1]!=='./'+path.split('/').pop())return null;
+    const grant=executionContextGrant(project,selection,recipient);
+    if(grant.sources[0].ownerHash!==source.fileHash||grant.sources[0].hash!==createHash('sha256').update(source.text).digest('hex'))return null;
+    return {selection,grant:{...grant,inferredCheckHash:test.fileHash}};
+  }catch{
+    // Excluded, changed or unreadable inputs must go through manual review.
+    return null;
+  }
 }

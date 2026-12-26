@@ -279,17 +279,34 @@ module.exports = function workspace(services) {
         if(!profiles()[input.profile]||recipientFor(input.profile,profiles()[input.profile]).generation!==recipient.generation)throw Error('Account changed.');
       }
       if(input.mode==='repair'){
-        if(!recipient||!row.executionGrant||row.executionGrant.recipient.id!==input.profile||row.executionGrant.recipient.generation!==recipient.generation)
+        if(!recipient||input.proposal||row.importedScheduler||process.env.RIVYTT_CHECK_DOCKER==='0')
+          throw Error('Private repair requires a project, connected account and Docker checks.');
+        const previous=row.executionGrant,revision=row.contextRevision;
+        const unchanged=()=>row.executionGrant===previous&&revision===row.contextRevision&&profiles()[input.profile]&&
+          recipientFor(input.profile,profiles()[input.profile]).generation===recipient.generation;
+        let selection=row.selection,grant=previous;
+        if(!previous&&!row.pendingGoal&&!row.draft&&!selection.readPaths.length&&!selection.writePaths.length&&
+          !selection.newPaths.length&&!selection.checks.length&&!selection.allowDelete){
+          const match=await operation({action:'repair-discovery',repository:row.project,goal:input.text,recipient,excluded:row.contextExcluded});
+          if(!unchanged())throw Error('Account or approval changed. Review again.');
+          if(!match)return {...view(row),contextSuggestion:selection};
+          ({selection,grant}=match);
+        }
+        if(!grant||grant.recipient.id!==input.profile||grant.recipient.generation!==recipient.generation)
           throw Error('Approve execution context for this account before repair.');
-        if(row.selection.checks.length!==1||row.selection.allowDelete||row.selection.newPaths.length||!row.selection.writePaths.length)
+        if(selection.checks.length!==1||selection.allowDelete||selection.newPaths.length||!selection.writePaths.length)
           throw Error('Approve one Node test and existing writable files. Disable deletion.');
-        const grant=row.executionGrant;
         const allowed=await services.confirm('Run a bounded repair with '+recipient.name+'?',
-          'Up to 3 provider requests. Share approved sources and prior edits with this account. Test output stays local. Run /usr/local/bin/node in Docker with no external network or host mounts. Read private copies only. No owner edits.\n'+
-          [...row.selection.readPaths,...row.selection.writePaths,...row.selection.checks].join('\n'));
-        if(!allowed)return view(row);
-        if(row.executionGrant!==grant||!profiles()[input.profile]||recipientFor(input.profile,profiles()[input.profile]).generation!==recipient.generation)
-          throw Error('Account or approval changed. Review again.');
+          (previous?'':'Rivytt found one matching test and source locally.\n')+
+          'Share and edit in a private copy: '+selection.writePaths.join(', ')+
+          (selection.readPaths.length?'\nShare read-only: '+selection.readPaths.join(', '):'')+
+          '\nRun locally: '+selection.checks[0]+
+          '\n\nUp to 3 requests including previous edits. Test output stays local. Docker runs Node without network or host mounts. Your files stay unchanged until you apply.');
+        if(!unchanged())throw Error('Account or approval changed. Review again.');
+        if(!allowed)return previous?view(row):{...view(row),contextSuggestion:selection};
+        if(!previous){
+          row.selection=selection;row.executionGrant=grant;row.revision++;delete row.contextSuggestion;
+        }
       }
       if(input.mode==='ask'&&row.contextRequired&&!row.contextGrant)throw Error('Review and approve discussion context, or approve an empty selection.');
       if(input.mode==='ask'&&row.contextGrant&&(row.contextGrant.recipient.id!==input.profile||row.contextGrant.recipient.generation!==recipient?.generation))throw Error('Approve context for the selected account');
