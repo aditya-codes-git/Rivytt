@@ -1,5 +1,5 @@
 const {writeFileSync}=require('node:fs');
-module.exports=async({window,smokeFile,app,positive,core,recovery,task})=>{
+module.exports=async({window,smokeFile,app,positive,core,trayCheck,recovery,task})=>{
   const evaluate=code=>window.webContents.executeJavaScript(code,true);
   async function wait(code){
     const until=Date.now()+15000;
@@ -14,6 +14,7 @@ module.exports=async({window,smokeFile,app,positive,core,recovery,task})=>{
     await evaluate('document.querySelector(".project-group nav button:enabled").click();true');
     await wait('!!document.querySelector(".private-check")');
     if(recovery){
+      trayCheck();
       let count=0;
       const start=performance.now();
       window.hide();

@@ -32,6 +32,20 @@ module.exports=async({window,smokeFile,app,dialog,kind,id})=>{
     if(!timeline.includes('Exit code 0')||kind==='date'&&!timeline.includes('Candidate 1 · Failed')||kind==='vite'&&!timeline.includes('persistence · Failed'))throw Error('Missing repair evidence');
     await new Promise(r=>setTimeout(r,250));
     writeFileSync(smokeFile+'.png',(await window.webContents.capturePage()).toPNG());
+    if(kind==='split'){
+      async function press(label){
+        await wait('(()=>{const b=[...document.querySelectorAll("button:enabled")].find(b=>b.textContent.trim()==='+JSON.stringify(label)+');if(!b)return false;b.click();return true})()');
+      }
+      await press('Queue');
+      await wait('!!document.querySelector("dialog textarea")');
+      await evaluate('(()=>{const c=document.querySelector("dialog textarea");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(c,"Review parser coverage");c.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+      await press('Add to queue');
+      await wait('document.querySelector("dialog li p")?.textContent==="Review parser coverage"');
+      await new Promise(r=>setTimeout(r,200));
+      writeFileSync(smokeFile+'.queue.png',(await window.webContents.capturePage()).toPNG());
+      await press('Fork latest reply');
+      await wait('document.body.innerText.includes("Forked checkpoint.")');
+    }
     writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,timeline}));app.exit(0);
   }catch(error){writeFileSync(smokeFile,JSON.stringify({passed:false,error:error.message,text:await evaluate('document.body.innerText.slice(-700)')}));app.exit(1);}
 };

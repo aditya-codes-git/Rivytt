@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, session, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Tray, nativeImage, Menu, dialog, session, ipcMain, shell } = require('electron');
 const { spawn, spawnSync } = require('node:child_process');
 const { randomUUID,createHash } = require('node:crypto');
 const RunStore = require('./store.cjs');
@@ -16,6 +16,29 @@ const root = join(__dirname, '..');
 const startPage = pathToFileURL(join(__dirname, 'welcome.html')).href;
 const workspacePage = pathToFileURL(join(__dirname, 'renderer', 'index.html')).href;
 const workspaceSmoke = Boolean(process.env.RIVYTT_DESKTOP_SMOKE && process.env.RIVYTT_WORKSPACE_SMOKE === '1');
+let tray,attention='Rivytt';
+function showWindow(){
+  if(window&&!window.isDestroyed()){
+    if(window.isMinimized())window.restore();
+    window.show();window.focus();
+  }
+}
+function keepRunning(){
+  if(!tray){
+    const icon=nativeImage.createFromPath(join(__dirname,'renderer','rivytt-glass.png'));
+    if(icon.isEmpty())return;
+    tray=new Tray(icon.resize({width:32,height:32}));
+    tray.setToolTip(attention);
+    tray.on('click',showWindow);
+    tray.setContextMenu(Menu.buildFromTemplate([
+      {label:'Open Rivytt',click:showWindow},
+      {label:'Quit Rivytt…',click:()=>{
+        if(dialog.showMessageBoxSync({type:'question',message:'Quit Rivytt and interrupt active tools?',buttons:['Quit','Cancel'],defaultId:1,cancelId:1})===0)app.quit();
+      }}
+    ]));
+  }
+  window.hide();
+}
 let core,window, runtime, origin, quitting = false, switching = false;
 let selectedRepository, selectedPolicy, selectedDraft, operationBusy = false;
 let runStore, login, activeSelection, conversations, activeOperation;
@@ -319,8 +342,14 @@ function registerDesktopActions() {
         ...(payload !== undefined && { body: JSON.stringify(payload) }) });
       const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Local runtime request failed'); return result;
     } });
-  withInput('workspace', input => workspace({ ...input,
-    ...(workspaceSmoke && setupSmoke?.proposal && input.action === 'send' && ['plan','build'].includes(input.mode) && { proposal: setupSmoke.proposal }) }));
+  withInput('workspace', input => {
+    if(input?.action==='attention-summary'){
+      if(input.version!==1||![input.needs,input.working].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=200))throw Error('Invalid board summary');
+      attention='Rivytt · '+input.needs+' need attention · '+input.working+' working';
+      tray?.setToolTip(attention);return true;
+    }
+    return workspace({ ...input,
+    ...(workspaceSmoke && setupSmoke?.proposal && input.action === 'send' && ['plan','build'].includes(input.mode) && { proposal: setupSmoke.proposal }) });});
   handle('advanced', () => window.loadFile(join(__dirname, 'welcome.html')));
   handle('readiness', () => operation({ action: 'readiness' }));
   handle('repository-info', () => {
@@ -606,18 +635,19 @@ async function start() {
     { label: 'View', submenu: [{ role: 'reload' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }] },
   ]));
   window.setMenuBarVisibility(false);
+  window.on('show',()=>{tray?.destroy();tray=undefined;});
   window.on('close',event=>{
     if(quitting||smokeFile||(!operationBusy&&!runtime))return;
     const index=dialog.showMessageBoxSync(window,{type:'question',message:'Keep Rivytt running?',
       detail:'Keep work running in the background and reopen from the Rivytt shortcut. Quitting interrupts active tools. Uncertain operations need inspection.',
       buttons:['Keep running','Quit Rivytt','Cancel'],defaultId:0,cancelId:2});
-    if(index!==1){event.preventDefault();if(index===0)window.hide();}
+    if(index!==1){event.preventDefault();if(index===0)keepRunning();}
   });
   window.on('closed', () => app.quit());
   await window.loadFile(join(__dirname, smokeFile && !workspaceSmoke ? 'welcome.html' : 'renderer/index.html'));
   if(smokeFile&&workspaceSmoke&&setupSmoke?.ux){await require('./ux-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app,dialog});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.repairDemo){await require('./repair-smoke.cjs')({window,smokeFile,app,dialog,kind:setupSmoke.kind,id:setupSmoke.id});return;}
-  if(smokeFile&&workspaceSmoke&&setupSmoke?.restrictedCheck){await require('./check-smoke.cjs')({window,smokeFile,app,positive:setupSmoke.positive,core,recovery:setupSmoke.recovery,task:conversations.rows[0]?.id});return;}
+  if(smokeFile&&workspaceSmoke&&setupSmoke?.restrictedCheck){await require('./check-smoke.cjs')({window,smokeFile,app,positive:setupSmoke.positive,core,trayCheck:()=>{keepRunning();if(!tray)throw Error('Missing background controls');showWindow();},recovery:setupSmoke.recovery,task:conversations.rows[0]?.id});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.p03){await require('./p03-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.p02){await require('./p02-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app,chatHosts});return;}
   if (smokeFile && workspaceSmoke) { await require('./workspace-smoke.cjs')({ window, dialog, smokeFile, setupSmoke, conversations, closeRuntime, app }); return; }
@@ -772,6 +802,7 @@ app.on('before-quit', event => {
   diagnostics.lifecycle('shell-quit');
   event.preventDefault();
   quitting = true;
+  tray?.destroy();tray=undefined;
   core?.close();
   stopLogin();
   for(const entry of chatHosts.values())clearTimeout(entry.timer);
