@@ -5,12 +5,13 @@ export type WorkspaceCommand = {
   "action": "send";
   "requestId": string;
   "profile"?: string;
-  "mode": "ask" | "plan" | "build" | "repair" | "vite" | "http";
+  "mode": "ask" | "plan" | "build" | "repair" | "vite" | "http" | "split";
   "text": string;
   "native"?: boolean;
   "model"?: string;
   "effort"?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh";
   "proposal"?: Record<string, unknown>;
+  "partner"?: string;
 } | {
   "version": 1;
   "id": string;
@@ -130,7 +131,21 @@ export type WorkspaceCommand = {
   "version": 1;
   "action": "check-stop";
   "id": string;
+} | {
+  "version": 1;
+  "id": string;
+  "action": "queue";
+  "revision": number;
+  "change": "add" | "edit" | "cancel" | "up" | "down";
+  "item"?: string;
+  "text"?: string;
+} | {
+  "version": 1;
+  "id": string;
+  "action": "fork";
+  "checkpoint": string;
 };
 export type TurnCommand = Extract<WorkspaceCommand, {action: "send" | "interrupt" | "provider-capabilities"}>;
 export type CheckCommand = Extract<WorkspaceCommand, {action: "check-review" | "check-run" | "check-stop"}>;
-export type ContextCommand = Exclude<WorkspaceCommand, TurnCommand | CheckCommand>;
+export type QueueCommand = Extract<WorkspaceCommand, {action: "queue" | "fork"}>;
+export type ContextCommand = Exclude<WorkspaceCommand, TurnCommand | CheckCommand | QueueCommand>;

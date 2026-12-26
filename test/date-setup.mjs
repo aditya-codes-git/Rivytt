@@ -5,12 +5,18 @@ import Conversations from '../desktop/conversations.cjs';
 const directory=mkdtempSync(resolve('.desktop/date-ui-')),data=join(directory,'smoke-user-data'),project=join(directory,'calendar');
 mkdirSync(data);mkdirSync(project);
 const kind=process.argv[2]||'date';
+if(kind==='split'){
+ for(const [i,path] of ['label','parser'].entries()){
+  writeFileSync(join(project,path+'.cjs'),'module.exports = '+i+';\n');
+  writeFileSync(join(project,path+'.test.cjs'),"require('node:test')('"+path+"',()=>require('node:assert/strict').equal(require('./"+path+".cjs'),"+(i+2)+"));\n");
+ }
+}
 if(kind==='date'){
 writeFileSync(join(project,'date.cjs'),'module.exports = year => false;\n');
 writeFileSync(join(project,'date.test.cjs'),"require('node:test')('leap years',()=>{const leap=require('./date.cjs');for(const year of [1900,2000,2001,2004])require('node:assert/strict').equal(leap(year),year===2000||year===2004)});\n");
 }
 const account=createHash('sha256').update('fixture@example.invalid').digest('hex');
-writeFileSync(join(data,'profiles.json'),JSON.stringify({google:{provider:'antigravity',name:'Fixture Google',account,launcher:{executable:process.execPath,args:[resolve('test/p02-google.mjs'),join(directory,'counter'),'--'+kind]}}}));
+writeFileSync(join(data,'profiles.json'),JSON.stringify({...(kind==='split'?{other:{provider:'antigravity',name:'Fixture Two',account:createHash('sha256').update('other@example.invalid').digest('hex'),launcher:{executable:process.execPath,args:[resolve('test/p02-google.mjs'),join(directory,'counter-b'),'--split','--other']}}}:{}),google:{provider:'antigravity',name:'Fixture Google',account,launcher:{executable:process.execPath,args:[resolve('test/p02-google.mjs'),join(directory,'counter'),'--'+kind]}}}));
 const row=new Conversations(join(data,'conversations-v1.json')).create(project);
 writeFileSync(join(directory,'setup.json'),JSON.stringify({repairDemo:true,kind,id:row.id}));
 console.log(directory);

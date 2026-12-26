@@ -38,7 +38,8 @@
           "build",
           "repair",
           "vite",
-          "http"
+          "http",
+          "split"
         ]
       },
       "text": {
@@ -65,6 +66,11 @@
       },
       "proposal": {
         "type": "object"
+      },
+      "partner": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
       }
     }
   },
@@ -690,6 +696,80 @@
         "const": "check-stop"
       },
       "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      }
+    }
+  },
+  "queue": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "id",
+      "action",
+      "revision",
+      "change"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "action": {
+        "const": "queue"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "change": {
+        "enum": [
+          "add",
+          "edit",
+          "cancel",
+          "up",
+          "down"
+        ]
+      },
+      "item": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "text": {
+        "type": "string",
+        "maxLength": 4096
+      }
+    }
+  },
+  "fork": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "id",
+      "action",
+      "checkpoint"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "action": {
+        "const": "fork"
+      },
+      "checkpoint": {
         "type": "string",
         "minLength": 1,
         "maxLength": 128

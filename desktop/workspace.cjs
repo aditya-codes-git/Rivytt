@@ -66,6 +66,10 @@ module.exports = function workspace(services) {
       return view(row);
     }
     const row = conversations.get(input.id);
+    if(action==='queue'||action==='fork'){
+      const changed=require('./task-queue.cjs')(conversations,row,input,busy.has(row.id)||preparing.has(row.id));
+      notify(changed.id);return view(changed);
+    }
     if(action==='recovery')return services.core?.inspect(row.id)??[];
     if(action==='check-stop'){
       reviews.delete(row.id);checks.get(row.id)?.abort();return {stopping:checks.has(row.id)};
@@ -232,9 +236,9 @@ module.exports = function workspace(services) {
     if (action === 'send') {
       if(input.model!==undefined&&(typeof input.model!=='string'||!/^[\w.-]{1,100}$/.test(input.model)))throw new Error('Invalid model selection');
       if(input.effort!==undefined&&(typeof input.effort!=='string'||!/^(none|minimal|low|medium|high|xhigh)$/.test(input.effort)))throw new Error('Invalid effort selection');
-      if (!['ask','plan','build','repair','vite','http'].includes(input.mode) || typeof input.text !== 'string' || !input.text.trim() || input.text.length > 4096
+      if (!['ask','plan','build','repair','vite','http','split'].includes(input.mode) || typeof input.text !== 'string' || !input.text.trim() || input.text.length > 4096
         || !/^[0-9a-f-]{36}$/.test(input.requestId)) throw new Error('Enter a request up to 4096 characters');
-      const commandDigest = createHash('sha256').update(JSON.stringify([input.mode,input.text.trim(),input.profile,input.model,input.effort,input.native])).digest('hex');
+      const commandDigest = createHash('sha256').update(JSON.stringify([input.mode,input.text.trim(),input.profile,input.model,input.effort,input.native,...(input.mode==='split'?[input.partner]:[])])).digest('hex');
       const prior = row.messages.find(message => message.requestId === input.requestId);
       if (prior) {
         if (prior.commandDigest && prior.commandDigest !== commandDigest) throw new Error('Request ID was already used for a different command');
@@ -251,6 +255,22 @@ module.exports = function workspace(services) {
       const profile = profiles()[input.profile];
       if (!profile && !input.proposal) throw new Error('Connect and select a Google or ChatGPT account first');
       const recipient=profile?recipientFor(input.profile,profile):undefined;
+      let partner;
+      if(input.mode==='split'){
+        const grant=row.executionGrant;
+        if(!recipient||!grant||grant.recipient.id!==input.profile||grant.recipient.generation!==recipient.generation||row.pendingGoal)
+          throw Error('Approve the two writable files and checks for this account in a fresh task.');
+        const {splitInputs}=await import('./delegate.mjs');
+        const parts=splitInputs(row.selection,input.text);
+        if(row.importedScheduler||process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Private execution unavailable.');
+        const partnerId=input.partner||input.profile;
+        if(!Object.hasOwn(profiles(),partnerId))throw Error('Select a connected second account.');
+        partner=profiles()[partnerId];
+        const other=recipientFor(partnerId,partner);
+        const detail=parts.map((part,i)=>(i?other.name:recipient.name)+' · '+(i?partnerId:input.profile)+'\n'+part.request+'\nEdit '+part.path+' · test '+part.check).join('\n\n');
+        if(!await services.confirm(profile.account===partner.account?'Run serially on one account?':'Delegate to two accounts?',detail+'\n\nOne request each. Share only that line and source, plus its check name. Run combined tests in Docker. No host changes.'))return view(row);
+        if(row.executionGrant!==grant||profiles()[partnerId]!==partner||profiles()[input.profile]!==profile)throw Error('Recipients changed. Approve again.');
+      }
       if(template){
         if(process.env['RIVYTT_'+template.toUpperCase()+'_STARTER']==='0'||process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Template disabled');
         if(!recipient)throw Error('Select a connected account.');
@@ -304,7 +324,7 @@ module.exports = function workspace(services) {
         if (row.importedScheduler && execution?.localOnly) throw new Error('This run is local-only. Cloud conversation is disabled for its context.');
         row.draft = input.mode !== 'ask' ? undefined : row.draft;
         const user=conversations.message(row, 'user', input.text.trim(), 'text', input.requestId);
-        const contextKey=input.mode==='ask'?(row.contextGrant?.hash||'none:'+String(row.contextRevision||0)):'execution:'+createHash('sha256').update(JSON.stringify(row.executionGrant||'none')).digest('hex');
+        const contextKey=partner?'split:'+input.requestId:input.mode==='ask'?(row.contextGrant?.hash||'none:'+String(row.contextRevision||0)):'execution:'+createHash('sha256').update(JSON.stringify(row.executionGrant||'none')).digest('hex');
         user.commandDigest=commandDigest;
         user.recipientGeneration=recipient?.generation;user.contextKey=contextKey;
         if (row.title === 'New task') row.title = input.text.trim().slice(0, 100);
@@ -329,7 +349,7 @@ module.exports = function workspace(services) {
           const goal = previousGoal ? previousGoal + '\nClarification: ' + input.text.trim() : input.text.trim();
           if (goal.length > 4096) throw new Error('Combined request exceeds 4096 characters. Start a focused new task.');
           const result = await operation({ action: 'draft', traceId:input.requestId, repository: row.project, goal, selection: row.selection,
-            profile,recipient,repair:input.mode==='repair',excluded:row.contextExcluded,executionGrant:row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template },options);
+            profile,recipient,partner,repair:input.mode==='repair',excluded:row.contextExcluded,executionGrant:row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template },options);
           if(turn.cancelled)throw new Error('Request interrupted');
           row.revision++; row.draft = { ...result, hash: digest(result.file) };
           pending.plan = { base: result.base, plan: result.plan, intents: result.intents, questions: result.questions };
@@ -360,7 +380,7 @@ module.exports = function workspace(services) {
       if(row.run||row.draft!==reviewed||digest(reviewed.file)!==reviewed.hash||busy.has(row.id)||preparing.has(row.id))throw Error('Plan changed during approval.');
       if(reviewed.repairBase){
         if(!row.executionGrant)throw Error('Execution approval revoked.');
-        await operation({action:'repair-validate',repository:row.project,selection:row.selection,excluded:row.contextExcluded,repairBase:reviewed.repairBase});
+        await operation({action:'repair-validate',repository:row.project,selection:row.selection,excluded:row.contextExcluded,split:reviewed.split,repairBase:reviewed.repairBase});
         if(row.draft!==reviewed||!row.executionGrant||row.run||busy.has(row.id))throw Error('Review the current plan again.');
       }
       busy.add(row.id);

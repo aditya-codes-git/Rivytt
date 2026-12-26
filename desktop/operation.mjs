@@ -198,11 +198,18 @@ process.on('message', async message => {
       const scope = parseScope(approvedScope, repo);
       const context={ ...planningContext(repo, message.goal, scope), conversation: message.history ?? [],
         ...(message.bootstrap&&!t && { starterInstructions }) };
-      const ask=async(input,signal)=>message.profile?.provider==='antigravity'
-        ?(await generateGoogle({...input,instruction:'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.'},proposalSchema,message.profile.account,{launcher:message.profile.launcher,signal})).value
-        :propose(input,undefined,{launcher:message.profile?.launcher,profile:message.profile,signal});
+      const ask=async(input,signal,worker=message.profile)=>worker?.provider==='antigravity'
+        ?(await generateGoogle({...input,instruction:'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.'},proposalSchema,worker.account,{launcher:worker.launcher,signal})).value
+        :propose(input,undefined,{launcher:worker?.launcher,profile:worker,signal});
       let draft,repairBase;
-      if(t){
+      if(message.partner){
+        const {delegate}=await import('./delegate.mjs');
+        const receipts=[];
+        const result=await delegate(message,repo,ask,proposal=>compileDraft(repo,message.goal,scope,proposal,'delegated'),
+          AbortSignal.any([cancellation.signal,AbortSignal.timeout(190000)]),repair=>{receipts.push(repair);emit({repair});});
+        draft=result.draft;repairBase=result.base;
+        writeNewJson(join(directory,'split-receipts.json'),receipts);
+      }else if(t){
         const generated=await generateTemplate({kind:message.template,context,ask,interact,directory:message.projects,
           compile:proposal=>compileDraft(repo,message.goal,scope,proposal,message.profile.provider==='antigravity'?'antigravity-google':'codex-chatgpt'),
           signal:AbortSignal.any([cancellation.signal,AbortSignal.timeout(210000)]),emit:repair=>emit({repair})});
@@ -221,7 +228,7 @@ process.on('message', async message => {
       }
       const file = join(directory, 'draft.json');
       writeNewJson(file, draft);
-      result = { file, directory, repairBase, base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions, request: draft.request,
+      result = { file, directory, repairBase,split:!!message.partner, base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions, request: draft.request,
         ...(message.bootstrap && { browserApp: true,template:message.template }),
         ...(folder && { folderDirectory: directory }) };
     } else if (message.action === 'submit-draft') {

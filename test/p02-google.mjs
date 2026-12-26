@@ -1,12 +1,17 @@
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 const state=process.argv[2];
 if(process.argv.includes('--version')){console.log('1.6.3');process.exit(0);}
-if(process.argv.includes('login')){console.log('Signed in as fixture@example.invalid (Google OAuth).');process.exit(0);}
+if(process.argv.includes('login')){console.log('Signed in as '+(process.argv.includes('--other')?'other':'fixture')+'@example.invalid (Google OAuth).');process.exit(0);}
 for(const name of ['CODEX_HOME','OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY'])if(process.env[name])throw Error('Unexpected credential environment');
 let input='';for await(const chunk of process.stdin)input+=chunk;
 const count=(existsSync(state)?Number(readFileSync(state,'utf8')):0)+1;writeFileSync(state,String(count));
 console.log(JSON.stringify({event:'init',init:{permission_mode:'strict'}}));
-if(process.argv.includes('--vite')||process.argv.includes('--http')){
+if(process.argv.includes('--split')){
+ const second=process.argv.includes('--other'),base=second?'parser':'label',path=base+'.cjs';
+ if(input.includes(second?'label.cjs':'parser.cjs')||!input.includes(path))throw Error('Recipient isolation failed');
+ const task={id:base,goal:'Edit '+base,acceptance:['Correct value'],dependsOn:[],readPaths:[path],checks:[base+'.test.cjs'],edits:[{path,after:'module.exports = '+(second?3:2)+';\n'}]};
+ console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify({version:1,questions:[],tasks:[task]})}}));
+}else if(process.argv.includes('--vite')||process.argv.includes('--http')){
  const kind=process.argv.includes('--vite')?'vite':'http';
  const after=kind==='http'?'module.exports=path=>({greeting:"hello"});':count===1?'document.title="broken"':`const input=document.createElement('input');input.id='task';const button=document.createElement('button');button.id='add';button.textContent='Add';const list=document.createElement('ul');list.id='tasks';document.body.append(input,button,list);const items:string[]=JSON.parse(localStorage.items||'[]');function render(){list.replaceChildren(...items.map(s=>{const li=document.createElement('li');li.textContent=s;return li}))}button.onclick=()=>{items.push(input.value);localStorage.items=JSON.stringify(items);render()};render();`;
  const task={id:'app',goal:'Build sample',acceptance:['Run successfully'],dependsOn:[],readPaths:[],checks:['checks/'+kind+'.test.mjs'],edits:[{path:kind==='vite'?'main.ts':'handler.cjs',after}]};

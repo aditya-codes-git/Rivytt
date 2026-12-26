@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {join} from 'node:path';
+import {mkdtempSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import Conversations from '../desktop/conversations.cjs';
+import workspace from '../desktop/workspace.cjs';
+import {delegate,splitInputs} from '../desktop/delegate.mjs';
+import {executionContextGrant,guidedScope} from '../desktop/project.mjs';
+import {projectRepository} from '../desktop/folder.mjs';
+import {parseScope,compileDraft} from '../src/planner/draft.ts';
+test('queue persists, fences stale moves, edits and removes. Fork has no inherited capabilities',async()=>{
+ const project=mkdtempSync(join(tmpdir(),'queue-')),file=join(project,'history.json');
+ const conversations=new Conversations(file),call=workspace({conversations});
+ const row=conversations.create(project),base={version:1,id:row.id,action:'queue'};
+ const add=(revision,text)=>call({...base,revision,text,change:'add'});
+ await add(0,'one');const item=(await add(1,'two')).queue[1].id;
+ await assert.rejects(add(1,'stale'),/changed/);
+ await call({...base,change:'up',revision:2,item});
+ await call({...base,change:'edit',revision:3,item,text:'edited'});
+ assert.equal(new Conversations(file).get(row.id).queue[0].text,'edited');
+ await call({...base,revision:4,item,change:'cancel'});
+ assert.equal(row.queue.length,1);
+ row.providerBinding={private:true};row.executionGrant={private:true};
+ const m=conversations.message(row,'assistant','finished');m.status='complete';m.recipientGeneration='private';
+ const next=conversations.get((await call({version:1,action:'fork',id:row.id,checkpoint:m.id})).id);
+ assert.equal(next.contextRequired,true);assert.equal(next.messages[0].text,'finished');
+ assert.ok(!JSON.stringify(next).includes('private'));assert.equal(next.queue,undefined);
+});
+const selection={writePaths:['label.cjs','parser.cjs'],checks:['label.test.cjs','parser.test.cjs'],readPaths:[],newPaths:[]};
+const goal='Edit label\nFix parser';
+test('overlap and local-only requests never dispatch',async()=>{
+ assert.throws(()=>splitInputs({...selection,writePaths:['label.cjs','label.cjs']},goal));
+ await assert.rejects(delegate({localOnly:true},null,()=>assert.fail()),/unavailable/);
+});
+test('one or two workers see only assigned inputs, freeze changes and run both checks',{skip:process.env.RIVYTT_CHECK_DOCKER!=='1'},async()=>{
+ const repository=mkdtempSync(join(tmpdir(),'split-')),recipient={id:'a',generation:'one'};
+ for(const [i,path] of selection.writePaths.entries()){
+   writeFileSync(join(repository,path),'module.exports = '+i+';\n');
+   writeFileSync(join(repository,selection.checks[i]),"require('node:assert/strict').equal(require('./"+path+"'),"+(i+2)+");\n");
+ }
+ const repo=projectRepository(repository),scope=parseScope(guidedScope(selection),repo);
+ const grant=executionContextGrant(repository,selection,recipient);
+ const message={goal,repository,recipient,executionGrant:grant,profile:{account:'A'},selection};
+ for(const account of ['A','B']){
+   let n=0,max=0;const events=[],start=performance.now();
+   const result=await delegate({...message,partner:{account}},repo,async(ctx,signal,profile)=>{
+     n++;max=Math.max(max,n);
+     const i=selection.writePaths.indexOf(ctx.sources[0].path),path=selection.writePaths[i];
+     assert.equal(profile.account,i?account:'A');assert.equal(ctx.request,goal.split('\n')[i]);
+     assert.ok(!JSON.stringify(ctx).includes(selection.writePaths[1-i]));
+     await new Promise(r=>setTimeout(r,100));n--;
+     return {version:1,questions:[],tasks:[{goal:ctx.request,acceptance:['Check output'],dependsOn:[],readPaths:[path],checks:[selection.checks[i]],edits:[{path,after:'module.exports = '+(i+2)+';\n'}]}]};
+   },p=>compileDraft(repo,goal,scope,p,'delegated'),AbortSignal.timeout(30000),e=>events.push(e));
+   assert.equal(max,account==='A'?1:2);assert.equal(result.draft.plan.tasks.length,2);
+   assert.equal(events.filter(e=>e.status==='exited').length,2);assert.equal(events.at(-1).candidate,events.at(-2).candidate);
+   console.log('slots',max,'ms',Math.round(performance.now()-start));
+ }
+});

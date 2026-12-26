@@ -9,6 +9,7 @@ const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex
 // Providers propose data. Only the local broker compiles edits and runs approved tests.
 export function validateRepairBase(message){
   const paths=[...new Set([...message.selection.readPaths,...message.selection.writePaths])];
+  if(message.split)paths.unshift(message.selection.checks[1]);
   if(hash(checkSnapshot(message.repository,paths,message.selection.checks[0],message.excluded))!==message.repairBase)
     throw Error('Repair inputs changed after preview. Review again.');
 }

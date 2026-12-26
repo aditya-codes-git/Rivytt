@@ -8,12 +8,23 @@ module.exports=async({window,smokeFile,app,dialog,kind,id})=>{
   };
   try{
     const mode=kind==='date'?'repair':kind;
-    dialog.showMessageBox=async(_window,options)=>({response:options.message.startsWith('Run a bounded repair')||options.message.startsWith('Create a Vite')||options.message.startsWith('Create a Node')?0:1});
+    dialog.showMessageBox=async(_window,options)=>({response:options.message.startsWith('Delegate to two accounts')||options.message.startsWith('Run a bounded repair')||options.message.startsWith('Create a Vite')||options.message.startsWith('Create a Node')?0:1});
+    if(kind==='split')await evaluate("window.rivyttDesktop.workspace("+JSON.stringify({version:1,action:'context',id,profile:'google',selection:{readPaths:[],writePaths:['label.cjs','parser.cjs'],checks:['label.test.cjs','parser.test.cjs'],newPaths:[],allowDelete:false}})+").then(()=>true)");
     if(kind==='date')await evaluate("window.rivyttDesktop.workspace("+JSON.stringify({version:1,action:'context',id,profile:'google',selection:{readPaths:[],writePaths:['date.cjs'],checks:['date.test.cjs'],newPaths:[],allowDelete:false}})+").then(()=>true)");
     await wait('!!document.querySelector(".project-group nav button:enabled")');
     await evaluate('document.querySelector(".project-group nav button:enabled").click();true');
     await wait('!!document.querySelector("#mode option[value='+mode+']")');
-    await evaluate('(()=>{const m=document.querySelector("#mode");m.value="'+mode+'" ;m.dispatchEvent(new Event("change",{bubbles:true}));const c=document.querySelector("#composer");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(c,"Fix leap year validation");c.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+    if(kind==='split'){
+      await evaluate('document.querySelector("#account").click();true');
+      await wait('!!document.querySelector("[data-profile=google]")');
+      await evaluate('document.querySelector("[data-profile=google]").click();true');
+    }
+    const goal=kind==='split'?'Edit label\nFix parser':kind==='http'?'Return a greeting':kind==='vite'?'Build a persistent task list':'Fix leap year validation';
+    await evaluate('(()=>{const m=document.querySelector("#mode");m.value="'+mode+'" ;m.dispatchEvent(new Event("change",{bubbles:true}));const c=document.querySelector("#composer");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(c,'+JSON.stringify(goal)+');c.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+    if(kind==='split'){
+      await wait('!!document.querySelector(".composer-area option[value=other]")');
+      await evaluate('(()=>{const m=document.querySelector(".composer-area option[value=other]").parentElement;m.value="other";m.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
+    }
     await wait('!!document.querySelector(".send-button:enabled")');
     await evaluate('document.querySelector(".composer-area").requestSubmit();true');
     await wait('!!document.querySelector(".plan-card")');
