@@ -1,0 +1,17 @@
+const {app,BrowserWindow,protocol}=require('electron');
+const {scheme,previewApp}=require('../desktop/preview.cjs');
+const assert=require('node:assert/strict');
+app.setPath('userData',require('node:fs').mkdtempSync(require('node:path').join(app.getPath('temp'),'rivytt-preview-test-')));
+protocol.registerSchemesAsPrivileged([{scheme,privileges:{standard:true,secure:true}}]);
+setTimeout(()=>app.exit(2),15000);
+app.whenReady().then(async()=>{
+  await previewApp(BrowserWindow,{'index.html':'<link rel="stylesheet" href="./styles.css"><button>Add</button><script src="./app.js"></script>',
+    'styles.css':'button{color:rgb(1,2,3)}','app.js':"const b=document.querySelector('button');b.onclick=()=>localStorage.done='1';b.textContent=localStorage.done||'Add';"});
+  const [window]=BrowserWindow.getAllWindows(),wc=window.webContents;
+  assert.equal(await wc.executeJavaScript("getComputedStyle(document.querySelector('button')).color"),'rgb(1, 2, 3)');
+  await wc.executeJavaScript("document.querySelector('button').click()");
+  await wc.loadURL(wc.getURL());
+  assert.equal(await wc.executeJavaScript("document.querySelector('button').textContent"),'1');
+  assert.equal(await wc.executeJavaScript('typeof require'),'undefined');
+  window.destroy();console.log('Preview passed');app.exit(0);
+}).catch(error=>{console.error(error);app.exit(1);});

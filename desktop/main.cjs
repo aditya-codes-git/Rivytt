@@ -9,6 +9,8 @@ const { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, readdirS
 const { join, dirname } = require('node:path');
 const { pathToFileURL } = require('node:url');
 
+const previewService=require('./preview.cjs');
+require('electron').protocol.registerSchemesAsPrivileged([{scheme:previewService.scheme,privileges:{standard:true,secure:true}}]);
 app.setName('Rivytt');
 const root = join(__dirname, '..');
 const startPage = pathToFileURL(join(__dirname, 'welcome.html')).href;
@@ -287,24 +289,7 @@ function registerDesktopActions() {
   const workspace = createWorkspace({ conversations, runStore, operation, open, profiles: () => profiles,
     retireContext:id=>{for(const [key,entry]of chatHosts){if(entry.sessionId===id){clearTimeout(entry.timer);entry.retiring=true;if(entry.child.connected)entry.child.send({control:'close'},()=>{});}}},
     onChange:id=>{if(!window.isDestroyed())window.webContents.send('desktop:conversation-changed',id);},
-    previewApp: async bundle => {
-      const directory = join(app.getPath('userData'), 'browser-previews', randomUUID()); mkdirSync(directory, { recursive: true });
-      const allowed = new Set();
-      for (const path of ['index.html','styles.css','app.js']) {
-        if (typeof bundle[path] !== 'string' || Buffer.byteLength(bundle[path]) > 8192) throw new Error('Invalid app preview');
-        const file = join(directory, path); writeFileSync(file, bundle[path], { flag: 'wx', mode: 0o600 }); allowed.add(pathToFileURL(file).href);
-      }
-      const preview = new BrowserWindow({ title: 'Rivytt app preview', width: 1100, height: 800,
-        webPreferences: { partition: 'rivytt-preview-' + randomUUID(), sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true } });
-      preview.setMenuBarVisibility(false);
-      preview.webContents.session.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));
-      preview.webContents.session.setPermissionCheckHandler(()=>false);
-      preview.webContents.session.webRequest.onBeforeRequest((details,callback)=>callback({cancel:!allowed.has(details.url)}));
-      preview.webContents.session.on('will-download',event=>event.preventDefault());
-      preview.webContents.setWindowOpenHandler(()=>({action:'deny'}));
-      preview.webContents.on('will-navigate',(event,url)=>{if(!allowed.has(url))event.preventDefault();});
-      await preview.loadFile(join(directory,'index.html'));
-    },
+    previewApp: bundle => previewService.previewApp(BrowserWindow,bundle),
     projects: join(app.getPath('userData'), 'projects'),
     chooseProject: async () => {
       const result = await dialog.showOpenDialog(window, { title: 'Choose a project folder', properties: ['openDirectory'] });
