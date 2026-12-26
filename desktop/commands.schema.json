@@ -35,7 +35,8 @@
         "enum": [
           "ask",
           "plan",
-          "build"
+          "build",
+          "repair"
         ]
       },
       "text": {

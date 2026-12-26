@@ -229,7 +229,7 @@ module.exports = function workspace(services) {
     if (action === 'send') {
       if(input.model!==undefined&&(typeof input.model!=='string'||!/^[\w.-]{1,100}$/.test(input.model)))throw new Error('Invalid model selection');
       if(input.effort!==undefined&&(typeof input.effort!=='string'||!/^(none|minimal|low|medium|high|xhigh)$/.test(input.effort)))throw new Error('Invalid effort selection');
-      if (!['ask','plan','build'].includes(input.mode) || typeof input.text !== 'string' || !input.text.trim() || input.text.length > 4096
+      if (!['ask','plan','build','repair'].includes(input.mode) || typeof input.text !== 'string' || !input.text.trim() || input.text.length > 4096
         || !/^[0-9a-f-]{36}$/.test(input.requestId)) throw new Error('Enter a request up to 4096 characters');
       const commandDigest = createHash('sha256').update(JSON.stringify([input.mode,input.text.trim(),input.profile,input.model,input.effort,input.native])).digest('hex');
       const prior = row.messages.find(message => message.requestId === input.requestId);
@@ -247,9 +247,22 @@ module.exports = function workspace(services) {
       const profile = profiles()[input.profile];
       if (!profile && !input.proposal) throw new Error('Connect and select a Google or ChatGPT account first');
       const recipient=profile?recipientFor(input.profile,profile):undefined;
+      if(input.mode==='repair'){
+        if(!recipient||!row.executionGrant||row.executionGrant.recipient.id!==input.profile||row.executionGrant.recipient.generation!==recipient.generation)
+          throw Error('Approve execution context for this account before repair.');
+        if(row.selection.checks.length!==1||row.selection.allowDelete||row.selection.newPaths.length||!row.selection.writePaths.length)
+          throw Error('Approve one Node test and existing writable files. Disable deletion.');
+        const grant=row.executionGrant;
+        const allowed=await services.confirm('Run a bounded repair with '+recipient.name+'?',
+          'Up to 3 provider requests. Share approved sources and prior edits with this account. Test output stays local. Run /usr/local/bin/node in Docker with no external network or host mounts. Read private copies only. No owner edits.\n'+
+          [...row.selection.readPaths,...row.selection.writePaths,...row.selection.checks].join('\n'));
+        if(!allowed)return view(row);
+        if(row.executionGrant!==grant||!profiles()[input.profile]||recipientFor(input.profile,profiles()[input.profile]).generation!==recipient.generation)
+          throw Error('Account or approval changed. Review again.');
+      }
       if(input.mode==='ask'&&row.contextRequired&&!row.contextGrant)throw Error('Review and approve discussion context, or approve an empty selection.');
       if(input.mode==='ask'&&row.contextGrant&&(row.contextGrant.recipient.id!==input.profile||row.contextGrant.recipient.generation!==recipient?.generation))throw Error('Approve context for the selected account');
-      if (input.mode === 'plan' && (!row.selection.checks.length || !(row.selection.writePaths.length || row.selection.newPaths.length))) {
+      if (['plan','repair'].includes(input.mode) && (!row.selection.checks.length || !(row.selection.writePaths.length || row.selection.newPaths.length))) {
         row.contextSuggestion = await operation({ action: 'context-suggestion', repository: row.project, goal: input.text });
         conversations.save(); return view(row);
       }
@@ -257,6 +270,10 @@ module.exports = function workspace(services) {
       const turn={id:input.requestId,controller:new AbortController(),cancelled:false};turns.set(row.id,turn);
       row.turn={version:1,id:turn.id,profile:input.profile,accountName:profile?.name||'Selected account',provider:profile?.provider||'codex',status:'waiting',stage:'Preparing approved context',output:'buffered',continuity:'reconstructed',model:'Provider default'};
       const options={signal:turn.controller.signal,onProgress:event=>{
+        if(event.repair&&pending&&!turn.cancelled){
+          pending.repair??=[];pending.repair.push(event.repair);
+          row.turn.stage=event.repair.stage;conversations.save();notify(row.id);return;
+        }
         if(turn.cancelled||turns.get(row.id)!==turn)return;
         if(event.session&&['warm','reconstructed'].includes(event.session.continuity)&&typeof event.session.model==='string'){
           row.turn.continuity=event.session.continuity;row.turn.model=event.session.model.slice(0,100);if(pending)pending.model=row.turn.model;notify(row.id);return;
@@ -301,7 +318,7 @@ module.exports = function workspace(services) {
           const goal = previousGoal ? previousGoal + '\nClarification: ' + input.text.trim() : input.text.trim();
           if (goal.length > 4096) throw new Error('Combined request exceeds 4096 characters. Start a focused new task.');
           const result = await operation({ action: 'draft', traceId:input.requestId, repository: row.project, goal, selection: row.selection,
-            profile,recipient,executionGrant:row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, bootstrap: input.mode === 'build' },options);
+            profile,recipient,repair:input.mode==='repair',excluded:row.contextExcluded,executionGrant:row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, bootstrap: input.mode === 'build' },options);
           if(turn.cancelled)throw new Error('Request interrupted');
           row.revision++; row.draft = { ...result, hash: digest(result.file) };
           pending.plan = { base: result.base, plan: result.plan, intents: result.intents, questions: result.questions };
@@ -327,7 +344,14 @@ module.exports = function workspace(services) {
       if (row.run || !row.draft?.plan || input.revision !== row.revision) throw new Error('Review the current plan before approving it');
       if (digest(row.draft.file) !== row.draft.hash) throw new Error('The draft changed after preview. Prepare a new plan.');
       if (row.draft.folderDirectory) await operation({ action: 'folder-validate', directory: row.draft.folderDirectory, repository: row.project });
-      if (!await services.confirm('Create this private run?', 'Approved baseline checks will run in a private copy. Start work afterward to execute tasks.')) return view(row);
+      const reviewed=row.draft;
+      if (!await services.confirm('Create this private run?', 'Trusted projects only. Baseline and delivery checks use restricted host Node in a private copy, outside Docker. Start work afterward to execute tasks.')) return view(row);
+      if(row.run||row.draft!==reviewed||digest(reviewed.file)!==reviewed.hash||busy.has(row.id)||preparing.has(row.id))throw Error('Plan changed during approval.');
+      if(reviewed.repairBase){
+        if(!row.executionGrant)throw Error('Execution approval revoked.');
+        await operation({action:'repair-validate',repository:row.project,selection:row.selection,excluded:row.contextExcluded,repairBase:reviewed.repairBase});
+        if(row.draft!==reviewed||!row.executionGrant||row.run||busy.has(row.id))throw Error('Review the current plan again.');
+      }
       busy.add(row.id);
       try {
         row.pendingSubmission = { path: join(row.draft.directory, 'run'), approvedAt: Date.now(), base: row.draft.base,

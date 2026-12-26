@@ -150,3 +150,13 @@ export async function isolatedCheck(message,signal){
   signal.throwIfAborted();
   return {...result,receipt:{environment,digest,check:message.check,changedFiles:[],outputHash:hash(result.output),status:result.status,elapsedMs:Math.round(performance.now()),at:Date.now()}};
 }
+
+export async function runCandidate(files,check,runtime,signal){
+  if(files.length>25||files.reduce((sum,file)=>sum+Buffer.byteLength(file.text),0)>65536)
+    throw Error('Candidate exceeds private check limits.');
+  if(files.some(file=>Buffer.byteLength(file.text)>8192)||files[0]?.path!==check)
+    throw Error('Invalid candidate inputs.');
+  const current=await diagnose(signal);
+  if(current.environment!==runtime.environment)throw Error('Check environment changed.');
+  return container({files,check},current.configId,signal);
+}

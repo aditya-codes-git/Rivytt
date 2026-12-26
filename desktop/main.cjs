@@ -169,7 +169,7 @@ async function operation(message,options={}) {
             killer.once('error',()=>{operationQuarantined=true;child.kill();});
             killer.once('exit',code=>{if(code!==0)operationQuarantined=true;});
           }else child.kill();
-        },message.action==='check-review'||message.action==='check-run'?8500:3000);
+        },message.action==='check-review'||message.action==='check-run'||message.repair?8500:3000);
       };
       options.signal?.addEventListener('abort',abort,{once:true});
       const finish = (error, result) => {
@@ -191,6 +191,7 @@ async function operation(message,options={}) {
         if(response.retired){finish(new Error(response.quarantined?'Provider shutdown could not be confirmed. Restart Rivytt.':'Provider connection was closed. No automatic retry.'));return;}
         if(persistent&&response.traceId!==message.traceId)return;
         if(response.quarantined)operationQuarantined=true;
+        if(response.repair){if(!options.signal?.aborted)options.onProgress?.({repair:response.repair});return;}
         if(response.session){if(!options.signal?.aborted)options.onProgress?.({session:response.session});return;}
         if(typeof response.snapshot==='string'){
           if(response.snapshot.length<=12000&&!options.signal?.aborted)options.onProgress?.({text:response.snapshot});

@@ -1,0 +1,81 @@
+import {createHash} from 'node:crypto';
+import {checkSnapshot} from './context.mjs';
+import {validateExecutionContext} from './project.mjs';
+import {compileDraft} from '../src/planner/draft.ts';
+import {diagnose,runCandidate} from './isolated-check.mjs';
+
+const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+// Providers propose data. Only the local broker compiles edits and runs approved tests.
+export function validateRepairBase(message){
+  const paths=[...new Set([...message.selection.readPaths,...message.selection.writePaths])];
+  if(hash(checkSnapshot(message.repository,paths,message.selection.checks[0],message.excluded))!==message.repairBase)
+    throw Error('Repair inputs changed after preview. Review again.');
+}
+export async function repair({message,repo,scope,context,ask,progress,signal}){
+  const {repository,recipient,executionGrant,selection}=message;
+  if(!recipient||executionGrant?.recipient.id!==recipient.id||scope.checks.length!==1||
+     scope.allowDelete||selection.newPaths.length||scope.readPaths.includes(scope.checks[0]))
+    throw Error('Choose one independent Node test and existing files only. Disable deletion.');
+  if(process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Private checks are disabled.');
+  const check=scope.checks[0],events=[],seen=new Set(),failures=new Set();
+  const snapshot=()=>checkSnapshot(repository,scope.readPaths,check,message.excluded);
+  const original=snapshot(),base=hash(original);
+  for(const file of original)if(repo.read(file.path).text!==file.text)throw Error('Working files differ from the approved base.');
+  function guard(){
+    signal.throwIfAborted();
+    if(hash(snapshot())!==base)throw Error('Working inputs changed. Review again.');
+  }
+  const runtime=await diagnose(signal);
+  function record(stage,details={}){
+    const event={stage,at:Date.now(),...details};events.push(event);progress(event);
+  }
+  async function verify(files,stage){
+    guard();
+    const candidate=hash(files.map(f=>[f.path,f.text]));
+    const started=performance.now();
+    const result=await runCandidate(files,check,runtime,signal);
+    guard();
+    record(stage,{candidate,checkHash:original[0].fileHash,environment:runtime.environment,
+      status:result.status,outputHash:hash(result.output),ms:Math.round(performance.now()-started)});
+    return result;
+  }
+  const names=scope.readPaths.filter(path=>context.sources.some(s=>s.path===path&&
+    message.goal.toLowerCase().split(/\W+/).some(term=>term.length>=4&&s.text.toLowerCase().includes(term))));
+  record('Searched '+scope.readPaths.length+' approved files');
+  const baseline=await verify(original,'Baseline');
+  if(baseline.status!=='failed')throw Error('The selected test did not fail. No provider request made.');
+  let previous;
+  for(let step=1;step<=3;step++){
+    guard();
+    validateExecutionContext(repository,selection,executionGrant,recipient);
+    record('Request '+step+' of 3');
+    const proposal=await ask({...context,matchingPaths:names,repair:{check,previous,
+      instruction:'Fix the failing test. Return one task with complete replacements against the original files. The previous candidate, if present, failed. Never edit tests.'}},signal);
+    guard();
+    const draft=compileDraft(repo,message.goal,scope,proposal,message.profile.provider==='antigravity'?'antigravity-google':'codex-chatgpt');
+    if(!draft.plan||draft.plan.tasks.length!==1)throw Error('Repair requires exactly one task.');
+    const edits=draft.plan.tasks[0].edits;
+    const files=original.map(file=>{
+      const edit=edits.find(item=>item.path===file.path);
+      if(!edit)return file;
+      if(file.path===check||edit.before!==file.text||typeof edit.after!=='string')throw Error('Protected or stale edit.');
+      return {...file,text:edit.after};
+    });
+    const candidate=hash(files.map(f=>[f.path,f.text]));
+    if(seen.has(candidate)||hash(files)===base)throw Error('No progress. Repeated or unchanged candidate.');
+    seen.add(candidate);
+    const outcome=await verify(files,'Candidate '+step);
+    if(outcome.status==='exited'){
+      if((await verify(files,'Fresh check')).status!=='exited')throw Error('Fresh verification failed.');
+      validateExecutionContext(repository,selection,executionGrant,recipient);
+      guard();
+      return {draft,events,base};
+    }
+    const failure=hash(outcome.output);
+    if(failures.has(failure))throw Error('Repeated failure. Review the test before retrying.');
+    failures.add(failure);
+    previous=edits.map(({path,after})=>({path,after}));
+  }
+  throw Error('Repair budget exhausted. No candidate delivered.');
+}

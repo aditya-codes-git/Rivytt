@@ -44,7 +44,10 @@ process.on('message', async message => {
   if(timingEnabled)emit({timing:'worker-ready'});
   try {
     let result;
-    if(message.action==='check-review'||message.action==='check-run'){
+    if(message.action==='repair-validate'){
+      const {validateRepairBase}=await import('./repair.mjs');
+      validateRepairBase(message);result=true;
+    }else if(message.action==='check-review'||message.action==='check-run'){
       const {isolatedCheck}=await import('./isolated-check.mjs');
       result=await isolatedCheck(message,cancellation.signal);
     }else if(message.action==='context-index'){
@@ -177,14 +180,24 @@ process.on('message', async message => {
       const scope = parseScope(approvedScope, repo);
       const context={ ...planningContext(repo, message.goal, scope), conversation: message.history ?? [],
         ...(message.bootstrap && { starterInstructions }) };
-      const proposal = message.proposal ?? (message.profile?.provider==='antigravity'
-        ?(await generateGoogle({...context,instruction:'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.'},proposalSchema,message.profile.account,{launcher:message.profile.launcher,signal:cancellation.signal})).value
-        :await propose(context, undefined, {launcher:message.profile?.launcher,profile: message.profile,signal:cancellation.signal }));
-      if (message.bootstrap) validateStarterProposal(proposal);
-      const draft = compileDraft(repo, message.goal, scope, proposal, message.proposal ? 'imported' : message.profile?.provider==='antigravity'?'antigravity-google':'codex-chatgpt');
+      const ask=async(input,signal)=>message.profile?.provider==='antigravity'
+        ?(await generateGoogle({...input,instruction:'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.'},proposalSchema,message.profile.account,{launcher:message.profile.launcher,signal})).value
+        :propose(input,undefined,{launcher:message.profile?.launcher,profile:message.profile,signal});
+      let draft,repairBase;
+      if(message.repair){
+        const {repair}=await import('./repair.mjs');
+        const checked=await repair({message,repo,scope,context,ask,progress:repair=>emit({repair}),
+          signal:AbortSignal.any([cancellation.signal,AbortSignal.timeout(210000)])});
+        draft=checked.draft;repairBase=checked.base;
+        writeNewJson(join(directory,'repair-receipts.json'),checked.events);
+      }else{
+        const proposal=message.proposal??await ask(context,cancellation.signal);
+        if(message.bootstrap)validateStarterProposal(proposal);
+        draft=compileDraft(repo,message.goal,scope,proposal,message.proposal?'imported':message.profile?.provider==='antigravity'?'antigravity-google':'codex-chatgpt');
+      }
       const file = join(directory, 'draft.json');
       writeNewJson(file, draft);
-      result = { file, directory, base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions, request: draft.request,
+      result = { file, directory, repairBase, base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions, request: draft.request,
         ...(message.bootstrap && { browserApp: true }),
         ...(folder && { folderDirectory: directory }) };
     } else if (message.action === 'submit-draft') {
