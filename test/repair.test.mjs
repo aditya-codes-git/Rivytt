@@ -69,3 +69,48 @@ test('repair delivery: freeze evidence, review, publish privately, fence owner c
  applyFolder(f.dir,state,repository,published.commit,true);
  assert.equal(readFileSync(join(repository,path),'utf8'),owner);
 });
+
+test('repair budget stops three distinct failures and rejects an intervening edit',{skip:process.env.RIVYTT_CHECK_DOCKER!=='1'},async()=>{
+ const f=fixture();let calls=0;
+ await assert.rejects(repair({...f,ask:async()=>proposal("throw Error('attempt "+(++calls)+"');\n")}),/budget exhausted/);
+ assert.equal(calls,3);
+ await assert.rejects(repair({...f,ask:async()=>{
+   writeFileSync(join(f.message.repository,path),'concurrent change');
+   return proposal(right);
+ }}),/changed/);
+ assert.equal(readFileSync(join(f.message.repository,path),'utf8'),'concurrent change');
+});
+
+for(const [name,version,needle,broken,fn,input,expected] of [
+ ['ccount','2.0.1','count++','count+=2','ccount','abcabca',2],
+ ['longest-streak','3.1.0','max = count','max = count + 1','longestStreak','abababcab',3]
+]){
+ test('local package regression with independent cases: '+name,{skip:process.env.RIVYTT_CHECK_DOCKER!=='1'},async()=>{
+  const source=join('node_modules',name),manifest=JSON.parse(readFileSync(join(source,'package.json')));
+  assert.equal(manifest.version,version);assert.equal(manifest.license,'MIT');
+  const original=readFileSync(join(source,'index.js'),'utf8'),seeded=original.replace(needle,broken);
+  assert.notEqual(original,seeded);
+  const repository=mkdtempSync(join(tmpdir(),'rivytt-package-'));
+  const file='index.mjs',testFile='behavior.test.mjs';
+  writeFileSync(join(repository,file),seeded);
+  writeFileSync(join(repository,'license'),readFileSync(join(source,'license')));
+  writeFileSync(join(repository,testFile),[
+    "import {"+fn+" as inspect} from './index.mjs';import assert from 'node:assert/strict';",
+    "assert.equal(inspect('"+input+"','ab'),"+expected+");",
+    "assert.equal(inspect('none','abc'),0);assert.equal(inspect('ααα','α'),3);",
+    "assert.throws(()=>inspect('x',null),TypeError);",
+    "for(let n=1;n<=31;n++)assert.equal(inspect('xy'.repeat(n),'xy'),n);"
+  ].join('\n'));
+  const selection={readPaths:[],writePaths:[file],newPaths:[],checks:[testFile],allowDelete:false},recipient={id:'local',generation:'one'};
+  const repo=projectRepository(repository),scope=parseScope(guidedScope(selection),repo);
+  const message={repository,selection,recipient,executionGrant:executionContextGrant(repository,selection,recipient),profile:{provider:'codex'},goal:'Restore matching behavior'};
+  const {events}=await repair({message,repo,scope,context:planningContext(repo,message.goal,scope),progress:()=>{},signal:AbortSignal.timeout(45000),ask:async ctx=>{
+    assert.ok(!JSON.stringify(ctx).includes(input));
+    const response=proposal(original);
+    Object.assign(response.tasks[0],{readPaths:[file],checks:[testFile],edits:[{path:file,after:original}]});
+    return response;
+  }});
+  assert.deepEqual(events.filter(e=>e.status).map(e=>e.status),['failed','exited','exited']);
+  assert.equal(readFileSync(join(repository,file),'utf8'),seeded);
+ });
+}
