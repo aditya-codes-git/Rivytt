@@ -1,5 +1,7 @@
 # Implementation phases
 
+**Current checkpoint** Internal 0.11.0 includes working P04–P08 slices and P09 packaging work. Read the [targeted evidence and outstanding gates](internal-011-evidence.md) before resuming. Keep public release and P10–P13 gated. The baseline table below is historical.
+
 Read [contracts C1–C7](target-architecture.md), [feature IDs](research-and-feature-matrix.md) and [benchmark protocol](release-and-benchmarks.md) once. Every phase ends in an installed build a person can use. P01–09 lead to the first public release. P10–13 are optional increments, not prerequisites for launch.
 
 ## Reconciled baseline and execution order
