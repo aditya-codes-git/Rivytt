@@ -14,7 +14,7 @@ export type Run = {runId:string;state:string;coordinator:boolean;localOnly:boole
   graph:Task[];tasks:{id:string;state:string;adapter:string;reason?:string}[];
   attempts:{id:string;task:string;phase:string;adapter:string;profile?:string;authentication?:{before:boolean;after:boolean};checks?:{id:string;status:string;reason?:string}[]}[];
   git?:{base:string;branch:string;quality:boolean;published?:string;candidate?:string;verdict?:string;cancelled:boolean;staleBase:boolean;steps:{conflict?:string}[];approval?:{commit:string;current:boolean}}};
-export type Packet = {task:string;commit:string;packetHash:string;diff:string;requirements:string[];previewRedacted:boolean;receipt?:{reviewer:string;verdict:string;notes:string}};
+export type Packet = {token:string;pages:number;task:string;commit:string;packetHash:string;diff:string;requirements:string[];previewRedacted:boolean;receipt?:{reviewer:string;verdict:string;notes:string}};
 export type Desktop = { onConversationChanged?:(callback:(id:string)=>void)=>()=>void;windowTheme:(theme:'dark'|'light')=>Promise<void>;applicationMenu:()=>Promise<void>;workspace:(input:Record<string,unknown>)=>Promise<unknown>;profiles:()=>Promise<Profile[]>;recent:()=>Promise<Recent[]>;
   importProfiles:()=>Promise<Profile[]>;addProfile:()=>Promise<Profile[]|null>;renameProfile:(id:string,name:string)=>Promise<Profile[]>;
   verifyProfile:(id:string)=>Promise<Profile[]>;forgetProfile:(id:string)=>Promise<Profile[]>;

@@ -8,6 +8,7 @@ const recipientFor=(id,profile)=>({id,name:profile.name||'Selected account',gene
 
 module.exports = function workspace(services) {
   const { conversations, runStore, operation, profiles } = services;
+  const reviewPages=require('./review-pages.cjs')();
   const reviews=new Map(), checks=new Map();
   const busy = new Set();
   const preparing = new Set();
@@ -204,9 +205,10 @@ module.exports = function workspace(services) {
       const bundle = await operation({ action: 'browser-preview', path: row.run.path });
       await services.previewApp(bundle); return view(row);
     }
+    if(action==='review-page')return reviewPages.page(row.id,input.token,input.page);
     if (action === 'review-packet') {
       if (!/^[a-zA-Z0-9_-]{1,64}$/.test(input.task)) throw new Error('Select a task');
-      return runtime(row, '/review/' + input.task);
+      return reviewPages.open(row.id,await runtime(row, '/review/' + input.task));
     }
     if (action === 'gate') return runtime(row, '/gate');
     if (busy.has(row.id) || preparing.has(row.id) || projectBusy.has(row.project)) throw new Error('This project is still preparing a response or Source Control action');
