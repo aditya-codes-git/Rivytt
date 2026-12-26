@@ -134,3 +134,27 @@ test('scope question stops before widening, approved repair uses dependency and 
  assert.equal(readFileSync(join(repository,path),'utf8'),owner);
  assert.throws(()=>readFileSync(join(repository,'helper.cjs')));
 });
+
+test('two package repair checks approved imports without executing lifecycle scripts',{skip:process.env.RIVYTT_CHECK_DOCKER!=='1'},async()=>{
+ const f=fixture(),{repository,recipient}=f.message;
+ const file='packages/site/label.cjs',dep='packages/common/value.cjs',spec='packages/site/label.test.cjs';
+ for(const name of ['site','common']){
+   const root=join(repository,'packages',name);
+   mkdirSync(root,{recursive:true});
+   writeFileSync(join(root,'package.json'),JSON.stringify({name,scripts:{test:'node --test',postinstall:'exit 1'}}));
+ }
+ const before="module.exports='wrong'";
+ writeFileSync(join(repository,file),before);
+ writeFileSync(join(repository,dep),"module.exports='Ready'");
+ writeFileSync(join(repository,spec),"require('node:assert/strict').equal(require('./label.cjs'),'Ready!')");
+ const selection={...f.message.selection,readPaths:[dep],writePaths:[file],checks:[spec]};
+ const dir=join(f.dir,'packages');mkdirSync(dir);
+ const repo=projectRepository(snapshotFolder(repository,dir)),scope=parseScope(guidedScope(selection),repo);
+ const goal='Use shared value in label';
+ const result=await repair({...f,scope,repo,context:planningContext(repo,goal,scope),
+   message:{...f.message,goal,selection,executionGrant:executionContextGrant(repository,selection,recipient)},
+   ask:async()=>({version:1,questions:[],tasks:[{id:'label',goal,acceptance:['label matches'],dependsOn:[],checks:[spec],readPaths:scope.readPaths,
+    edits:[{path:file,after:"module.exports=require('../common/value.cjs')+'!'"}]}]})});
+ assert.equal(result.events.at(-1).stage,'Fresh check');
+ assert.equal(readFileSync(join(repository,file),'utf8'),before);
+});
