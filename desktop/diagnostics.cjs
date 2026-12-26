@@ -1,4 +1,4 @@
-const { appendFileSync, mkdirSync, statSync, renameSync, rmSync } = require('node:fs');
+const { appendFileSync, readFileSync, lstatSync, mkdirSync, statSync, renameSync, rmSync } = require('node:fs');
 const { join } = require('node:path');
 const { randomUUID } = require('node:crypto');
 
@@ -32,6 +32,19 @@ module.exports = function createDiagnostics(directory, { enabled = true, now = D
   }
 
   return {
+    summary(){
+      const counts=Object.fromEntries([...lifecycleEvents,'renderer-error'].map(name=>[name,0]));
+      const stat=lstatSync(file,{throwIfNoEntry:false});
+      if(enabled&&stat?.isFile()&&stat.nlink===1&&stat.size<=maxBytes){
+        for(const line of readFileSync(file,'utf8').split('\n')){
+          try{
+            const {event}=JSON.parse(line);
+            if(typeof event==='string'&&Object.hasOwn(counts,event))counts[event]++;
+          }catch{/* A truncated record carries no diagnostic value. */}
+        }
+      }
+      return {version:1,enabled,counts};
+    },
     lifecycle(event) { return lifecycleEvents.has(event) && write(event); },
     renderer(input) {
       if (!enabled || !input || typeof input !== 'object') return false;

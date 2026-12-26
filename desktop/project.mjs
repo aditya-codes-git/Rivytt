@@ -28,7 +28,7 @@ export function executionContextGrant(project,selection,recipient){
   return {version:1,recipient,base:repo.base,policyHash:index.policyHash,sources,selectionHash:createHash('sha256').update(JSON.stringify(selection)).digest('hex')};
 }
 export function validateExecutionContext(project,selection,grant,recipient){
-  if(!grant||grant.version!==1||grant.recipient?.generation!==recipient?.generation||grant.recipient?.id!==recipient?.id)throw Error('Approve execution context for the selected account');
+  if(!grant||grant.version!==1||grant.recipient?.id!==recipient?.id||grant.recipient?.generation!==recipient?.generation||grant.recipient?.id!==recipient?.id)throw Error('Approve execution context for the selected account');
   const current=executionContextGrant(project,selection,recipient);
   const {recipient:oldRecipient,...previous}=grant,{recipient:newRecipient,...present}=current;
   if(JSON.stringify(present)!==JSON.stringify(previous))throw Error('Execution context changed. Review and approve again.');

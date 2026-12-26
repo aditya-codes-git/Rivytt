@@ -588,6 +588,14 @@ async function start() {
     { label: 'File', submenu: [
       { label: 'Conversation workspace', accelerator: 'CmdOrCtrl+N', click: () => void window.loadFile(join(__dirname, 'renderer/index.html')) },
       { label: 'Advanced setup…', accelerator: 'CmdOrCtrl+Shift+N', click: () => { selectedDraft = undefined; void window.loadFile(join(__dirname, 'welcome.html')); } },
+      { label:'Export diagnostic summary…',click:async()=>{
+        const result=await dialog.showSaveDialog(window,{title:'Save version and event counts only',defaultPath:'rivytt-diagnostics.json'});
+        if(result.canceled||!result.filePath)return;
+        try{
+          const summary={...diagnostics.summary(),rivytt:app.getVersion(),electron:process.versions.electron,platform:process.platform,arch:process.arch};
+          writeFileSync(result.filePath,JSON.stringify(summary,null,2),{flag:'wx',mode:0o600});
+        }catch{dialog.showErrorBox('Export unavailable','Choose a new filename in a writable folder. Existing files are preserved.');}
+      }},
       { label: 'Show local diagnostics', click: () => shell.showItemInFolder(join(app.getPath('userData'), 'desktop-lifecycle.jsonl')) },
       { label: 'Open scheduler database…', accelerator: 'CmdOrCtrl+O', click: () => void choose('db') },
       { label: 'Open Git run…', accelerator: 'CmdOrCtrl+Shift+O', click: () => void choose('state') },

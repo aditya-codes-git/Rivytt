@@ -38,6 +38,8 @@ $rivyttDestination = [IO.Path]::GetFullPath($Destination)
 New-Item -ItemType Directory -Path $rivyttDestination -Force | Out-Null
 $rivyttVersion = $rivyttManifest.version -replace '[^a-zA-Z0-9.-]', '_'
 $rivyttInstall = Join-Path $rivyttDestination ($rivyttVersion + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+$rivyttFinalInstall = $rivyttInstall
+$rivyttInstall = $rivyttFinalInstall + '.incomplete'
 New-Item -ItemType Directory -Path $rivyttInstall | Out-Null
 foreach ($rivyttFile in $rivyttManifest.files) {
   $rivyttTarget = Join-Path $rivyttInstall $rivyttFile.path
@@ -48,6 +50,11 @@ foreach ($rivyttFile in $rivyttManifest.files) {
   }
 }
 Copy-Item -LiteralPath (Join-Path $rivyttSource 'release.json') -Destination (Join-Path $rivyttInstall 'release.json')
+if ((Get-FileHash -LiteralPath (Join-Path $rivyttInstall 'release.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $rivyttExpectedManifest) {
+  throw 'Installed manifest checksum mismatch'
+}
+[IO.Directory]::Move($rivyttInstall, $rivyttFinalInstall)
+$rivyttInstall = $rivyttFinalInstall
 $rivyttExe = Join-Path $rivyttInstall 'Rivytt.exe'
 if (-not $NoShortcuts) {
   $rivyttShell = New-Object -ComObject WScript.Shell
