@@ -97,6 +97,7 @@ module.exports = function workspace(services) {
         }
       }finally{checks.delete(row.id);notify(row.id);}
     }
+    if (action === 'transcript-sync')return require('./transcript.cjs')(view(row),input.cursor);
     if (action === 'get') return view(row);
     if(action==='context-cancel'){lookups.get(row.id+':'+input.requestId)?.abort();return {cancelled:true};}
     if(action==='context-revoke'){

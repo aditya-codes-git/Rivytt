@@ -1,3 +1,4 @@
+import {watchTranscript} from './watch-transcript';
 import React, { useEffect, useRef, useState,useCallback } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Conversation, Desktop, Packet, Plan, Profile, Recent, Repository, Run, Selection,ProviderCapabilities } from './types';
@@ -108,11 +109,11 @@ function App() {
     if(current.hasRun){const snapshot=await call<Run>('snapshot',{id});if(selected.current===id)setRun(snapshot);}
   }
   useEffect(()=>{void job('Opening workspace…',async()=>{await refreshList();const accounts=await api.profiles();setProfiles(accounts);if(accounts.length===1)setProfile(accounts[0].id);});},[]);
-  useEffect(()=>{let timer:ReturnType<typeof setTimeout>|undefined,fetching=false,again=false,stopped=false;
-    const update=async()=>{if(stopped)return;if(fetching){again=true;return;}const id=selected.current;if(!id)return;fetching=true;
-      try{const current=await call<Conversation>('get',{id});if(!stopped&&selected.current===id)setConversation(current);}catch{/* Polling retains the recovery path. */}finally{fetching=false;if(again){again=false;timer=setTimeout(()=>void update(),50);}}};
-    const unsubscribe=api.onConversationChanged?.(id=>{if(id!==selected.current)return;if(timer)clearTimeout(timer);timer=setTimeout(()=>void update(),50);});
-    return()=>{stopped=true;unsubscribe?.();if(timer)clearTimeout(timer);};},[]);
+  useEffect(()=>{
+    const watcher=watchTranscript(()=>selected.current,(id,cursor)=>call('transcript-sync',{id,cursor}),setConversation);
+    const unsubscribe=api.onConversationChanged?.(watcher.changed);
+    return()=>{watcher.stop();unsubscribe?.();};
+  },[]);
   useEffect(()=>{const stable=Boolean(run&&(run.git?.published||run.git?.cancelled||['failed','unresolved','cancelled'].includes(run.state)||(!run.git&&run.state==='passed')));
     if(!conversation || (!conversation.hasRun && !conversation.busy && !loading) || (stable&&!loading))return;
     const id=conversation.id;let stopped=false,inFlight=false;
