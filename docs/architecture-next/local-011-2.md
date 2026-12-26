@@ -1,0 +1,34 @@
+# Local acceptance follow-up for 0.11.0-internal.2
+
+Internal Windows build only. See [earlier evidence](internal-011-evidence.md) and [release gates](release-and-benchmarks.md). This pass used local fixtures, no real accounts or API keys. No project outside Rivytt was selected. Docker Desktop remained running. Tests were targeted, not a full regression run.
+
+## Reproduce
+
+- Node 26.13, Electron 45.8.2, Docker Desktop Linux engine 29.9.2. Typecheck, generated command verification and candidate packaging passed. Runtime source through 58b24f3 with package version recorded in 7f675d3. The later commits add tests and evidence.
+- Local candidate .desktop/candidate-1798305944786, manifest SHA-256 A981913F44F36B33C082BCB1DED988AC0B39D21F62503A87BDA8BDDF0C855421. Installed unsigned under LOCALAPPDATA/Programs/Rivytt/0.11.0-internal.2-e49d34e0 with -NoShortcuts. Quit the older version including its tray before switching. Normal launches share data. Back up first.
+- From repo root in a fresh PowerShell process use test/installed-gates.ps1 -Executable <absolute installed Rivytt.exe>. Requires the pinned Docker image and populated .desktop/template-cache. Nine synthetic cases passed. Result folders below are under ignored .desktop. Use test/interrupt-install.ps1 -Candidate <generated candidate folder> and test/installed-rollback.ps1 -Previous <old exe> -Current <new exe> in separate processes. These use disposable profiles or destinations.
+- For selected Node tests set RIVYTT_CHECK_DOCKER=1 in the test process. Run Docker and installed demos serially. Keep the original project and real accounts outside fixtures. Never interrupt a shared engine for fault testing.
+
+## Observed
+
+| Gate | Evidence | Limits |
+|---|---|---|
+| P04 | check-leases and isolated-check tests covered worker loss after create, ownership mismatch, CRLF and path case, blocked host/network access, detached descendants, output flood, stop and stale approval. No containers with the Rivytt lease label remained. restricted-check-OPQGZ8 recorded three acknowledgements of 22.6, 11.6 and 17.1 ms. Stop fenced in 2.8 ms and returned in 294 ms. | Worker death differs from losing the Docker daemon. Use a disposable host for the latter. |
+| P05 | date-ui-LBgirl rejected candidate 55eea1dd44, accepted 117f7acdf8 and passed a fresh check on the same candidate. Repair delivery tested unchanged owner, private publication, conflict refusal and restore. Three-attempt exhaustion, edited input, forged TAP and local bare remote workflows passed. Seeded ccount 2.0.1 and longest-streak 3.1.0 regressions passed independent cases. | Replayed edits on package copies. Independent maintained-project and live Codex evidence outstanding. Earlier live Google pilot remains separate. |
+| P06 | date-ui-G1gB6N failed first Vite attempt then passed add, reload, delete and reload. Preloaded cache. date-ui-gFn6X3 passed HTTP on first attempt. Both published privately, applied and restored exact empty folders. Original offline starter passed. Cache refusal, corrupt archive, HTTP errors, crash, cancellation, real port collision and blocked preview navigation tested separately. | No cold/warm distribution or independent preview review. |
+| P07 | Core tests killed a child before intent, after intent, after dispatch and after settlement. Reopens matched recovery projection hashes. Named replay, real SQLITE_FULL via page cap, restart cap and checksum tests passed. restricted-check-SofHk2 recorded one dispatch and 523 ms recovery. Transcript gaps, late success, pre-spawn cancellation, lost artifact acknowledgement, competing Git coordinators after ref update and scheduler archive checks passed. | Selected actions use a supervised ledger. Shell still owns sessions. Recovery treats uncertain errors conservatively. No general resume of partially executed tools or full crash matrix for all publication and restore paths. |
+| P08 | date-ui-7yQYUa verified both integrated checks against 313abf499f. Queue, fork, local-only, overlap, bounded retries, capacity blocking, independent progress and explicit resume passed. Mixed simulated provider rejection and stale base drained both workers without rerouting. | One serial and one parallel pilot took 5543 and 5607 ms. No speedup claim. Queue remains manual. Need repeatable fairness and mixed live workload evidence. |
+| P09 | Installer process killed during staging in upgrade-87ac35175b97427c98c6179864653e46. Prior sentinel survived, retry succeeded. restricted-check-ddiA6y opened same task in internal.1, internal.2 and internal.1 with Docker disabled. Release and support redaction tests passed. Forced 125%, 150%, 200% scales passed five simulated provider scenarios each. Each scale had desktop and narrow light/dark axe scans with zero violations and one incomplete rule per scan. | Unsigned side-by-side smoke. No signed installer, uninstall proof, clean Windows matrix or independent accessibility qualification. |
+
+## Measurements and remaining work
+
+Run node test/idle-runtime.mjs for the local B5 pilot. The test drove two 10.9 s windows of reads against a real idle runtime. A 1.5 s cadence issued seven reads and a 5 s cadence issued two. Both had zero unsolicited notices and zero database directory growth. Runtime working set rose from 75,685,888 to 75,952,128 bytes across both windows. A database write triggered notification in 167 ms. This measures the runtime only. It cannot establish whole-app idle cost or a release percentile.
+
+Engineering still needs full Core ownership and recovery coverage, disposable engine outage tests, a signed install and data-preserving uninstall path, dependency and rights review, keyboard and screen-reader walkthroughs, and frozen B1–B5 trials with raw samples on held-out workloads. Keep beta and P10–P13 gated.
+
+Owner decisions and resources needed for external qualification
+
+1. Choose a project license, confirm rights to branding and bundled assets, and identify the release publisher. Provide an installed Windows signing identity or managed signing access. No usable private code-signing certificate was present in either local store. Never share private keys.
+2. Provide a disposable clean Windows VM with snapshots and Docker support, plus an upgrade image. Authorize engine interruption there only.
+3. Approve a separate live comparison budget. Suggested pilot cap of six requests per provider total, including direct baseline calls and retries. Use signed-in ChatGPT and Google subscriptions, synthetic fixtures only. This pilot cannot qualify p95. Select a consenting maintained JS or TS project with held-out checks for independent evaluation.
+4. Arrange independent novice and experienced testers, including a screen-reader user, and external security review before stable release. Record unassisted completion, failures and assistance on clean and upgraded systems.
