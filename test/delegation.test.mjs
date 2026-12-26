@@ -57,3 +57,27 @@ test('one or two workers see only assigned inputs, freeze changes and run both c
    console.log('slots',max,'ms',Math.round(performance.now()-start));
  }
 });
+test('mixed workers drain on account rejection or a stale base without fallback or integration',{skip:process.env.RIVYTT_CHECK_DOCKER!=='1'},async()=>{
+ const repository=mkdtempSync(join(tmpdir(),'mixed-')),recipient={id:'a',generation:'one'};
+ for(const path of [...selection.writePaths,...selection.checks])writeFileSync(join(repository,path),'module.exports = 1;\n');
+ const repo=projectRepository(repository);
+ const executionGrant=executionContextGrant(repository,selection,recipient);
+ const message={goal,repository,recipient,executionGrant,profile:{account:'A',provider:'codex'},partner:{account:'B',provider:'antigravity'},selection};
+ for(const stale of [false,true]){
+   const calls=[];
+   let drained=false;
+   await assert.rejects(delegate(message,repo,async(ctx,signal,profile)=>{
+     calls.push(profile.provider);
+     if(profile.account==='B'){
+       if(!stale)throw Error('Account expired');
+       writeFileSync(join(repository,'label.cjs'),'owner edit');
+       return {};
+     }
+     await new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}));
+     drained=true;
+     signal.throwIfAborted();
+   },()=>assert.fail('must not integrate'),AbortSignal.timeout(15000),()=>{}),stale?/inputs changed/:/Account expired/);
+   assert.deepEqual(calls,['codex','antigravity']);
+   assert.equal(drained,true);
+ }
+});
