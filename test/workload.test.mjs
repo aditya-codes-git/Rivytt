@@ -60,3 +60,16 @@ test('cancel 10k discovery, then service both projects without returning stale c
  assert.equal(core.hosts.size,0);
  console.log('fence, discovery ms',Math.round(fence),Math.round(largeIndex.durationMs));
 });
+
+test('admission rotates waiting projects, maintains FIFO, cancels and does not queue duplicate spend',async()=>{
+ const {default:admission}=await import('../desktop/admission.cjs');
+ const take=admission(),done=await take('project A',true);
+ const order=[],cancel=new AbortController();
+ const waiting=['A','A','B','B','A','B'].map((project,i)=>take('project '+project,true).then(release=>{order.push(i);release();}));
+ const dropped=take('project C',false,cancel.signal);
+ await assert.rejects(take('project B',false),/Another/);
+ cancel.abort();await assert.rejects(dropped,/interrupted/);
+ done();await Promise.all(waiting);
+ assert.deepEqual(order,[2,0,3,1,5,4]);
+ const finish=await take('project A',false);finish();
+});

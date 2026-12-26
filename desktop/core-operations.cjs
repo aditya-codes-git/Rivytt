@@ -5,31 +5,20 @@ const {createHash}=require('node:crypto');
 const {readFileSync,writeFileSync,renameSync}=require('node:fs');
 const root=join(__dirname,'..'),node=process.execPath;
 module.exports=function operations(directory,notify){
-let operationBusy=false,activeOperation,closing=false;
+let activeOperation,closing=false;
 const chatHosts=new Map();
 const ownedChatHelpers=new Set();
 let operationQuarantined=false;
-let operationKind;
-const operationWaiters=new Set();
+const acquire=require('./admission.cjs')();
 const passiveOperations=new Set(['repository','chat-capabilities','context-index','context-suggest','context-preview','context-citation','context-approve','context-execution-approve']);
 async function operation(message,options={}) {
-  while(operationBusy&&(passiveOperations.has(message.action)||passiveOperations.has(operationKind))){
-    if(operationWaiters.size>=32)throw new Error('Too many pending connection checks');
-    await new Promise((resolve,reject)=>{
-      const entry={capability:passiveOperations.has(message.action),resolve:()=>{options.signal?.removeEventListener('abort',abort);resolve();}};
-      const abort=()=>{operationWaiters.delete(entry);reject(new Error('Request interrupted before provider dispatch'));};
-      operationWaiters.add(entry);options.signal?.addEventListener('abort',abort,{once:true});if(options.signal?.aborted)abort();
-    });
-  }
-  if(closing||options.signal?.aborted)throw new Error('Request interrupted before provider dispatch');
-  if(operationQuarantined)throw new Error('Provider shutdown could not be confirmed. Restart Rivytt before another operation.');
-  if (operationBusy) throw new Error('Another desktop operation is still running');
-  operationBusy = true;
-  operationKind=message.action;
+  const release=await acquire(message.repository||message.sessionId||'desktop',passiveOperations.has(message.action),options.signal);
   const started=performance.now(),stages=[];
   const persistent=['chat','chat-capabilities'].includes(message.action)&&Boolean(message.sessionId&&message.profile);
   const hostKey=persistent?createHash('sha256').update(JSON.stringify({session:message.sessionId,profile:message.profile})).digest('hex'):undefined;
   try {
+    if(closing||options.signal?.aborted)throw Error('Request interrupted before provider dispatch');
+    if(operationQuarantined)throw Error('Provider shutdown could not be confirmed. Restart Rivytt before another operation.');
     if (persistent) {
       try {
         await require('./session-retirement.cjs')(chatHosts, message.sessionId, hostKey);
@@ -114,9 +103,7 @@ async function operation(message,options={}) {
       if(options.signal?.aborted)abort();
     });
   } finally {
-    operationBusy = false;
-    operationKind=undefined;
-    const waiting=[...operationWaiters].sort((a,b)=>Number(a.capability)-Number(b.capability));operationWaiters.clear();for(const entry of waiting)entry.resolve();
+    release();
     if(['chat','draft'].includes(message.action)){
       const file=join(directory,'operation-timing.json');
       try{
