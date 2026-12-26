@@ -34,3 +34,31 @@ test('private editor pins two files, rejects stale previews and blocks changed c
  assert.equal(row.run,undefined);
  assert.equal(readFileSync(join(project,'b.cjs'),'utf8'),'module.exports=1;');
 });
+
+test('fresh advisory reviewer sees edits only, cannot approve and cannot replay a request',async()=>{
+ const {createHash,randomUUID}=await import('node:crypto');
+ const root=mkdtempSync(join(tmpdir(),'review-advisory-'));
+ const conversations=new Conversations(join(root,'history.json')),row=conversations.create(root);
+ const file=join(root,'draft.json');writeFileSync(file,'fixture');
+ row.draft={file,hash:createHash('sha256').update('fixture').digest('hex'),plan:{tasks:[{edits:[{path:'sum.cjs',before:'a',after:'b'}]}]}};
+ conversations.message(row,'user','private canary');
+ let consent=false,calls=0;
+ const profile={account:'reviewer',provider:'antigravity',name:'Review fixture'};
+ const services={conversations,profiles:()=>({reviewer:profile}),confirm:async(_,detail)=>{
+   assert.match(detail,/sum.cjs/);return consent;
+ },operation:async request=>{
+   calls++;
+   assert.equal(request.native,false);assert.equal(request.sessionId,undefined);
+   assert.ok(!JSON.stringify(request).includes('private canary'));
+   assert.match(request.messages[0].text,/sum.cjs/);
+   return {answer:'Regression in sum.cjs'};
+ }};
+ const call=workspace(services);
+ const command={version:1,action:'review-draft',requestId:randomUUID(),revision:row.revision,id:row.id,profile:'reviewer'};
+ await call(command);assert.equal(calls,0);
+ consent=true;
+ assert.match((await call(command)).messages.at(-1).text,/Regression/);
+ await call(command);assert.equal(calls,1);assert.equal(row.run,undefined);
+ writeFileSync(file,'changed');await assert.rejects(call({...command,requestId:randomUUID()}),/current draft/);
+ assert.equal(calls,1);
+});

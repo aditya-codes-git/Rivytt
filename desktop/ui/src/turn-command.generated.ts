@@ -187,6 +187,13 @@ export type WorkspaceCommand = {
   "action": "term-stop";
   "id": string;
   "key": string;
+} | {
+  "version": 1;
+  "id": string;
+  "profile": string;
+  "requestId": string;
+  "action": "review-draft";
+  "revision": number;
 };
 export type TurnCommand = Extract<WorkspaceCommand, {action: "send" | "interrupt" | "provider-capabilities"}>;
 export type CheckCommand = Extract<WorkspaceCommand, {action: "check-review" | "check-run" | "check-stop"}>;

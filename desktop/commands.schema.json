@@ -1013,5 +1013,43 @@
         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       }
     }
+  },
+  "review-draft": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "id",
+      "profile",
+      "requestId",
+      "action",
+      "revision"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "profile": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "requestId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "action": {
+        "const": "review-draft"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0
+      }
+    }
   }
 }
