@@ -144,6 +144,17 @@ export type WorkspaceCommand = {
   "id": string;
   "action": "fork";
   "checkpoint": string;
+} | {
+  "version": 1;
+  "id": string;
+  "action": "local-draft";
+  "revision": number;
+  "check": string;
+  "edits": Array<{
+    "path": string;
+    "fileHash": string;
+    "after": string;
+  }>;
 };
 export type TurnCommand = Extract<WorkspaceCommand, {action: "send" | "interrupt" | "provider-capabilities"}>;
 export type CheckCommand = Extract<WorkspaceCommand, {action: "check-review" | "check-run" | "check-stop"}>;

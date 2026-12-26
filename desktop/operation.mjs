@@ -187,6 +187,25 @@ process.on('message', async message => {
       const home = realpathSync(message.home);
       const account = await readAccount(launcher, home, message.credentials);
       result = { home, account: account.account, plan: account.plan, credentials: message.credentials, launcher };
+    } else if(message.action==='local-draft'){
+      const {checkSnapshot}=await import('./context.mjs');
+      const {repository,projects,edits,check,excluded}=message;
+      const info=inspectProject(repository),paths=edits.map(edit=>edit.path);
+      if(!info.checks.includes(check)||paths.some(p=>!info.files.includes(p)))throw Error('Choose editable source and an independent Node test.');
+      const inputs=checkSnapshot(repository,paths,check,excluded);
+      const localBase=createHash('sha256').update(JSON.stringify(inputs)).digest('hex');
+      if(edits.some((edit,i)=>edit.fileHash!==inputs[i+1].fileHash))throw Error('Source changed on disk. Reopen it before reviewing.');
+      const directory=join(projects,randomUUID());mkdirSync(directory,{recursive:true});
+      const repo=discover(info.kind==='folder'?snapshotFolder(repository,directory):repository);
+      if(inputs.some(f=>repo.read(f.path).text!==f.text))throw Error('Local sources must match the reviewed base. Commit or restore changes first.');
+      const localSelection={readPaths:[],writePaths:paths,checks:[check],newPaths:[],allowDelete:false};
+      const scope=parseScope(guidedScope(localSelection),repo);
+      const goal='Review local edits';
+      const proposal={version:1,questions:[],tasks:[{id:'local',goal,readPaths:paths,acceptance:['Independent check passes'],checks:[check],dependsOn:[],edits:edits.map(({path,after})=>({path,after}))}]};
+      const draft=compileDraft(repo,goal,scope,proposal,'imported');
+      const file=join(directory,'draft.json');writeNewJson(file,draft);
+      result={file,directory,localBase,localSelection,base:draft.base,plan:draft.plan,intents:draft.intents,questions:[],request:goal,
+        ...(info.kind==='folder'&&{folderDirectory:directory})};
     } else if (message.action === 'draft') {
       if(!message.proposal&&!message.bootstrap&&message.selection)validateExecutionContext(message.repository,message.selection,message.executionGrant,message.recipient);
       const directory = join(message.projects, randomUUID());

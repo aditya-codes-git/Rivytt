@@ -1,3 +1,4 @@
+import {LocalEditor} from './LocalEditor';
 import {taskAttention,boardState} from './task-view';
 import {watchTranscript} from './watch-transcript';
 import React, { useEffect, useRef, useState,useCallback } from 'react';
@@ -70,6 +71,7 @@ function App() {
   const [sendState,setSendState]=useState('');
   const [centerView,setCenterView]=useState<'Chat'|'Changes'|'Checks'|'Board'>('Chat'),[taskQuery,setTaskQuery]=useState('');
   const history=useRef<{ids:string[];at:number}>({ids:[],at:-1}),historyBusy=useRef(false);const [,refreshHistory]=useState(0);
+  const [editorLocked,setEditorLocked]=useState(false);
   const [filePreview,setFilePreview]=useState<ContextRange|null>(null),[fileReading,setFileReading]=useState(false);const fileRequest=useRef(0);
   const [preflight,setPreflight]=useState(false),[preflightError,setPreflightError]=useState(''),[reviewRequest,setReviewRequest]=useState(0),[contextReset,setContextReset]=useState(0);
   const savedWidth=(name:string,fallback:number,min:number,max:number)=>{const value=Number(localStorage.getItem(name));return Number.isFinite(value)&&value>=min&&value<=max?value:fallback;};
@@ -326,7 +328,16 @@ function App() {
       {modal==='settings'&&<><label className="check-label"><input type="checkbox" checked={formatted} onChange={event=>setFormatted(event.target.checked)}/>Format assistant replies</label><label className="check-label"><input type="checkbox" checked={connected} onChange={event=>{setConnected(event.target.checked);localStorage.setItem('rivytt-connected',event.target.checked?'on':'off');setModel('');setEffort('');}}/>Use qualified Codex thread connections</label><p>Other versions and Google use buffered replies with reconstructed context. Connection details never imply the same capabilities across accounts.</p><label className="check-label"><input type="checkbox" checked={rangeContext} onChange={event=>{const value=event.target.checked;setRangeContext(value);localStorage.setItem('rivytt-range-context',value?'on':'off');markContextDirty(true);if(conversation)void contextCall<Conversation>({version:1,action:'context-revoke',id:conversation.id}).then(current=>{if(selected.current===current.id)setConversation(current);},error=>setNotice(cleanError(error)));}}/>Use line ranges for discussion context</label><p>Switching this off restores explicit whole-file discussion with the original size limits. Reapprove before sharing.</p><Settings theme={theme} setTheme={setTheme} effects={effects} setEffects={setEffects} job={job}/></>}
       {modal==='history'&&<><p>Link existing scheduler and Git runs into this workspace. Run evidence remains unchanged.</p>{legacy.length?legacy.map(item=><div className="history-row" key={item.id}><strong>{item.title}</strong><div className="actions"><Button onClick={()=>void job('Linking existing run…',async()=>{const current=await call<Conversation>('import',{id:item.id});setModal(null);await load(current.id);await refreshList();})}>Open conversation</Button><Button onClick={()=>void job('Creating backup…',async()=>{const result=await api.backup(item.id);if(result)setNotice('Backup saved to '+result.archive);})}>Back up</Button>{item.kind==='state'&&<Button onClick={()=>void job('Exporting verified result…',async()=>{const result=await api.exportResult(item.id);if(result)setNotice('Exported to '+result.file);})}>Export ZIP</Button>}</div></div>):<p>No existing runs yet.</p>}</>}
     </Modal>}
-    {filePreview&&<Modal title="Local file preview" onClose={()=>setFilePreview(null)}><h3>{filePreview.path} · L{filePreview.startLine}–{filePreview.endLine}</h3><p>Local only. This preview does not approve or share source.</p><pre tabIndex={0} aria-label="Local file contents">{filePreview.text}</pre><Button onClick={()=>{setFilePreview(null);openPanel('Context');}}>Review sharing permissions</Button></Modal>}
+    {filePreview&&conversation&&repo&&<Modal title="Local file preview" busy={editorLocked} onClose={()=>setFilePreview(null)}>
+      <LocalEditor initial={filePreview} repo={repo} lock={setEditorLocked} close={()=>setFilePreview(null)}
+        sharing={()=>{setFilePreview(null);openPanel('Context');}}
+        read={path=>contextCall<ContextRange>({action:'context-preview',version:1,id:conversation.id,requestId:crypto.randomUUID(),range:{path,wholeFile:true}})}
+        review={async(check,edits)=>{
+          const result=await contextCall<Conversation>({action:'local-draft',version:1,id:conversation.id,revision:conversation.revision,check,edits});
+          if(selected.current===result.id){setConversation(result);setFilePreview(null);openPanel('Plan');}
+          return result;
+        }}/>
+    </Modal>}
     {citation&&<Modal title="Approved source citation" onClose={()=>setCitation(null)}><h3>{citation.path} · L{citation.startLine}–{citation.endLine}</h3><p>Exact approved range · file hash {citation.fileHash.slice(0,12)}</p><pre tabIndex={0} aria-label="Approved source range">{citation.text?.split('\n').map((line,i)=>(citation.startLine+i)+'  '+line).join('\n')}</pre></Modal>}
     {packet&&<Review key={packet.token} id={conversation!.id} packet={packet} onClose={()=>setPacket(null)} working={working} submit={receipt=>job('Recording independent review…',async()=>{const current=await call<Conversation>('review',{id:conversation!.id,task:packet.task,receipt});if(selected.current===current.id){setConversation(current);setPacket(null);if(receipt.verdict==='approved'){nearBottom.current=true;setCenterView('Chat');}}})}/>}
   </div>;

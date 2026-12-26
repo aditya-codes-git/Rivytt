@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,writeFileSync,readFileSync,mkdirSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {previewRange} from '../desktop/context.mjs';
+import supervise from '../desktop/core-supervisor.cjs';
+import Conversations from '../desktop/conversations.cjs';
+import workspace from '../desktop/workspace.cjs';
+test('private editor pins two files, rejects stale previews and blocks changed checks at submission',{timeout:60000},async t=>{
+ const root=mkdtempSync(join(tmpdir(),'editor-')),project=join(root,'owner'),projects=join(root,'private');
+ mkdirSync(project);mkdirSync(projects);
+ const core=supervise(process.execPath,root);t.after(()=>core.close());
+ const conversations=new Conversations(join(root,'history.json')),row=conversations.create(project);
+ const call=workspace({conversations,core,projects,confirm:async()=>true,operation:m=>core.execute(m)});
+ const check='sum.test.cjs';
+ writeFileSync(join(project,check),"require('node:assert').equal(require('./a.cjs')+require('./b.cjs'),4);");
+ const edits=['a.cjs','b.cjs'].map(path=>{
+  writeFileSync(join(project,path),'module.exports=1;');
+  return {path,after:'module.exports=2;',fileHash:previewRange(project,{path,wholeFile:true}).fileHash};
+ });
+ const command={version:1,action:'local-draft',id:row.id,revision:0,edits,check};
+ await assert.rejects(call({...command,version:undefined}));
+ await assert.rejects(call({...command,edits:[{...edits[0],path:'../private'}]}));
+ writeFileSync(join(project,'a.cjs'),'external');
+ await assert.rejects(call(command),/changed/);
+ assert.equal(readFileSync(join(project,'a.cjs'),'utf8'),'external');
+ writeFileSync(join(project,'a.cjs'),'module.exports=1;');
+ const result=await call(command);
+ assert.equal(result.plan.plan.tasks[0].edits.length,2);
+ assert.equal(core.hosts.size,0);
+ writeFileSync(join(project,check),'changed');
+ await assert.rejects(call({action:'approve-plan',id:row.id,revision:row.revision}),/changed/);
+ assert.equal(row.run,undefined);
+ assert.equal(readFileSync(join(project,'b.cjs'),'utf8'),'module.exports=1;');
+});

@@ -775,5 +775,67 @@
         "maxLength": 128
       }
     }
+  },
+  "local-draft": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "id",
+      "action",
+      "revision",
+      "check",
+      "edits"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "action": {
+        "const": "local-draft"
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "check": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "edits": {
+        "type": "array",
+        "maxItems": 8,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "fileHash",
+            "after"
+          ],
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "fileHash": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "after": {
+              "type": "string",
+              "maxLength": 8192
+            }
+          }
+        }
+      }
+    }
   }
 }

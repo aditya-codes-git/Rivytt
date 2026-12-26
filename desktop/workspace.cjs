@@ -220,6 +220,22 @@ module.exports = function workspace(services) {
     }
     if (action === 'gate') return runtime(row, '/gate');
     if (busy.has(row.id) || preparing.has(row.id) || projectBusy.has(row.project)) throw new Error('This project is still preparing a response or Source Control action');
+    if(action==='local-draft'){
+      if(row.importedScheduler||row.run||row.draft||row.pendingGoal||input.revision!==row.revision||!input.edits.length)
+        throw Error('Use a fresh task or finish the current review first.');
+      const revision=row.contextRevision;
+      preparing.add(row.id);
+      try{
+        const result=await operation({action:'local-draft',repository:row.project,projects:services.projects,
+          edits:input.edits,check:input.check,excluded:row.contextExcluded});
+        if(row.revision!==input.revision||row.contextRevision!==revision||row.run||row.draft)throw Error('Task changed during editing.');
+        row.draft={...result,hash:digest(result.file)};row.revision++;
+        const entry=conversations.message(row,'assistant','Local edits prepared. Review changes before creating a private run.','plan');
+        entry.plan={base:result.base,plan:result.plan,intents:result.intents,questions:[]};
+        entry.status='complete';entry.revision=row.revision;
+        conversations.save();notify(row.id);return view(row);
+      }finally{preparing.delete(row.id);}
+    }
     if (action === 'context') {
       if (row.run) throw new Error('The running plan has frozen context. Start a new task to change scope.');
       const selection = input.selection;
@@ -411,6 +427,10 @@ module.exports = function workspace(services) {
       const reviewed=row.draft;
       if (!await services.confirm('Create this private run?', 'Trusted projects only. Baseline and delivery checks use restricted host Node in a private copy, outside Docker. Start work afterward to execute tasks.')) return view(row);
       if(row.run||row.draft!==reviewed||digest(reviewed.file)!==reviewed.hash||busy.has(row.id)||preparing.has(row.id))throw Error('Plan changed during approval.');
+      if(reviewed.localSelection){
+        await operation({action:'repair-validate',repository:row.project,selection:reviewed.localSelection,excluded:row.contextExcluded,repairBase:reviewed.localBase});
+        if(row.draft!==reviewed||row.run||busy.has(row.id)||preparing.has(row.id))throw Error('Review local edits again.');
+      }
       if(reviewed.repairBase){
         if(!row.executionGrant)throw Error('Execution approval revoked.');
         await operation({action:'repair-validate',repository:row.project,selection:row.selection,excluded:row.contextExcluded,split:reviewed.split,repairBase:reviewed.repairBase});
