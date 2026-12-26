@@ -8,9 +8,16 @@ module.exports=async({window,smokeFile,app,dialog,kind,id})=>{
   };
   try{
     const mode=kind==='date'?'repair':kind;
-    dialog.showMessageBox=async(_window,options)=>({response:options.message.startsWith('Delegate to two accounts')||options.message.startsWith('Run a bounded repair')||options.message.startsWith('Create a Vite')||options.message.startsWith('Create a Node')?0:1});
+    let repairReviews=0;
+    dialog.showMessageBox=async(_window,options)=>{
+      if(kind==='date'){
+        repairReviews++;
+        if(!options.detail?.includes('Rivytt found one matching test')||!options.detail.includes('date.test.cjs')||
+          !options.detail.includes('date.cjs')||!options.detail.includes('3 requests'))throw Error('Incomplete scope review');
+      }
+      return {response:options.message.startsWith('Delegate to two accounts')||options.message.startsWith('Run a bounded repair')||options.message.startsWith('Create a Vite')||options.message.startsWith('Create a Node')?0:1};
+    };
     if(kind==='split')await evaluate("window.rivyttDesktop.workspace("+JSON.stringify({version:1,action:'context',id,profile:'google',selection:{readPaths:[],writePaths:['label.cjs','parser.cjs'],checks:['label.test.cjs','parser.test.cjs'],newPaths:[],allowDelete:false}})+").then(()=>true)");
-    if(kind==='date')await evaluate("window.rivyttDesktop.workspace("+JSON.stringify({version:1,action:'context',id,profile:'google',selection:{readPaths:[],writePaths:['date.cjs'],checks:['date.test.cjs'],newPaths:[],allowDelete:false}})+").then(()=>true)");
     await wait('!!document.querySelector(".project-group nav button:enabled")');
     await evaluate('document.querySelector(".project-group nav button:enabled").click();true');
     await wait('!!document.querySelector("#mode option[value='+mode+']")');
@@ -28,6 +35,7 @@ module.exports=async({window,smokeFile,app,dialog,kind,id})=>{
     await wait('!!document.querySelector(".send-button:enabled")');
     await evaluate('document.querySelector(".composer-area").requestSubmit();true');
     await wait('!!document.querySelector(".plan-card")');
+    if(kind==='date'&&repairReviews!==1)throw Error('Expected one scope review');
     const timeline=await evaluate('document.querySelector("[aria-label=\\"Repair progress\\"]").innerText');
     if(!timeline.includes('Exit code 0')||kind==='date'&&!timeline.includes('Candidate 1 · Failed')||kind==='vite'&&!timeline.includes('persistence · Failed'))throw Error('Missing repair evidence');
     await new Promise(r=>setTimeout(r,250));
@@ -46,6 +54,6 @@ module.exports=async({window,smokeFile,app,dialog,kind,id})=>{
       await press('Fork latest reply');
       await wait('document.body.innerText.includes("Forked checkpoint.")');
     }
-    writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,timeline}));app.exit(0);
+    writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,repairReviews,timeline}));app.exit(0);
   }catch(error){writeFileSync(smokeFile,JSON.stringify({passed:false,error:error.message,text:await evaluate('document.body.innerText.slice(-700)')}));app.exit(1);}
 };
