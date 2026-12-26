@@ -1,3 +1,4 @@
+import {taskAttention} from './task-view';
 import {watchTranscript} from './watch-transcript';
 import React, { useEffect, useRef, useState,useCallback } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -198,7 +199,8 @@ function App() {
   const availableTabs=[{id:'Summary',name:'Summary'},{id:'Files',name:'Files'},{id:'Browser',name:'Browser'},...(['Context','Agents','Plan'].includes(tab)?[{id:tab,name:tab==='Agents'?'Activity':tab}]:[])];
   const currentTab=availableTabs.some(item=>item.id===tab)?tab:'Summary';
   const contextReady=Boolean(conversation?.context?.recipient.id===profile&&!contextDirty);
-  const boardItems=list.map(item=>item.id===conversation?.id?{...item,status:conversation.busy||run?.coordinator?'working':run&&['failed','blocked','unresolved'].includes(run.state)?'attention':conversation.turn?.status==='interrupted'?'stopped':conversation.turn?.status==='error'?'attention':conversation.turn?.status==='complete'?'ready':item.status}:item);
+  const boardItems=list.map(item=>taskAttention(item,conversation,run))
+    .sort((a,b)=>Number(b.status==='attention')-Number(a.status==='attention'));
   const taskStatus=working?(sourceWorking?'Updating Source Control…':conversation?.busy?conversation.turn?.stage||'Working…':loading||'Working…'):conversation?.turn?.status==='interrupted'?'Response stopped':conversation?.turn?.status==='error'?'Needs attention':conversation?.hasRun&&run?runTitle(run):conversation?.turn?.status==='complete'?'Reply ready':'Ready';
   const terminal=Boolean(run?.git?.published||run?.git?.cancelled||run?.cancelledAt||run?.git?.verdict==='failed'||run?.git?.steps.some(step=>step.conflict)||['failed','unresolved','cancelled'].includes(run?.state||''));
   const changesPanel=<><h2>Changes & reviews</h2>{run?.git&&run.tasks.filter(task=>task.state==='passed').map(task=><Button className="review-task" key={task.id} icon="file" onClick={()=>void openReview(task.id)}>Review {task.id}</Button>)}{conversation?.plan?.plan?.tasks.map(task=><section className="change-task" key={task.id}><h3>{conversation.plan!.intents[task.id]?.goal||task.id}</h3>{task.edits?.map(edit=><details key={edit.path}><summary>{edit.path}</summary><h4>Committed content</h4><pre>{edit.before??'(new file)'}</pre><h4>Proposed content</h4><pre>{edit.after??'(delete)'}</pre></details>)}</section>)}{!conversation?.plan&&!run&&<Empty icon="file" title="No changes yet" text="Plans include exact file previews. Completed tasks expose commit-bound review packets."/>}</>;

@@ -12,5 +12,30 @@ export function latestChecks(run:Run|null){
  return [...latest.values()].flatMap(attempt=>(attempt.checks||[]).map(check=>({...check,task:attempt.task})));
 }
 
-export const boardColumns=[{id:'idle',title:'Ready to start'},{id:'working',title:'Working'},{id:'attention',title:'Needs attention'},{id:'ready',title:'Reply ready'}];
-export function boardState(item:Recent){return item.status==='working'?'working':item.status==='attention'||item.status==='stopped'?'attention':item.status==='ready'?'ready':'idle';}
+export const boardColumns=[{id:'attention',title:'Needs you'},{id:'working',title:'Working'},{id:'idle',title:'Ready to start'},{id:'ready',title:'Results'}];
+export function boardState(item:Recent){return item.status==='working'?'working':item.status==='attention'||item.status==='stopped'?'attention':item.status==='ready'||item.status==='published'?'ready':'idle';}
+
+export function taskAttention(item:Recent,current:Conversation|null,run:Run|null):Recent{
+  if(item.id!==current?.id)return item;
+  const git=run?.git;
+  let status=item.status;
+  if(git?.published)status='published';
+  else if(run?.cancelledAt||git?.cancelled||current.turn?.status==='interrupted')status='stopped';
+  else if(git?.staleBase||git?.verdict==='failed'||git?.steps.some(step=>step.conflict)||
+    run?.pausedAt||run&&['failed','blocked','unresolved'].includes(run.state)||current.turn?.status==='error')status='attention';
+  else if(current.busy||run?.coordinator)status='working';
+  else if(git?.approval||run?.state==='passed'&&git)status='attention';
+  else if(current.turn?.status==='complete'&&!current.hasRun)status='ready';
+  else if(current.hasRun)status=undefined;
+  return {...item,status};
+}
+export function taskLabel(item:Recent){
+  switch(item.status){
+    case 'published':return 'Verified result published';
+    case 'stopped':return 'Stopped';
+    case 'attention':return 'Needs you';
+    case 'working':return 'Working';
+    case 'ready':return 'Reply ready';
+    default:return 'Ready to start';
+  }
+}

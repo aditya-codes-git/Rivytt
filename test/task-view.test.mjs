@@ -15,3 +15,14 @@ test('current check summary never recycles superseded passing evidence',()=>{
 test('board describes response status and never translates it into verified delivery',()=>{
  assert.equal(boardState({status:'ready'}),'ready');assert.equal(boardState({status:'stopped'}),'attention');assert.equal(boardState({status:'working'}),'working');assert.equal(boardState({status:'passed'}),'idle');assert.equal(boardState({}),'idle');
 });
+
+import {taskAttention,taskLabel} from '../desktop/ui/src/task-view.ts';
+test('review and quota need attention, reply and published result stay distinct',()=>{
+ const item={id:'a'},conversation={id:'a',turn:{status:'complete'}};
+ const label=run=>taskLabel(taskAttention(item,conversation,run));
+ assert.equal(label(null),'Reply ready');
+ assert.equal(label({state:'blocked',coordinator:true}),'Needs you');
+ assert.equal(label({state:'passed',git:{steps:[]}}),'Needs you');
+ assert.equal(label({state:'passed',git:{published:'commit'}}),'Verified result published');
+ assert.equal(label({state:'running',coordinator:true}),'Working');
+});
