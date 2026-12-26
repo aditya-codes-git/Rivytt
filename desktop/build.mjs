@@ -1,19 +1,24 @@
+import { hardenShell, auditFile } from './release-audit.mjs';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, readdirSync, statSync } from 'node:fs';
+import { cpSync, unlinkSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 
 assert.equal(process.platform, 'win32', 'This package targets Windows');
 assert.match(process.versions.node, /^26\./, 'Package with Node.js 26');
-const target = resolve('dist', 'Rivytt');
+const output = process.argv.includes('--candidate') ? resolve('.desktop', 'candidate-'+Date.now()) : resolve('dist');
+const target = join(output, 'Rivytt');
 assert.ok(existsSync('node_modules/electron/dist/electron.exe'), 'Install the Electron runtime before packaging');
 assert.ok(!existsSync(target), 'Move the existing dist/Rivytt folder before packaging another build');
-mkdirSync(resolve('dist'), { recursive: true });
+mkdirSync(output, { recursive: true });
 cpSync('node_modules/electron/dist', target, { recursive: true, force: false, errorOnExist: true });
 renameSync(join(target, 'electron.exe'), join(target, 'Rivytt.exe'));
+await hardenShell(join(target,'Rivytt.exe'));
+unlinkSync(join(target,'resources','default_app.asar'));
 const app = join(target, 'resources', 'app');
 mkdirSync(app, { recursive: true });
-for (const directory of ['desktop','src']) cpSync(directory, join(app, directory), { recursive: true });
+for (const directory of ['desktop','src']) cpSync(directory, join(app, directory), { recursive: true,
+  filter: path => !['desktop/release-audit.mjs','desktop/build.mjs'].includes(path.replaceAll('\\','/')) });
 mkdirSync(join(app,'node_modules'),{recursive:true});
 cpSync('node_modules/ignore',join(app,'node_modules','ignore'),{recursive:true});
 mkdirSync(join(app, 'runtime'));
@@ -29,12 +34,12 @@ function inventory(directory, prefix = '') {
     const file = join(directory, entry.name);
     const path = prefix + entry.name;
     if (entry.isDirectory()) inventory(file, path + '/');
-    else if (entry.isFile()) files.push({ path, bytes: statSync(file).size, sha256: createHash('sha256').update(readFileSync(file)).digest('hex') });
+    else if (entry.isFile()) {auditFile(target,path);files.push({ path, bytes: statSync(file).size, sha256: createHash('sha256').update(readFileSync(file)).digest('hex') });}
     else throw new Error('Release contains an unsupported file');
   }
 }
 inventory(target);
 writeFileSync(join(target, 'release.json'), JSON.stringify({ format: 1, name: 'rivytt', version: metadata.version, files }, null, 2));
 const manifestHash = createHash('sha256').update(readFileSync(join(target, 'release.json'))).digest('hex');
-writeFileSync(resolve('dist', 'Install-Rivytt.ps1'), readFileSync('desktop/install.ps1', 'utf8')
+writeFileSync(join(output, 'Install-Rivytt.ps1'), readFileSync('desktop/install.ps1', 'utf8')
   .replace('__RIVYTT_MANIFEST_SHA256__', manifestHash));

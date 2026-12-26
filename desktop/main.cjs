@@ -1,5 +1,5 @@
 const { app, BrowserWindow, Menu, dialog, session, ipcMain, shell } = require('electron');
-const { fork, spawn, spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { randomUUID,createHash } = require('node:crypto');
 const RunStore = require('./store.cjs');
 const Conversations = require('./conversations.cjs');
@@ -67,7 +67,7 @@ async function open(kind, path, title, embedded = false) {
   try {
     if (!existsSync(node)) throw new Error('Node.js 26 was not found. Set RIVYTT_NODE_EXECUTABLE or use the portable app.');
     // Validate the new selection before closing the previous runtime.
-    const child = fork(join(__dirname, 'runtime.mjs'), [kind, path], { execPath: node,
+    const child = spawn(node, [join(__dirname, 'runtime.mjs'), kind, path], {
       cwd: root, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe', 'ipc'], env: {
         ...process.env, ELECTRON_RUN_AS_NODE: undefined, NODE_OPTIONS: undefined,
       } });
@@ -147,7 +147,7 @@ async function operation(message,options={}) {
       let entry=hostKey?chatHosts.get(hostKey):undefined;
       if(entry&&(entry.child.exitCode!==null||!entry.child.connected)){clearTimeout(entry.timer);chatHosts.delete(hostKey);entry=undefined;}
       if(entry)clearTimeout(entry.timer);
-      const child = entry?.child||fork(join(__dirname, 'operation.mjs'), [], { execPath: node, cwd: root, windowsHide: true,
+      const child = entry?.child||spawn(node, [join(__dirname, 'operation.mjs')], { cwd: root, windowsHide: true,
         stdio: ['ignore', 'ignore', 'ignore', 'ipc'], env: { ...process.env, NODE_OPTIONS: undefined, ELECTRON_RUN_AS_NODE: undefined } });
       if(hostKey&&!entry){
         child.on('error',()=>{});
