@@ -82,10 +82,21 @@ test('non-Git folder runs verify privately, apply with crash recovery, and resto
   for(const task of draft.plan.tasks){const packet=call('review',['--task',task.id]),file=join(root,task.id+'.json');writeFileSync(file,JSON.stringify({task:task.id,commit:packet.commit,packetHash:packet.packetHash,reviewer:'Independent folder fixture',verdict:'approved',notes:'Reviewed exact edits, frozen checks and requirements.'}));call('review',['--task',task.id,'--receipt',file]);}
   const gate=call('work',[],3);assert.equal(gate.state,'approval_required');call('approve',['--commit',gate.commit]);const published=call('work');
   writeFileSync(join(owner,'api.mjs'),'concurrent owner edit\n');assert.throws(()=>applyFolder(draft.directory,state,owner,published.commit),/Folder changed/);assert.equal(readFileSync(join(owner,'api.mjs'),'utf8'),'concurrent owner edit\n');writeFileSync(join(owner,'api.mjs'),before);
-  assert.throws(()=>applyFolder(draft.directory,state,owner,published.commit,false,{afterWrite(){throw new Error('Injected interruption');}}),/Injected/);
+  const interrupt=restore=>{
+    const child=spawnSync(process.execPath,['--input-type=module','-e',
+      "import {applyFolder} from './desktop/folder.mjs';applyFolder(...JSON.parse(process.argv[1]),{afterWrite(){process.exit(79)}})",
+      JSON.stringify([draft.directory,state,owner,published.commit,restore])],{windowsHide:true,timeout:30000});
+    assert.equal(child.status,79,child.stderr?.toString());
+  };
+  interrupt(false);
+  const file=join(draft.directory,'folder-apply.json'),original=readFileSync(file),altered=JSON.parse(original);
+  altered.rows.at(-1).after=Buffer.from('different bytes').toString('base64');
+  writeFileSync(file,JSON.stringify(altered));
+  assert.throws(()=>applyFolder(draft.directory,state,owner,published.commit),/journal contents/);
+  writeFileSync(file,original);
   assert.equal(JSON.parse(readFileSync(join(draft.directory,'folder-apply.json'),'utf8')).state,'applying');
   const result=applyFolder(draft.directory,state,owner,published.commit);assert.equal(result.state,'complete');assert.match(readFileSync(join(owner,'api.mjs'),'utf8'),/return 2/);assert.equal(existsSync(join(owner,'.git')),false);
   applyFolder(draft.directory,state,owner,published.commit);writeFileSync(join(owner,'api.mjs'),'later owner edit\n');assert.throws(()=>applyFolder(draft.directory,state,owner,published.commit,true),/conflict/);assert.equal(readFileSync(join(owner,'api.mjs'),'utf8'),'later owner edit\n');
-  writeFileSync(join(owner,'api.mjs'),'export function count() {\n  return 2;\n}\n');const restored=applyFolder(draft.directory,state,owner,published.commit,true);assert.equal(restored.state,'restored');assert.equal(readFileSync(join(owner,'api.mjs'),'utf8'),before);assert.equal(existsSync(join(owner,'notes.txt')),false);
+  writeFileSync(join(owner,'api.mjs'),'export function count() {\n  return 2;\n}\n');interrupt(true);const restored=applyFolder(draft.directory,state,owner,published.commit,true);assert.equal(restored.state,'restored');assert.equal(readFileSync(join(owner,'api.mjs'),'utf8'),before);assert.equal(existsSync(join(owner,'notes.txt')),false);
   writeFileSync('.desktop/verification/folder-lifecycle.json',JSON.stringify({passed:true,state,project:owner,commit:published.commit,crashRecovery:true,conflictsPreserved:true,restored:true,ownerGitCreated:false},null,2));
 });

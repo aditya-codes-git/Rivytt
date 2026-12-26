@@ -136,12 +136,16 @@ export function applyFolder(directory, state, project, commit, restore = false, 
     readEvidence(state, JSON.parse(gate.evidence));
     const recordFile = join(directory, 'folder-apply.json');
     let record;
-    if (existsSync(recordFile)) {
-      record = JSON.parse(readFileSync(recordFile, 'utf8'));
+    const saved = existsSync(recordFile) ? JSON.parse(readFileSync(recordFile, 'utf8')) : undefined;
+    if (saved) {
+      record = saved;
       if (record.project !== manifest.project || record.commit !== commit) throw new Error('Folder apply journal does not match this result');
     } else {
       if (restore) throw new Error('No folder backup exists');
       validateFolderSnapshot(directory, project);
+    }
+    // Reconstruct trusted bytes even on resume. The local journal is only a progress marker.
+    {
       const before = git.files(run.base), after = git.files(commit);
       const allowed = new Set(run.plan.tasks.flatMap(task => task.edits.map(edit => edit.path)));
       const seeds = new Set(manifest.seeds || []);
@@ -159,7 +163,11 @@ export function applyFolder(directory, state, project, commit, restore = false, 
         return { path, before: prior?.toString('base64') ?? null, after: next?.toString('base64') ?? null, beforeHash: prior ? hash(prior) : null, afterHash: next ? hash(next) : null,
           beforeMode: manifest.files.find(file => file.path === path)?.mode, afterMode: after.get(path)?.mode === '100755' ? 0o755 : 0o644 };
       }) };
-      save(recordFile, record);
+      if(saved){
+        if(saved.version!==1 || JSON.stringify(saved.rows)!==JSON.stringify(record.rows))
+          throw Error('Folder journal contents differ from verified Git evidence. Inspect before retrying.');
+        record.createdDirectories=saved.createdDirectories;
+      }else save(recordFile, record);
     }
     for (const row of record.rows) {
       const current = fileHash(project, row.path);
