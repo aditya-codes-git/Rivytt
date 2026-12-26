@@ -89,3 +89,34 @@ test('SQLite full rejects intent with no partial dispatch, preserves history and
   assert.equal(reopened.apply({op:'intent',task,id:'new',action:'check-run'}),true);
   reopened.close();
 });
+
+test('abrupt Core exits at each receipt boundary preserve a stable replay projection',{timeout:15000},async()=>{
+ const {fork}=await import('node:child_process');
+ const {createHash}=await import('node:crypto');
+ const task='boundary',id='turn',action='draft';
+ for(const steps of [[],['intent'],['intent','dispatched'],['intent','dispatched','settled']]){
+   const root=mkdtempSync(join(tmpdir(),'boundary-'));
+   const child=fork(new URL('../desktop/core.mjs',import.meta.url),[root],{
+     env:{SystemRoot:process.env.SystemRoot,TEMP:tmpdir()},silent:true,execArgv:[]
+   });
+   try{
+     for(const op of ['inspect',...steps]){
+       const reply=once(child,'message');
+       child.send({seq:1,op,task,id,action});
+       assert.ok((await reply)[0].value);
+     }
+   } finally {
+     const exit=once(child,'exit');child.kill('SIGKILL');await exit;
+   }
+   function replay(){
+     const store=ledger(root);
+     const projection=store.apply({op:'inspect',task});
+     assert.deepEqual(projection.map(x=>x.action),steps.length===2?[action]:[]);
+     if(steps.length>=2)assert.throws(()=>store.apply({op:'intent',id,task,action}),/UNIQUE/);
+     else assert.ok(store.apply({op:'intent',id,task,action}));
+     store.close();
+     return createHash('sha256').update(JSON.stringify(projection)).digest('hex');
+   }
+   assert.equal(replay(),replay());
+ }
+});
