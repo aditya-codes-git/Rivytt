@@ -1,5 +1,7 @@
 # Implementation phases
 
+**Everyday development** Follow the [R1–R5 workflow plan and progress](r1-r5.md) for local development after internal.4.
+
 **Current checkpoint** Internal 0.11.0 includes working P04–P08 slices and P09 packaging work. Read the [installed Core acceptance results](internal-011-4.md), [live subscription pilot](subscription-pilot.md), [earlier local gates](local-011-2.md) and [prior evidence](internal-011-evidence.md) before resuming. Keep public release and P10–P13 gated. The baseline table below is historical.
 
 Read [contracts C1–C7](target-architecture.md), [feature IDs](research-and-feature-matrix.md) and [benchmark protocol](release-and-benchmarks.md) once. Every phase ends in an installed build a person can use. P01–09 lead to the first public release. P10–13 are optional increments, not prerequisites for launch.
