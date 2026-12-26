@@ -1,6 +1,6 @@
 const {spawn}=require('node:child_process');
 const {join}=require('node:path');
-const {randomUUID}=require('node:crypto');
+const {randomUUID,createHash}=require('node:crypto');
 
 module.exports=function supervise(node,directory,onCrash=()=>{}){
   let child,closing=false,seq=0,exits=[],backoff;
@@ -27,6 +27,7 @@ module.exports=function supervise(node,directory,onCrash=()=>{}){
     });
   }
   function request(input){
+    if(closing)return Promise.reject(Error('Core is closing.'));
     if(backoff)return Promise.reject(Error('Core reconnecting. No automatic resend.'));
     if(!child)start();
     if(!child.connected||pending.size>=64)return Promise.reject(Error('Core unavailable.'));
@@ -38,10 +39,13 @@ module.exports=function supervise(node,directory,onCrash=()=>{}){
       current.send({...input,seq:key},error=>{if(error)finish(reject,Error('Core disconnected.'));});
     });
   }
-  async function effect(task,action,run){
-    const id=randomUUID();
+  async function effect(task,action,run,key){
+    // A retry of a named turn must not dispatch after a missing renderer acknowledgement.
+    const id=key?createHash('sha256').update(JSON.stringify([task,action,key])).digest('hex'):randomUUID();
     await request({op:'intent',task,action,id});
+    const owner=child;
     await request({op:'dispatched',task,id});
+    if(owner!==child||!owner?.connected||closing)throw Error('Core generation changed. No automatic dispatch.');
     let value;
     try{value=await run();}
     catch(error){await request({op:'unknown',task,id}).catch(()=>{});throw error;}

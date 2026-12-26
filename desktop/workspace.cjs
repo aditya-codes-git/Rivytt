@@ -9,7 +9,7 @@ const recipientFor=(id,profile)=>({id,name:profile.name||'Selected account',gene
 module.exports = function workspace(services) {
   const { conversations, runStore, operation, profiles } = services;
   const reviewPages=require('./review-pages.cjs')();
-  const effect=(row,action,run)=>services.core?services.core.effect(row.id,action,run):run();
+  const effect=(row,action,run,key)=>services.core?services.core.effect(row.id,action,run,key):run();
   const reviews=new Map(), checks=new Map();
   const busy = new Set();
   const preparing = new Set();
@@ -95,7 +95,7 @@ module.exports = function workspace(services) {
           throw Error('Check approval expired. Review again.');
         row.lastCheck={status:'pending',check:previous.request.check,environment:previous.environment,digest:previous.digest,at:Date.now()};conversations.save();
         try{
-          const result=await operation({action,...previous.request,digest:previous.digest},{signal:controller.signal});
+          const result=await effect(row,action,()=>operation({action,...previous.request,digest:previous.digest},{signal:controller.signal}),input.token);
           controller.signal.throwIfAborted();
           row.lastCheck=result.receipt;conversations.save();return result;
         }catch(error){
@@ -333,12 +333,19 @@ module.exports = function workspace(services) {
         pending.provider=input.proposal?'imported':profile?.provider||'codex';
         pending.accountName=row.turn.accountName;
         pending.recipientGeneration=recipient?.generation;pending.contextKey=contextKey;
+        const dispatch=request=>effect(row,request.action,()=>{
+          if(turn.cancelled||turns.get(row.id)!==turn)throw Error('Request interrupted before dispatch');
+          if(recipient&&(!profiles()[input.profile]||recipientFor(input.profile,profiles()[input.profile]).generation!==recipient.generation))
+            throw Error('Account changed before dispatch.');
+          if(partner&&profiles()[input.partner||input.profile]!==partner)throw Error('Second account changed before dispatch.');
+          return operation(request,options);
+        },input.requestId);
         if (input.mode === 'ask') {
           const packet=historyPacket(row,recipient,contextKey,user.id);pending.contextReceipt=row.contextGrant;
-          const result = await operation({ action: 'chat',sessionId:row.id,model:input.model,effort:input.effort,native:input.native!==false, traceId:input.requestId, repository: row.importedScheduler ? undefined : row.project,
+          const result = await dispatch({ action: 'chat',sessionId:row.id,model:input.model,effort:input.effort,native:input.native!==false, traceId:input.requestId, repository: row.importedScheduler ? undefined : row.project,
             name: row.name, messages:packet.messages,historyBudget:packet.budget, selection:row.contextRequired?{readPaths:[],writePaths:[]}:row.selection,profile,contextManifest:row.contextGrant,recipient,contextGeneration:contextKey,
             brief: { currentPlan: [] },
-            execution },options);
+            execution });
           if(turn.cancelled)throw new Error('Request interrupted');
           row.providerBinding=result.session?{version:1,profile:input.profile,available:true,ephemeral:true,generation:createHash('sha256').update(JSON.stringify({account:profile.account,home:profile.home,credentials:profile.credentials,launcher:profile.launcher})).digest('hex'),...result.session}:undefined;
           if(result.session){row.turn.continuity=result.session.continuity;row.turn.model=result.session.model;}
@@ -348,8 +355,8 @@ module.exports = function workspace(services) {
           const previousGoal=row.pendingGoalRecipient===recipient?.generation?row.pendingGoal:undefined;
           const goal = previousGoal ? previousGoal + '\nClarification: ' + input.text.trim() : input.text.trim();
           if (goal.length > 4096) throw new Error('Combined request exceeds 4096 characters. Start a focused new task.');
-          const result = await operation({ action: 'draft', traceId:input.requestId, repository: row.project, goal, selection: row.selection,
-            profile,recipient,partner,repair:input.mode==='repair',excluded:row.contextExcluded,executionGrant:row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template },options);
+          const result = await dispatch({ action: 'draft', traceId:input.requestId, repository: row.project, goal, selection: row.selection,
+            profile,recipient,partner,repair:input.mode==='repair',excluded:row.contextExcluded,executionGrant:row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template });
           if(turn.cancelled)throw new Error('Request interrupted');
           row.revision++; row.draft = { ...result, hash: digest(result.file) };
           pending.plan = { base: result.base, plan: result.plan, intents: result.intents, questions: result.questions };

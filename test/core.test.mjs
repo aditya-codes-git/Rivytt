@@ -52,3 +52,40 @@ test('bounded restarts pause after six crashes',{timeout:22000},async t=>{
  assert.ok(paused);
  assert.throws(()=>core.inspect('fixture'),/paused/);
 });
+
+test('durable named operation rejects replay after successful receipt or lost receipt',async t=>{
+  const root=mkdtempSync(join(tmpdir(),'named-core-'));
+  const first=supervise(process.execPath,root);t.after(()=>first.close());
+  let calls=0;
+  await first.effect('a','draft',async()=>++calls,'same');
+  const exit=once(first.process,'exit');first.close();await exit;
+  const second=supervise(process.execPath,root);t.after(()=>second.close());
+  await assert.rejects(second.effect('a','draft',async()=>++calls,'same'),/record effect/);
+  assert.equal(calls,1);
+  await second.effect('b','draft',async()=>++calls,'same');
+  assert.equal(calls,2);
+});
+test('SQLite full rejects intent with no partial dispatch, preserves history and opens after space returns',t=>{
+  const root=mkdtempSync(join(tmpdir(),'full-core-')),initial=ledger(root);
+  const task='fixture';
+  for(const op of ['intent','dispatched','unknown'])initial.apply({op,task,action:'check-run',id:'prior'});
+  initial.close();
+  const original=DatabaseSync.prototype.exec;
+  let full=false;
+  const limit=t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+    const out=original.call(this,sql);
+    if(sql.endsWith('COMMIT'))original.call(this,'PRAGMA max_page_count=1');
+    return out;
+  });
+  const store=ledger(root);
+  try{
+    store.apply({op:'intent',task,id:'new',action:'x'.repeat(1024*1024)});
+  }catch(error){assert.equal(error.errcode,13);full=true;}
+  finally{store.close();limit.mock.restore();}
+  assert.equal(full,true);
+  const reopened=ledger(root);
+  assert.equal(reopened.apply({op:'inspect',task}).length,1);
+  assert.throws(()=>reopened.apply({op:'dispatched',id:'new',task}),/Stale/);
+  assert.equal(reopened.apply({op:'intent',task,id:'new',action:'check-run'}),true);
+  reopened.close();
+});
