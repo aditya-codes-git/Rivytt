@@ -1,3 +1,4 @@
+import {TaskTerminal} from './TaskTerminal';
 import {LocalEditor} from './LocalEditor';
 import {taskAttention,boardState} from './task-view';
 import {watchTranscript} from './watch-transcript';
@@ -206,7 +207,7 @@ function App() {
   }
   const openReview=(task:string)=>job('Loading exact review packet…',async()=>{if(conversation){const id=conversation.id,value=await call<Packet>('review-packet',{id,task});if(selected.current===id)setPacket(value);}});
   const working=Boolean(loading||conversation?.busy||sourceWorking);
-  const availableTabs=[{id:'Summary',name:'Summary'},{id:'Files',name:'Files'},{id:'Browser',name:'Browser'},...(['Context','Agents','Plan'].includes(tab)?[{id:tab,name:tab==='Agents'?'Activity':tab}]:[])];
+  const availableTabs=[{id:'Summary',name:'Summary'},{id:'Files',name:'Files'},{id:'Browser',name:'Browser'},{id:'Terminal',name:'Terminal'},...(['Context','Agents','Plan'].includes(tab)?[{id:tab,name:tab==='Agents'?'Activity':tab}]:[])];
   const currentTab=availableTabs.some(item=>item.id===tab)?tab:'Summary';
   const contextReady=Boolean(conversation?.context?.recipient.id===profile&&!contextDirty);
   const lastStatus=useRef(new Map<string,{status?:string;at:number}>());
@@ -292,6 +293,7 @@ function App() {
     <aside id="workspace-inspector" className="inspector" aria-label="Workspace inspector" aria-hidden={!inspector||centerView==='Board'} inert={!inspector||centerView==='Board'}><div className="inspector-surface"><div className="inspector-controls"><span>Workspace</span><Button className="icon-only" icon="expand" aria-label={wide?'Narrow inspector':'Widen inspector'} onClick={()=>setWide(previous=>!previous)}/><Button className="icon-only" icon="close" aria-label="Close inspector" onClick={closeDetails}/></div>
       <div className="inspector-tabs" data-tab={currentTab} role="tablist" aria-label="Inspect workspace">{availableTabs.map(({id,name})=><button key={id} data-tabkey={id} role="tab" tabIndex={currentTab===id?0:-1} aria-selected={currentTab===id} onClick={()=>setTab(id)} onKeyDown={event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const buttons=[...event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>('[role=tab]')];const index=buttons.indexOf(event.currentTarget);const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:(index+(event.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;setTab(buttons[next].dataset.tabkey!);buttons[next].focus();}}>{name}</button>)}</div>
       <div className="inspector-body" data-panel={currentTab} role="tabpanel" aria-label={availableTabs.find(item=>item.id===currentTab)?.name}>
+        {currentTab==='Terminal'&&(conversation&&!conversation.importedScheduler?<TaskTerminal key={conversation.id} id={conversation.id}/>:<p>Choose a local task to open a terminal.</p>)}
         {currentTab==='Summary'&&<TaskSummary conversation={conversation} run={run} repo={repo} profile={profiles.find(item=>item.id===profile)} status={taskStatus} onContext={()=>openPanel('Context')} onFiles={()=>openPanel('Files')} onChanges={()=>openCenter('Changes')} onChecks={()=>openCenter('Checks')} onActivity={()=>openPanel('Agents')} onPlan={()=>openPanel('Plan')}/>}
         {currentTab==='Files'&&<TaskFiles recipient={profile} conversation={conversation} repo={repo} disabled={working||fileReading} onContext={()=>openPanel('Context')} onOpen={path=>void openLocalFile(path)} onChanges={()=>openCenter('Changes')}/>}
         {fileReading&&currentTab==='Files'&&<p role="status">Loading local preview…</p>}

@@ -837,5 +837,181 @@
         }
       }
     }
+  },
+  "term-open": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "action",
+      "id"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "action": {
+        "const": "term-open"
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      }
+    }
+  },
+  "term-status": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "action",
+      "id"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "action": {
+        "const": "term-status"
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      }
+    }
+  },
+  "term-read": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "action",
+      "id",
+      "key",
+      "cursor"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "action": {
+        "const": "term-read"
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "key": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "cursor": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 2000000
+      }
+    }
+  },
+  "term-write": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "action",
+      "id",
+      "key",
+      "data"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "action": {
+        "const": "term-write"
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "key": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "data": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096
+      }
+    }
+  },
+  "term-resize": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "action",
+      "id",
+      "key",
+      "rows",
+      "cols"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "action": {
+        "const": "term-resize"
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "key": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "rows": {
+        "type": "integer",
+        "minimum": 2,
+        "maximum": 500
+      },
+      "cols": {
+        "type": "integer",
+        "minimum": 2,
+        "maximum": 500
+      }
+    }
+  },
+  "term-stop": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "action",
+      "id",
+      "key"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "action": {
+        "const": "term-stop"
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "key": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      }
+    }
   }
 }

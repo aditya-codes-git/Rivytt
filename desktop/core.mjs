@@ -1,3 +1,4 @@
+import {terminals} from './terminal.mjs';
 import operations from './core-operations.cjs';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
@@ -34,6 +35,8 @@ export function ledger(root){
 if(process.send&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const store=ledger(process.argv[2]),running=new Map();
  const send=msg=>{if(process.connected)process.send(msg,()=>{});};
+ process.env.RIVYTT_CHECK_LEASES=join(process.argv[2],'check-leases');
+ const terminal=terminals();
  const broker=operations(process.argv[2],host=>send({host}));
  process.on('message',input=>{
   const {seq,op}=input;
@@ -49,7 +52,7 @@ if(process.send&&import.meta.url===pathToFileURL(process.argv[1]).href){
       controller.finish=ok=>{clearTimeout(timer);delete controller.finish;resolve(ok);};
       send({seq,bundle});
     });
-    void broker.operation(input.message,{signal:controller.signal,preview,onProgress:progress=>send({seq,progress})})
+    void (input.message.action.startsWith('term-')?terminal.command(input.message):broker.operation(input.message,{signal:controller.signal,preview,onProgress:progress=>send({seq,progress})}))
       .then(value=>send({seq,value}),error=>send({seq,failure:error.message||'Operation failed',contextInvalid:error.contextInvalid===true}))
       .finally(()=>{controller.finish?.(false);running.delete(seq);});
     return;
@@ -57,8 +60,8 @@ if(process.send&&import.meta.url===pathToFileURL(process.argv[1]).href){
   try{send({seq,value:store.apply(input)});}
   catch{send({seq,error:true});}
  });
- process.on('disconnect',()=>{
+ process.on('disconnect',async()=>{
    for(const controller of running.values())controller.abort();
-   broker.close();store.close();process.exit(0);
+   broker.close();store.close();await terminal.close();process.exit(0);
  });
 }

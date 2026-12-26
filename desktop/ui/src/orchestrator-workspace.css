@@ -75,8 +75,8 @@
 .inspector{border:0;border-left:1px solid var(--line);border-radius:0;background:var(--panel);animation:none}
 .inspector-controls{min-height:54px;padding:10px 16px 6px;font-size:13px;color:var(--ink);font-weight:600}
 .inspector-controls>span{padding-left:0}.inspector-controls .icon-only{background:transparent}
-.inspector-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));min-height:42px;margin:0 16px;padding:0;gap:8px;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;align-items:stretch}
-.inspector-tabs:has([data-tabkey=Context]),.inspector-tabs:has([data-tabkey=Plan]),.inspector-tabs:has([data-tabkey=Agents]){grid-template-columns:repeat(4,minmax(0,1fr))}
+.inspector-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));min-height:42px;margin:0 16px;padding:0;gap:8px;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;align-items:stretch}
+.inspector-tabs:has([data-tabkey=Context]),.inspector-tabs:has([data-tabkey=Plan]),.inspector-tabs:has([data-tabkey=Agents]){grid-template-columns:repeat(5,minmax(0,1fr))}
 .inspector-tabs button{position:relative;flex:0 1 auto;background:transparent;min-height:41px;padding:8px 1px;border-radius:0;font-size:12px;font-weight:500;color:var(--muted)}
 .inspector-tabs button[aria-selected=true],.inspector-tabs button[aria-selected=true]:hover:enabled{background:transparent;color:var(--ink)}
 .inspector-tabs button[aria-selected=true]::after{content:'';height:2px;position:absolute;bottom:0;left:0;right:0;background:var(--tab-accent)}
@@ -207,3 +207,6 @@ details[open]>summary::before{transform:translateY(-65%) rotate(135deg)}
 .editor-tabs [aria-pressed=true]{background:var(--hover);font-weight:700}
 .local-editor .editor-panes>*{flex:1 1 265px;min-width:0;overflow:auto;height:36vh;margin:0;border:1px solid var(--line);border-radius:8px;padding:12px;font:13px/1.6 Consolas,monospace;white-space:pre;tab-size:2;background:var(--field);color:var(--ink)}
 .local-editor>button{margin:4px}
+.task-terminal p{font-size:13px;line-height:1.55;color:var(--muted)}
+.terminal-host{height:clamp(220px,55vh,720px);min-width:0;background:#111;padding:8px;border-radius:8px;margin-top:10px;overflow:hidden}
+.terminal-host .xterm{height:100%}

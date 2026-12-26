@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 const schemas = JSON.parse(readFileSync(new URL('./commands.schema.json', import.meta.url)));
 function typeOf(rule, indent = '') {
-  const supported = ['type', 'const', 'enum', 'properties', 'required', 'additionalProperties', 'items', 'maxItems', 'minimum', 'minLength', 'maxLength', 'pattern'];
+  const supported = ['type', 'const', 'enum', 'properties', 'required', 'additionalProperties', 'items', 'maxItems', 'minimum', 'maximum', 'minLength', 'maxLength', 'pattern'];
   if (Object.keys(rule).some(key => !supported.includes(key))) throw new Error('Unsupported command schema keyword');
   if (rule.const !== undefined) return JSON.stringify(rule.const);
   if (rule.enum) return rule.enum.map(value => JSON.stringify(value)).join(' | ');

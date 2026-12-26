@@ -130,22 +130,32 @@ async function supervisor(){
     env:{PATH:'/usr/local/bin'},stdio:['ignore','inherit','inherit']});
   child.on('exit',code=>process.exit(code===0?0:1));
 }
-async function container(payload,configId,signal,onCreated){
+async function container(payload,configId,signal,onCreated,terminal){
   const name='rivytt-'+randomUUID();
   signal.throwIfAborted();
   const release=recordLease(name);
-  const id=await query(['create','--name',name,'--label','rivytt.lease='+name,'--pull=never','-i','--network=none','--read-only',
+  const id=await query(['create','--name',name,'--label','rivytt.lease='+name,'--pull=never','-i',...(terminal?['-t']:[]),'--network=none','--read-only',
     '--cap-drop=ALL','--security-opt=no-new-privileges','--ipc=private','--user',profile.user,
     '--memory=256m','--memory-swap=256m','--pids-limit=32','--cpus=1','--log-driver=none',
     ...(payload.archives?['--tmpfs','/tools:'+toolsMount]:[]),
     '--tmpfs','/work:'+profile.scratch,'--workdir=/work','--entrypoint',executable,image,
-    '-e','('+supervisor.toString()+')().catch(()=>process.exit(1))'],signal);
+    '-e',terminal?"process.execve('/usr/bin/timeout',['timeout','-k','1','600','/bin/sh','-i'],{HOME:'/work',TERM:'xterm-256color',PATH:'/usr/local/bin:/usr/bin:/bin'})":'('+supervisor.toString()+')().catch(()=>process.exit(1))'],signal);
   if(!/^[a-f0-9]{64}$/.test(id))throw Error('Invalid container identity');
   try{
     onCreated?.(id);
     const info=JSON.parse(await query(['container','inspect',id],signal))[0];
     if(info.Name!=='/'+name||info.Config?.Labels?.['rivytt.lease']!==name)throw Error('Private check ownership changed.');
     verifyContainer(info,id,configId,!!payload.archives);
+    if(terminal){
+      if(!info.Config.Tty||!info.Config.OpenStdin)throw Error('Interactive isolation unavailable.');
+      await query(['start',id],signal);
+      return await terminal(id,async files=>{
+        if(!files.length)return;
+        const init="let s='';process.stdin.on('data',b=>s+=b).on('end',()=>{for(const f of JSON.parse(s)){require('fs').mkdirSync(require('path').dirname(f.path),{recursive:true});require('fs').writeFileSync(f.path,f.text,{flag:'wx'})}})";
+        const prepared=await cli(['exec','-i',id,executable,'-e',init],{stdin:JSON.stringify(files),signal});
+        if(prepared.code!==0)throw Error('Unable to copy terminal inputs.');
+      });
+    }
     const result=await cli(['start','-ai',id],{stdin:JSON.stringify(payload),signal,timeout:35000,limit:profile.output});
     const state=JSON.parse(await query(['inspect','--format','{{json .State}}',id],signal));
     if(state.Status!=='exited'||state.OOMKilled||state.Error||state.ExitCode!==result.code||![0,1].includes(result.code))
@@ -222,4 +232,10 @@ export async function runTemplate(kind,files,archives,signal){
     if(kind==='http'&&Object.hasOwn(value,'response'))return {ok:true,environment,response:value.response};
   }catch{}
   return {ok:false,environment};
+}
+
+export async function withTerminal(signal,attach){
+  if(process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Private terminal disabled.');
+  const {configId}=await diagnose(signal);
+  return container({},configId,signal,undefined,attach);
 }

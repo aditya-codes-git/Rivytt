@@ -71,6 +71,25 @@ module.exports = function workspace(services) {
       notify(changed.id);return view(changed);
     }
     if(action==='recovery')return services.core?.inspect(row.id)??[];
+    if(['term-open','term-status','term-read','term-write','term-resize','term-stop'].includes(action)){
+      if(!row.project||row.importedScheduler||!services.core)throw Error('Choose a local task first.');
+      const command={task:row.id,action,key:input.key,data:input.data,cursor:input.cursor,rows:input.rows,cols:input.cols};
+      if(action==='term-open'){
+        if(process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Docker terminal unavailable in restricted mode.');
+        const grant=row.executionGrant,selection=row.selection,revision=row.contextRevision;
+        const paths=grant&&selection.checks.length===1?[selection.checks[0],...selection.readPaths,...selection.writePaths]:[];
+        if(!await services.confirm('Start an isolated terminal?',(paths.length?'Copy only these local files into temporary storage:\n'+paths.join('\n'):'Start with an empty temporary directory.')+
+          '\n\nInteractive Linux shell. No network, host mounts or account tokens. All terminal changes are discarded on stop or after ten minutes.'))return null;
+        if(grant!==row.executionGrant||revision!==row.contextRevision||selection!==row.selection)throw Error('Terminal inputs changed. Review again.');
+        if(paths.length){
+          const {checkSnapshot}=await import('./context.mjs');
+          const {validateExecutionContext}=await import('./project.mjs');
+          validateExecutionContext(row.project,selection,grant,grant.recipient);
+          command.files=checkSnapshot(row.project,paths.slice(1),paths[0],row.contextExcluded);
+        }
+      }
+      return services.core.execute(command);
+    }
     if(action==='check-stop'){
       reviews.delete(row.id);checks.get(row.id)?.abort();return {stopping:checks.has(row.id)};
     }

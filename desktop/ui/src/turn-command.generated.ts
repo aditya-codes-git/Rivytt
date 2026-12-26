@@ -155,6 +155,38 @@ export type WorkspaceCommand = {
     "fileHash": string;
     "after": string;
   }>;
+} | {
+  "version": 1;
+  "action": "term-open";
+  "id": string;
+} | {
+  "version": 1;
+  "action": "term-status";
+  "id": string;
+} | {
+  "version": 1;
+  "action": "term-read";
+  "id": string;
+  "key": string;
+  "cursor": number;
+} | {
+  "version": 1;
+  "action": "term-write";
+  "id": string;
+  "key": string;
+  "data": string;
+} | {
+  "version": 1;
+  "action": "term-resize";
+  "id": string;
+  "key": string;
+  "rows": number;
+  "cols": number;
+} | {
+  "version": 1;
+  "action": "term-stop";
+  "id": string;
+  "key": string;
 };
 export type TurnCommand = Extract<WorkspaceCommand, {action: "send" | "interrupt" | "provider-capabilities"}>;
 export type CheckCommand = Extract<WorkspaceCommand, {action: "check-review" | "check-run" | "check-stop"}>;
