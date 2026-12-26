@@ -257,19 +257,27 @@ module.exports = function workspace(services) {
       const recipient=profile?recipientFor(input.profile,profile):undefined;
       let partner;
       if(input.mode==='split'){
-        const grant=row.executionGrant;
-        if(!recipient||!grant||grant.recipient.id!==input.profile||grant.recipient.generation!==recipient.generation||row.pendingGoal)
-          throw Error('Approve the two writable files and checks for this account in a fresh task.');
+        if(!recipient||row.importedScheduler||row.pendingGoal||input.proposal||process.env.RIVYTT_CHECK_DOCKER==='0')
+          throw Error('Choose a fresh project task with two independent changes and private execution.');
+        const previous=row.executionGrant,revision=row.contextRevision;
+        let selection=row.selection,grant=previous;
+        if(!previous&&!row.draft&&!selection.writePaths.length&&!selection.readPaths.length&&!selection.checks.length&&!selection.newPaths.length&&!selection.allowDelete){
+          const match=await operation({action:'lead-plan',repository:row.project,goal:input.text,recipient,excluded:row.contextExcluded});
+          if(!match)return {...view(row),contextSuggestion:selection};
+          ({selection,grant}=match);
+        }
+        if(!grant||grant.recipient.id!==input.profile||grant.recipient.generation!==recipient.generation)
+          throw Error('Approve the worker scope for this account.');
         const {splitInputs}=await import('./delegate.mjs');
-        const parts=splitInputs(row.selection,input.text);
-        if(row.importedScheduler||process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Private execution unavailable.');
+        const parts=splitInputs(selection,input.text);
         const partnerId=input.partner||input.profile;
         if(!Object.hasOwn(profiles(),partnerId))throw Error('Select a connected second account.');
         partner=profiles()[partnerId];
         const other=recipientFor(partnerId,partner);
         const detail=parts.map((part,i)=>(i?other.name:recipient.name)+' · '+(i?partnerId:input.profile)+'\n'+part.request+'\nEdit '+part.path+' · test '+part.check).join('\n\n');
-        if(!await services.confirm(profile.account===partner.account?'Run serially on one account?':'Delegate to two accounts?',detail+'\n\nOne request each. Share only that line and source, plus its check name. Run combined tests in Docker. No host changes.'))return view(row);
-        if(row.executionGrant!==grant||profiles()[partnerId]!==partner||profiles()[input.profile]!==profile)throw Error('Recipients changed. Approve again.');
+        if(!await services.confirm(profile.account===partner.account?'Run serially on one account?':'Delegate to two accounts?',detail+'\n\nAfter both workers finish, verify together in Docker: '+selection.checks.join(', ')+'\nOne request each. Share only the assigned instruction, source and check name. No host changes.'))return {...view(row),contextSuggestion:selection};
+        if(row.executionGrant!==previous||revision!==row.contextRevision||profiles()[partnerId]!==partner||profiles()[input.profile]!==profile)throw Error('Recipients changed. Approve again.');
+        if(!previous){row.selection=selection;row.executionGrant=grant;row.revision++;delete row.contextSuggestion;}
       }
       if(template){
         if(process.env['RIVYTT_'+template.toUpperCase()+'_STARTER']==='0'||process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Template disabled');

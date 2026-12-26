@@ -17,7 +17,6 @@ module.exports=async({window,smokeFile,app,dialog,kind,id})=>{
       }
       return {response:options.message.startsWith('Delegate to two accounts')||options.message.startsWith('Run a bounded repair')||options.message.startsWith('Create a Vite')||options.message.startsWith('Create a Node')?0:1};
     };
-    if(kind==='split')await evaluate("window.rivyttDesktop.workspace("+JSON.stringify({version:1,action:'context',id,profile:'google',selection:{readPaths:[],writePaths:['label.cjs','parser.cjs'],checks:['label.test.cjs','parser.test.cjs'],newPaths:[],allowDelete:false}})+").then(()=>true)");
     await wait('!!document.querySelector(".project-group nav button:enabled")');
     await evaluate('document.querySelector(".project-group nav button:enabled").click();true');
     await wait('!!document.querySelector("#mode option[value='+mode+']")');
@@ -26,7 +25,7 @@ module.exports=async({window,smokeFile,app,dialog,kind,id})=>{
       await wait('!!document.querySelector("[data-profile=google]")');
       await evaluate('document.querySelector("[data-profile=google]").click();true');
     }
-    const goal=kind==='split'?'Edit label\nFix parser':kind==='http'?'Return a greeting':kind==='vite'?'Build a persistent task list':'Fix leap year validation';
+    const goal=kind==='split'?'Edit label and Fix parser':kind==='http'?'Return a greeting':kind==='vite'?'Build a persistent task list':'Fix leap year validation';
     await evaluate('(()=>{const m=document.querySelector("#mode");m.value="'+mode+'" ;m.dispatchEvent(new Event("change",{bubbles:true}));const c=document.querySelector("#composer");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(c,'+JSON.stringify(goal)+');c.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
     if(kind==='split'){
       await wait('!!document.querySelector(".composer-area option[value=other]")');
@@ -37,6 +36,7 @@ module.exports=async({window,smokeFile,app,dialog,kind,id})=>{
     await wait('!!document.querySelector(".plan-card")');
     if(kind==='date'&&repairReviews!==1)throw Error('Expected one scope review');
     const timeline=await evaluate('document.querySelector("[aria-label=\\"Repair progress\\"]").innerText');
+    if(kind==='split'&&!timeline.includes('Integrated integration.test.cjs'))throw Error('Missing combined verification');
     if(!timeline.includes('Exit code 0')||kind==='date'&&!timeline.includes('Candidate 1 · Failed')||kind==='vite'&&!timeline.includes('persistence · Failed'))throw Error('Missing repair evidence');
     await new Promise(r=>setTimeout(r,250));
     writeFileSync(smokeFile+'.png',(await window.webContents.capturePage()).toPNG());

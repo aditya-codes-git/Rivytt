@@ -1,21 +1,42 @@
 import {checkSnapshot} from './context.mjs';
-import {validateExecutionContext} from './project.mjs';
+import {discoverRepair,executionContextGrant,inspectProject,validateExecutionContext} from './project.mjs';
 import {diagnose,runCandidate} from './isolated-check.mjs';
 import {createHash} from 'node:crypto';
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+function goalsFor(goal){
+ const lines=goal.split(/\r?\n/).map(g=>g.trim()).filter(Boolean);
+ const goals=lines.length===1?lines[0].split(/\s+(?:and|then)\s+|;\s*/i).map(s=>s.trim()):lines;
+ if(goals.length!==2||goals.some(g=>!g))throw Error('Describe two independent changes, separated by “and” or a new line.');
+ return goals;
+}
+export function leadPlan(repository,goal,recipient,excluded=[]){
+ const goals=goalsFor(goal);
+ const pairs=goals.map(g=>discoverRepair(repository,g,recipient,excluded));
+ if(pairs.some(p=>!p))return null;
+ const selection={readPaths:[],newPaths:[],allowDelete:false,
+   writePaths:pairs.map(p=>p.selection.writePaths[0]),checks:pairs.map(p=>p.selection.checks[0])};
+ splitInputs(selection,goal);
+ const integration=inspectProject(repository).checks.filter(p=>/^integration\.(test|spec)\.[cm]?js$/.test(p)&&!selection.checks.includes(p));
+ if(integration.length===1)selection.checks.push(integration[0]);
+ const grant=executionContextGrant(repository,selection,recipient);
+ const inputs=checkSnapshot(repository,[...selection.checks.slice(1),...selection.writePaths],selection.checks[0],excluded);
+ return {selection,grant:{...grant,splitBase:hash(inputs)}};
+}
 export function splitInputs(selection,goal){
- const goals=goal.split(/\r?\n/).map(g=>g.trim()).filter(Boolean);
+ const goals=goalsFor(goal);
  const {writePaths,checks}=selection;
- if(goals.length!==2||new Set(writePaths).size!==2||new Set(checks).size!==2||checks.length!==2||
+ if(goals.length!==2||new Set(writePaths).size!==2||new Set(checks).size!==checks.length||![2,3].includes(checks.length)||
     writePaths.length!==2||selection.readPaths.length||selection.newPaths.length||selection.allowDelete||
-    new Set([...writePaths,...checks]).size!==4)throw Error('Split needs two request lines, two existing writable files and two independent Node tests. No other files or deletions.');
+    new Set([...writePaths,...checks]).size!==checks.length+2)throw Error('Select two existing writable files, two matching tests and optionally a third shared integration test. No other files or deletions.');
  return goals.map((request,i)=>({request,path:writePaths[i],check:checks[i]}));
 }
 export async function delegate(message,repo,ask,compile,signal,emit){
  if(message.localOnly||!message.partner||process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Delegation unavailable');
  const parts=splitInputs(message.selection,message.goal);
- const snapshot=()=>checkSnapshot(message.repository,[parts[1].check,...message.selection.writePaths],parts[0].check,message.excluded);
+ const count=message.selection.checks.length;
+ const snapshot=()=>checkSnapshot(message.repository,[...message.selection.checks.slice(1),...message.selection.writePaths],parts[0].check,message.excluded);
  const original=snapshot(),base=hash(original);
+ if(message.executionGrant?.splitBase&&message.executionGrant.splitBase!==base)throw Error('Split inputs changed. Approve again.');
  for(const file of original)if(repo.read(file.path).text!==file.text)throw Error('Working inputs differ from the approved revision.');
  const runtime=await diagnose(signal);
  const abort=new AbortController();
@@ -32,7 +53,7 @@ export async function delegate(message,repo,ask,compile,signal,emit){
    const label='Worker '+(i+1);
    emit({stage:label+' · '+path});
    const context={request,scope:{readPaths:[path],writePaths:[path],checks:[check],finalChecks:[check],allowDelete:false,maxParallel:1},
-     sources:[{path,text:original[i+2].text}],instruction:'Propose exactly one independent task. Replace only '+path+' and use only '+check+'.'};
+     sources:[{path,text:original[i+count].text}],instruction:'Propose exactly one independent task. Replace only '+path+' and use only '+check+'.'};
    const response=await ask(context,stop,profile);
    guard();
    const task=response?.tasks?.[0];
@@ -50,9 +71,9 @@ export async function delegate(message,repo,ask,compile,signal,emit){
    tasks=results.map(r=>r.value);
  }else tasks=[await work(parts[0],0),await work(parts[1],1)];
  const draft=compile({version:1,questions:[],tasks});
- const files=original.slice(2).map((f,i)=>({...f,text:draft.plan.tasks[i].edits[0].after}));
+ const files=original.slice(count).map((f,i)=>({...f,text:draft.plan.tasks[i].edits[0].after}));
  const candidate=hash(files.map(({path,text})=>[path,text]));
- for(const test of original.slice(0,2)){
+ for(const test of original.slice(0,count)){
    guard();
    const result=await runCandidate([test,...files],test.path,runtime,stop);
    emit({stage:'Integrated '+test.path,status:result.status,candidate,environment:runtime.environment});

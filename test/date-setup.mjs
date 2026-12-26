@@ -6,6 +6,7 @@ const directory=mkdtempSync(resolve('.desktop/date-ui-')),data=join(directory,'s
 mkdirSync(data);mkdirSync(project);
 const kind=process.argv[2]||'date';
 if(kind==='split'){
+ writeFileSync(join(project,'integration.test.cjs'),"require('node:assert/strict').equal(require('./label.cjs')+require('./parser.cjs'),5);");
  for(const [i,path] of ['label','parser'].entries()){
   writeFileSync(join(project,path+'.cjs'),'module.exports = '+i+';\n');
   writeFileSync(join(project,path+'.test.cjs'),"require('node:test')('"+path+"',()=>require('node:assert/strict').equal(require('./"+path+".cjs'),"+(i+2)+"));\n");

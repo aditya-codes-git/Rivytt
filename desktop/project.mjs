@@ -31,6 +31,10 @@ export function executionContextGrant(project,selection,recipient){
 export function validateExecutionContext(project,selection,grant,recipient){
   if(!grant||grant.version!==1||grant.recipient?.id!==recipient?.id||grant.recipient?.generation!==recipient?.generation||grant.recipient?.id!==recipient?.id)throw Error('Approve execution context for the selected account');
   const current=executionContextGrant(project,selection,recipient);
+  if(grant.splitBase){
+    const inputs=checkSnapshot(project,[...selection.checks.slice(1),...selection.writePaths],selection.checks[0]);
+    current.splitBase=createHash('sha256').update(JSON.stringify(inputs)).digest('hex');
+  }
   if(grant.inferredCheckHash){
     const [check]=checkSnapshot(project,selection.writePaths,selection.checks[0]);
     current.inferredCheckHash=check.fileHash;

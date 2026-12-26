@@ -81,3 +81,25 @@ test('mixed workers drain on account rejection or a stale base without fallback 
    assert.equal(drained,true);
  }
 });
+
+test('lead pairs one goal with disjoint local assignments and a pinned shared gate',async()=>{
+ const {leadPlan}=await import('../desktop/delegate.mjs');
+ const {validateExecutionContext}=await import('../desktop/project.mjs');
+ const root=mkdtempSync(join(tmpdir(),'lead-')),recipient={id:'a',generation:'one'};
+ for(const name of ['label','parser']){
+   writeFileSync(join(root,name+'.cjs'),'module.exports=0;');
+   writeFileSync(join(root,name+'.test.cjs'),"require('./"+name+".cjs')");
+ }
+ const gate=join(root,'integration.test.cjs');
+ writeFileSync(gate,"require('./label.cjs');require('./parser.cjs')");
+ const input='Fix parser and edit label';
+ const {selection:plan,grant}=leadPlan(root,input,recipient);
+ assert.deepEqual(plan.writePaths,['parser.cjs','label.cjs']);
+ assert.deepEqual(plan.checks,['parser.test.cjs','label.test.cjs','integration.test.cjs']);
+ assert.deepEqual(splitInputs(plan,input).map(p=>p.request),['Fix parser','edit label']);
+ assert.throws(()=>leadPlan(root,'Fix label and change label',recipient));
+ assert.equal(leadPlan(root,input,recipient,['parser.cjs']),null);
+ validateExecutionContext(root,plan,grant,recipient);
+ writeFileSync(gate,'changed');
+ assert.throws(()=>validateExecutionContext(root,plan,grant,recipient),/changed/);
+});

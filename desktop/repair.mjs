@@ -10,7 +10,7 @@ const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex
 export function validateRepairBase(message){
   if(message.selection.newPaths?.length)contextIndex(message.repository,message.excluded,message.selection.newPaths);
   const paths=[...new Set([...message.selection.readPaths,...message.selection.writePaths])];
-  if(message.split)paths.unshift(message.selection.checks[1]);
+  if(message.split)paths.unshift(...message.selection.checks.slice(1));
   if(hash(checkSnapshot(message.repository,paths,message.selection.checks[0],message.excluded))!==message.repairBase)
     throw Error('Repair inputs changed after preview. Review again.');
 }
