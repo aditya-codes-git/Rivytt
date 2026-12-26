@@ -64,3 +64,13 @@ test('real Docker isolation, owner preservation, stale approval, flood and cance
   await run("console.log('z'.repeat(65536))",/limit/);
   await run('setInterval(()=>{},1000)',/cancel|abort/i,true);
 });
+
+import {boundaryTest} from '../desktop/isolated-check.mjs';
+import {execFileSync} from 'node:child_process';
+test('Linux profile without Node permissions fences root, socket and network and removes detached descendant',{skip:process.env.RIVYTT_CHECK_DOCKER!=='1'},async()=>{
+  let id;
+  const result=await boundaryTest(AbortSignal.timeout(30000),value=>id=value);
+  assert.equal(result.output.trim(),'boundary-ok');
+  assert.match(id,/^[a-f0-9]{64}$/);
+  assert.equal(execFileSync('docker',['--host','npipe:////./pipe/dockerDesktopLinuxEngine','ps','-aq','--filter','id='+id],{encoding:'utf8'}).trim(),'');
+});

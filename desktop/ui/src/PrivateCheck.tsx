@@ -1,12 +1,13 @@
 import {useEffect,useRef,useState} from 'react';
 import type {CheckCommand} from './turn-command.generated';
 import './private-check.css';
+import type {Conversation} from './types';
 
 type Review={token:string;paths:string[];check:string;profile:{image:string;executable:string}};
 type Result={output:string;status:string;receipt:{environment:string;elapsedMs:number}};
 const send=<T,>(command:CheckCommand)=>window.rivyttDesktop.workspace(command) as Promise<T>;
 
-export function PrivateCheck({id,files,checks}:{id:string;files:string[];checks:string[]}){
+export function PrivateCheck({id,files,checks,last}:{last:Conversation['lastCheck'];id:string;files:string[];checks:string[]}){
   const tests=checks.filter(path=>/\.(test|spec)\.[cm]?js$/i.test(path));
   const [check,setCheck]=useState(tests[0]||''),[paths,setPaths]=useState<string[]>([]);
   const [rights,setRights]=useState<Review>(),[result,setResult]=useState<Result>();
@@ -27,6 +28,8 @@ export function PrivateCheck({id,files,checks}:{id:string;files:string[];checks:
   return <section className="private-check">
     <h3>Run check</h3>
     <p className="small">Local only · No AI account required · Diagnostic output cannot approve delivery.</p>
+    {last&&!status&&!result&&<details><summary>Last check · {last.status==='unconfirmed'?'Outcome unknown. Review before retrying.':last.status}</summary>
+      <p>{last.check} · {new Date(last.at).toLocaleString()}</p><small>Input {last.digest}<br/>Environment {last.environment}</small></details>}
     <label>Node test<select disabled={!!status} value={check} onChange={e=>{setCheck(e.target.value);setRights(undefined);setResult(undefined);setPaths([]);setError('');}}>
       {tests.map(path=><option key={path}>{path}</option>)}</select></label>
     <details><summary>Additional inputs ({paths.length}/24)</summary>
@@ -38,11 +41,11 @@ export function PrivateCheck({id,files,checks}:{id:string;files:string[];checks:
       <p>Read selected copies only. No host mounts, external network or child processes. 256 MiB · 30 seconds · 32 KiB output.</p>
       <code>{rights.profile.executable} --permission --allow-fs-read=/work ./{rights.check}</code>
       <ul>{rights.paths.map(p=><li key={p}>{p}</li>)}</ul><small>{rights.profile.image}</small></div>}
-    <div className="actions">{status?<button type="button" onClick={()=>void send({action:'check-stop',version:1,id}).then(()=>{if(lock.current)setStatus('Stopping…');},()=>setError('Could not request stop'))}>Cancel</button>:
+    <div className="actions">{status?<button type="button" onClick={()=>{setStatus('Stopping…');void send({action:'check-stop',version:1,id}).then(()=>{if(lock.current)setStatus('Stopping…');},()=>setError('Could not request stop'));}}>Cancel</button>:
       <button type="button" className="primary" onClick={()=>void submit()}>{rights?'Approve and run':'Review access'}</button>}</div>
     <span role="status">{status}</span>
     {error&&<p role="alert">{error}</p>}
     {result&&<div><strong>{result.status==='exited'?'Exit code 0':'Check failed'} · {result.receipt.elapsedMs} ms</strong>
-      <pre>{result.output||'No output'}</pre><small>Environment {result.receipt.environment}</small></div>}
+      <p>Project changes · None. Private copies discarded.</p><pre>{result.output||'No output'}</pre><small>Environment {result.receipt.environment}</small></div>}
   </section>;
 }

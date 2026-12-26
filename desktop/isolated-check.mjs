@@ -61,7 +61,22 @@ export function verifyContainer(info,id,configId){
 function supervisor(){
   const fs=require('node:fs'),{spawn}=require('node:child_process');
   setTimeout(()=>process.exit(124),30000).unref();
-  const {files,check}=JSON.parse(fs.readFileSync(0,'utf8'));
+  const input=JSON.parse(fs.readFileSync(0,'utf8'));
+  if(input.boundary){
+    // A fixed child without Node permissions must still be contained by Linux.
+    const assert=require('node:assert/strict');
+    assert.equal(process.getuid(),1000);
+    assert.throws(()=>fs.writeFileSync('/tmp/forbidden','x'),{code:'EROFS'});
+    assert.equal(fs.existsSync('/var/run/docker.sock'),false);
+    assert.equal(fs.existsSync('/host'),false);
+    assert.deepEqual(Object.keys(require('node:os').networkInterfaces()).filter(i=>i!=='lo'),[]);
+    assert.match(fs.readFileSync('/proc/self/status','utf8'),/^CapEff:\s+0+$/m);
+    const child=spawn('/bin/sh',['-c','test ! -e /host && test ! -e /var/run/docker.sock && exec sleep 60'],{detached:true,stdio:'ignore'});
+    child.unref();
+    setTimeout(()=>{process.kill(child.pid,0);console.log('boundary-ok');process.exit(0);},150);
+    return;
+  }
+  const {files,check}=input;
   for(const {path,text} of files){
     fs.mkdirSync(require('node:path').dirname(path),{recursive:true});
     fs.writeFileSync(path,text,{flag:'wx'});
@@ -70,7 +85,7 @@ function supervisor(){
     env:{PATH:'/usr/local/bin'},stdio:['ignore','inherit','inherit']});
   child.on('exit',code=>process.exit(code===0?0:1));
 }
-async function container(payload,configId,signal){
+async function container(payload,configId,signal,onCreated){
   const name='rivytt-'+randomUUID();
   signal.throwIfAborted();
   const id=await query(['create','--name',name,'--pull=never','-i','--network=none','--read-only',
@@ -80,6 +95,7 @@ async function container(payload,configId,signal){
     '-e','('+supervisor.toString()+')()']);
   if(!/^[a-f0-9]{64}$/.test(id))throw Error('Invalid container identity');
   try{
+    onCreated?.(id);
     const info=JSON.parse(await query(['container','inspect',id],signal))[0];
     verifyContainer(info,id,configId);
     const result=await cli(['start','-ai',id],{stdin:JSON.stringify(payload),signal,timeout:35000,limit:profile.output});
@@ -91,6 +107,10 @@ async function container(payload,configId,signal){
     const removed=await cli(['rm','-f',id],{timeout:2200});
     if(removed.code!==0||removed.output.trim()!==id)throw Error('Container cleanup unconfirmed. Inspect '+id);
   }
+}
+export async function boundaryTest(signal,onCreated){
+  const {configId}=await diagnose(signal);
+  return container({boundary:true},configId,signal,onCreated);
 }
 export async function diagnose(signal){
   const engine=JSON.parse(await query(['info','--format','{{json .}}'],signal));
@@ -118,8 +138,8 @@ async function probe(configId,signal){
 }
 export async function isolatedCheck(message,signal){
   const start=performance.now();
-  if(process.env.RIVYTT_CHECK_DOCKER!=='1')
-    throw Error('Restricted mode. Private checks require a qualified Docker Desktop Linux runtime. Execution is disabled pending isolation verification.');
+  if(process.env.RIVYTT_CHECK_DOCKER==='0')
+    throw Error('Restricted mode. Private checks require a qualified Docker Desktop Linux runtime. Enable private checks and restart Rivytt to review access.');
   const {environment,configId}=await diagnose(signal);
   const files=checkSnapshot(message.repository,message.paths,message.check,message.excluded);
   const digest=hash([environment,message.repository,message.check,files]);
@@ -128,5 +148,5 @@ export async function isolatedCheck(message,signal){
   if(message.digest!==digest)throw Error('Files or runtime changed. Review again.');
   const result=await container({files,check:message.check},configId,signal);
   signal.throwIfAborted();
-  return {...result,receipt:{environment,digest,status:result.status,elapsedMs:Math.round(performance.now()),at:Date.now()}};
+  return {...result,receipt:{environment,digest,check:message.check,changedFiles:[],outputHash:hash(result.output),status:result.status,elapsedMs:Math.round(performance.now()),at:Date.now()}};
 }

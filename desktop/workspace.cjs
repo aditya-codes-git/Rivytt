@@ -82,12 +82,12 @@ module.exports = function workspace(services) {
           controller.signal.throwIfAborted();
           if((row.contextRevision||0)!==revision)throw Error('Context changed. Review again.');
           const token=randomUUID();
-          reviews.set(row.id,{token,request,revision,digest:rights.digest,expires:Date.now()+60000});
+          reviews.set(row.id,{token,request,revision,environment:rights.environment,digest:rights.digest,expires:Date.now()+60000});
           return {...rights,token};
         }
         if(!previous||previous.token!==input.token||previous.expires<=Date.now()||previous.revision!==revision||previous.request.repository!==row.project)
           throw Error('Check approval expired. Review again.');
-        row.lastCheck={status:'pending',digest:previous.digest,at:Date.now()};conversations.save();
+        row.lastCheck={status:'pending',check:previous.request.check,environment:previous.environment,digest:previous.digest,at:Date.now()};conversations.save();
         try{
           const result=await operation({action,...previous.request,digest:previous.digest},{signal:controller.signal});
           controller.signal.throwIfAborted();
