@@ -4,21 +4,37 @@ const {randomUUID,createHash}=require('node:crypto');
 
 module.exports=function supervise(node,directory,onCrash=()=>{}){
   let child,closing=false,seq=0,exits=[],backoff;
-  const pending=new Map();
+  const pending=new Map(),hosts=new Map();
   function start(){
     if(closing||exits.length>=6)throw Error('Recovery paused after repeated Core exits. Restart Rivytt.');
-    const {SystemRoot,TEMP}=process.env;
-    const current=spawn(node,[join(__dirname,'core.mjs'),directory],{windowsHide:true,env:{SystemRoot,TEMP},stdio:['ignore','ignore','ignore','ipc']});
+    const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>
+      /^(systemroot|windir|path|pathext|temp|tmp|home|userprofile|homedrive|homepath|appdata|localappdata|programfiles|programfiles\(x86\)|programdata|comspec|username|RIVYTT_CHECK_DOCKER|RIVYTT_VITE_STARTER|RIVYTT_HTTP_STARTER)$/i.test(key)));
+    const current=spawn(node,[join(__dirname,'core.mjs'),directory],{windowsHide:true,env,stdio:['ignore','ignore','ignore','ipc']});
     child=current;
     current.on('message',msg=>{
       if(child!==current)return;
+      if(msg.host){
+        const {started,exited}=msg.host;
+        if(started)hosts.set(started,{child:{pid:started,exitCode:null}});
+        if(exited&&hosts.has(exited)){hosts.get(exited).child.exitCode=0;hosts.delete(exited);}
+        return;
+      }
       const entry=pending.get(msg.seq);
+      if(!entry)return;
+      if(msg.progress){if(!entry.options?.signal?.aborted)entry.options?.onProgress?.(msg.progress);return;}
+      if(msg.bundle){
+        const done=ok=>{if(current.connected&&pending.get(msg.seq)===entry)current.send({op:'preview-result',seq:msg.seq,ok},()=>{});};
+        if(entry.template!=='vite'||entry.options.signal?.aborted)return done(false);
+        void Promise.resolve().then(()=>entry.options.preview(msg.bundle)).then(done,()=>done(false));
+        return;
+      }
+      if(msg.failure)return entry.reject(Object.assign(Error(msg.failure),{contextInvalid:msg.contextInvalid}));
       if(entry)msg.error?entry.reject(Error('Could not record effect. Inspect recovery before retrying.')):entry.resolve(msg.value);
     });
     current.once('error',()=>{});
     current.once('close',()=>{
       if(child!==current)return;
-      child=undefined;
+      child=undefined;hosts.clear();
       for(const entry of pending.values())entry.reject(Error('Core stopped. Inspect progress before retrying.'));
       if(closing)return;
       exits=exits.filter(at=>Date.now()-at<300000);exits.push(Date.now());
@@ -26,16 +42,19 @@ module.exports=function supervise(node,directory,onCrash=()=>{}){
       onCrash(exits.length>=6);
     });
   }
-  function request(input){
+  function request(input,options){
+    if(options?.signal?.aborted)return Promise.reject(Error('Request interrupted before dispatch'));
     if(closing)return Promise.reject(Error('Core is closing.'));
     if(backoff)return Promise.reject(Error('Core reconnecting. No automatic resend.'));
     if(!child)start();
     if(!child.connected||pending.size>=64)return Promise.reject(Error('Core unavailable.'));
     const key=++seq,current=child;
     return new Promise((resolve,reject)=>{
-      const timer=setTimeout(()=>{if(child===current)current.kill();finish(reject,Error('Core timed out. Inspect recovery.'));},4000);
-      function finish(fn,value){clearTimeout(timer);pending.delete(key);fn(value);}
-      pending.set(key,{resolve:value=>finish(resolve,value),reject:error=>finish(reject,error)});
+      const timer=setTimeout(()=>{if(child===current)current.kill();finish(reject,Error('Core timed out. Inspect recovery.'));},options?255000:4000);
+      const abort=()=>{if(current.connected)current.send({op:'cancel',seq:key},()=>{});};
+      options?.signal?.addEventListener('abort',abort,{once:true});
+      function finish(fn,value){options?.signal?.removeEventListener('abort',abort);clearTimeout(timer);pending.delete(key);fn(value);}
+      pending.set(key,{options,template:input.message?.template,resolve:value=>finish(resolve,value),reject:error=>finish(reject,error)});
       current.send({...input,seq:key},error=>{if(error)finish(reject,Error('Core disconnected.'));});
     });
   }
@@ -52,5 +71,7 @@ module.exports=function supervise(node,directory,onCrash=()=>{}){
     await request({op:'settled',task,id});
     return value;
   }
-  return {effect,inspect:task=>request({op:'inspect',task}),close(){closing=true;clearTimeout(backoff);if(child?.connected)child.disconnect();},get process(){return child;}};
+  return {effect,hosts,execute:(message,options={})=>request({op:'execute',message},options),
+    retire(sessionId){if(child?.connected)child.send({op:'retire',sessionId},()=>{});},
+    inspect:task=>request({op:'inspect',task}),close(){closing=true;clearTimeout(backoff);if(child?.connected)child.disconnect();},get process(){return child;}};
 };

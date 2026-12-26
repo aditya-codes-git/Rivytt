@@ -120,3 +120,27 @@ test('abrupt Core exits at each receipt boundary preserve a stable replay projec
    assert.equal(replay(),replay());
  }
 });
+
+test('Core owns provider lifecycle, pre-cancel, in-flight cancellation and retirement',{timeout:25000},async t=>{
+ const {createHash}=await import('node:crypto');
+ const {fileURLToPath}=await import('node:url');
+ const {readFileSync}=await import('node:fs');
+ const root=mkdtempSync(join(tmpdir(),'core-operation-')),counter=join(root,'count');
+ const core=supervise(process.execPath,root);t.after(()=>core.close());
+ const profile={provider:'antigravity',account:createHash('sha256').update('fixture@example.invalid').digest('hex'),
+   launcher:{executable:process.execPath,args:[fileURLToPath(new URL('./p02-google.mjs',import.meta.url)),counter]}};
+ const message={action:'chat',messages:[{role:'user',text:'Hello'}],profile,name:'Fixture',sessionId:'one'};
+ await assert.rejects(core.execute(message,{signal:AbortSignal.abort()}),/interrupted/);
+ assert.equal(core.process,undefined);
+ assert.equal((await core.execute(message)).answer,'Google fixture answer.');
+ assert.equal(core.hosts.size,1);
+ const cancel=new AbortController(),late=core.execute(message,{signal:cancel.signal});
+ for(let n=0;n<150&&readFileSync(counter,'utf8')!=='2';n++)await delay(25);
+ cancel.abort();
+ await assert.rejects(late);
+ assert.equal(readFileSync(counter,'utf8'),'2');
+ core.retire('one');
+ for(let n=0;n<140&&core.hosts.size;n++)await delay(25);
+ assert.equal(core.hosts.size,0);
+ assert.deepEqual(await core.inspect('one'),[]);
+});

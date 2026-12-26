@@ -1,3 +1,4 @@
+import operations from './core-operations.cjs';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
@@ -31,10 +32,33 @@ export function ledger(root){
  return {apply,close:()=>db.close()};
 }
 if(process.send&&import.meta.url===pathToFileURL(process.argv[1]).href){
- const store=ledger(process.argv[2]);
+ const store=ledger(process.argv[2]),running=new Map();
+ const send=msg=>{if(process.connected)process.send(msg,()=>{});};
+ const broker=operations(process.argv[2],host=>send({host}));
  process.on('message',input=>{
-  try{process.send({seq:input.seq,value:store.apply(input)});}
-  catch{process.send({seq:input.seq,error:true});}
+  const {seq,op}=input;
+  if(op==='retire')return broker.retire(input.sessionId);
+  if(op==='cancel')return running.get(seq)?.abort();
+  if(op==='preview-result')return running.get(seq)?.finish?.(input.ok===true);
+  if(op==='execute'){
+    if(running.size>=33||running.has(seq))return send({seq,failure:'Too many concurrent operations'});
+    const controller=new AbortController();
+    running.set(seq,controller);
+    const preview=bundle=>new Promise(resolve=>{
+      const timer=setTimeout(()=>controller.finish?.(false),12000);
+      controller.finish=ok=>{clearTimeout(timer);delete controller.finish;resolve(ok);};
+      send({seq,bundle});
+    });
+    void broker.operation(input.message,{signal:controller.signal,preview,onProgress:progress=>send({seq,progress})})
+      .then(value=>send({seq,value}),error=>send({seq,failure:error.message||'Operation failed',contextInvalid:error.contextInvalid===true}))
+      .finally(()=>{controller.finish?.(false);running.delete(seq);});
+    return;
+  }
+  try{send({seq,value:store.apply(input)});}
+  catch{send({seq,error:true});}
  });
- process.on('disconnect',()=>{store.close();process.exit(0);});
+ process.on('disconnect',()=>{
+   for(const controller of running.values())controller.abort();
+   broker.close();store.close();process.exit(0);
+ });
 }

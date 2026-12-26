@@ -7,7 +7,9 @@ import {reply} from '../src/planner/provider.ts';
 import {generateGoogle} from '../src/antigravity.ts';
 import {executionContextGrant} from '../desktop/project.mjs';
 
-if(process.env.RIVYTT_LIVE_PILOT!=='paired-calendar')throw Error('Explicit subscription pilot approval required');
+import supervise from '../desktop/core-supervisor.cjs';
+const corePilot=process.env.RIVYTT_LIVE_PILOT==='core-calendar';
+if(!corePilot&&process.env.RIVYTT_LIVE_PILOT!=='paired-calendar')throw Error('Explicit subscription pilot approval required');
 const profiles=Object.entries(JSON.parse(readFileSync(join(process.env.APPDATA,'Rivytt','profiles.json'))));
 const codex=profiles.filter(([,p])=>p.provider==='codex'&&p.credentials==='file').at(-1);
 const google=profiles.find(([,p])=>p.provider==='antigravity');
@@ -43,8 +45,16 @@ const messages=[{role:'user',text:'Gregorian leap years among 1900, 2000, 2023 a
 const context={project:'Calendar',messages,historyPolicyKey:'legacy',sources:[],note:'',citationFormat:'Reference supplied source IDs with Markdown links such as [S1](rivytt-source:S1). Never invent source IDs or paths.'};
 for(const [,profile] of [codex,google]){
  const g=profile.provider==='antigravity';
- for(const mode of g?['worker','adapter']:['adapter','worker']){
+ const order=corePilot?(g?['adapter','core']:['core','adapter']):(g?['worker','adapter']:['adapter','worker']);
+ for(const mode of order){
   const ok=await record(profile.provider,mode,async()=>{
+   if(mode==='core'){
+     const core=supervise(process.execPath,root);
+     try{
+       const result=await core.effect('calendar','chat',()=>core.execute({action:'chat',name:'Calendar',messages,profile}),profile.provider);
+       return /^2000,\s*2024\.?$/.test(result.answer.trim());
+     }finally{core.close();}
+   }
    const result=mode==='worker'?await run({action:'chat',name:'Calendar',messages,profile})
     :g?(await generateGoogle({...context,instruction:'Discuss the latest user request. The answer field must contain your answer text, not an embedded JSON object.'},
      {type:'object',properties:{answer:{type:'string'}},required:['answer'],additionalProperties:false},profile.account,{launcher:profile.launcher})).value
@@ -54,7 +64,7 @@ for(const [,profile] of [codex,google]){
   if(!ok)break;
  }
 }
-if(rows.length===4&&rows.every(r=>r.passed)){
+if(!corePilot&&rows.length===4&&rows.every(r=>r.passed)){
  const [id,profile]=codex,partner=google[1],repository=join(root,'calendar');
  mkdirSync(repository);
  const selection={readPaths:[],writePaths:['label.cjs','parser.cjs'],checks:['label.test.cjs','parser.test.cjs'],newPaths:[],allowDelete:false};
@@ -70,4 +80,4 @@ if(rows.length===4&&rows.every(r=>r.passed)){
    return result?.plan?.tasks.length===2&&sample.checks===2&&selection.writePaths.every(p=>readFileSync(join(repository,p),'utf8')==='module.exports = 0;\n');
  });
 }
-if(rows.length!==5||rows.some(r=>!r.passed))process.exitCode=1;
+if(rows.length!==(corePilot?4:5)||rows.some(r=>!r.passed))process.exitCode=1;
