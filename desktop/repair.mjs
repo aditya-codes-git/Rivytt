@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {checkSnapshot} from './context.mjs';
+import {checkSnapshot,contextIndex} from './context.mjs';
 import {validateExecutionContext} from './project.mjs';
 import {compileDraft} from '../src/planner/draft.ts';
 import {diagnose,runCandidate} from './isolated-check.mjs';
@@ -8,6 +8,7 @@ const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex
 
 // Providers propose data. Only the local broker compiles edits and runs approved tests.
 export function validateRepairBase(message){
+  if(message.selection.newPaths?.length)contextIndex(message.repository,message.excluded,message.selection.newPaths);
   const paths=[...new Set([...message.selection.readPaths,...message.selection.writePaths])];
   if(message.split)paths.unshift(message.selection.checks[1]);
   if(hash(checkSnapshot(message.repository,paths,message.selection.checks[0],message.excluded))!==message.repairBase)
@@ -16,11 +17,14 @@ export function validateRepairBase(message){
 export async function repair({message,repo,scope,context,ask,progress,signal}){
   const {repository,recipient,executionGrant,selection}=message;
   if(!recipient||executionGrant?.recipient.id!==recipient.id||scope.checks.length!==1||
-     scope.allowDelete||selection.newPaths.length||scope.readPaths.includes(scope.checks[0]))
+     scope.allowDelete||scope.readPaths.includes(scope.checks[0]))
     throw Error('Choose one independent Node test and existing files only. Disable deletion.');
   if(process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Private checks are disabled.');
   const check=scope.checks[0],events=[],seen=new Set(),failures=new Set();
-  const snapshot=()=>checkSnapshot(repository,scope.readPaths,check,message.excluded);
+  const snapshot=()=>{
+    if(selection.newPaths.length)contextIndex(repository,message.excluded,selection.newPaths);
+    return checkSnapshot(repository,scope.readPaths,check,message.excluded);
+  };
   const original=snapshot(),base=hash(original);
   for(const file of original)if(repo.read(file.path).text!==file.text)throw Error('Working files differ from the approved base.');
   function guard(){
@@ -52,9 +56,13 @@ export async function repair({message,repo,scope,context,ask,progress,signal}){
     validateExecutionContext(repository,selection,executionGrant,recipient);
     record('Request '+step+' of 3');
     const proposal=await ask({...context,matchingPaths:names,repair:{check,previous,
-      instruction:'Fix the failing test. Return one task with complete replacements against the original files. The previous candidate, if present, failed. Never edit tests.'}},signal);
+      instruction:'Fix the failing test. Return one task with complete replacements against the original files. The previous candidate, if present, failed. Never edit tests. If another file or permission is required, return questions naming the missing path and why, with an empty tasks array.'}},signal);
     guard();
     const draft=compileDraft(repo,message.goal,scope,proposal,message.profile.provider==='antigravity'?'antigravity-google':'codex-chatgpt');
+    if(!draft.plan&&draft.questions.length){
+      record('Scope review needed');
+      return {draft,events,base};
+    }
     if(!draft.plan||draft.plan.tasks.length!==1)throw Error('Repair requires exactly one task.');
     const edits=draft.plan.tasks[0].edits;
     const files=original.map(file=>{
@@ -63,6 +71,13 @@ export async function repair({message,repo,scope,context,ask,progress,signal}){
       if(file.path===check||edit.before!==file.text||typeof edit.after!=='string')throw Error('Protected or stale edit.');
       return {...file,text:edit.after};
     });
+    for(const edit of edits){
+      if(edit.before!==null)continue;
+      if(!selection.newPaths.includes(edit.path)||typeof edit.after!=='string')throw Error('Unapproved new file');
+      files.push({path:edit.path,text:edit.after});
+    }
+    if(files.length!==original.length+edits.filter(edit=>edit.before===null).length||
+      edits.some(edit=>!files.some(file=>file.path===edit.path)))throw Error('Incomplete candidate');
     const candidate=hash(files.map(f=>[f.path,f.text]));
     if(seen.has(candidate)||hash(files)===base)throw Error('No progress. Repeated or unchanged candidate.');
     seen.add(candidate);

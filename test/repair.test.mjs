@@ -114,3 +114,23 @@ for(const [name,version,needle,broken,fn,input,expected] of [
   assert.equal(readFileSync(join(repository,file),'utf8'),seeded);
  });
 }
+
+test('scope question stops before widening, approved repair uses dependency and new module',{skip:process.env.RIVYTT_CHECK_DOCKER!=='1'},async()=>{
+ const f=fixture(),{repository,recipient}=f.message;
+ writeFileSync(join(repository,'calendar.cjs'),'module.exports = 1;');
+ writeFileSync(join(repository,'factor.cjs'),'module.exports = 4;');
+ const selection={...f.message.selection,readPaths:['factor.cjs'],writePaths:['date.cjs','calendar.cjs'],newPaths:['helper.cjs']};
+ const dir=join(f.dir,'expanded');mkdirSync(dir);
+ const repo=projectRepository(snapshotFolder(repository,dir)),scope=parseScope(guidedScope(selection),repo);
+ const args={...f,scope,repo,context:planningContext(repo,'Fix leap years',scope),message:{...f.message,selection,executionGrant:executionContextGrant(repository,selection,recipient)}};
+ const paused=await repair({...args,ask:async()=>({version:1,tasks:[],questions:['May I edit calendar.cjs?']})});
+ assert.equal(paused.draft.plan,null);
+ const result=await repair({...args,ask:async()=>({version:1,questions:[],tasks:[{id:'calendar',goal:'Fix dates',acceptance:['calendar passes'],dependsOn:[],checks:[check],readPaths:scope.readPaths,edits:[
+  {path,after:"module.exports=require('./calendar.cjs')"},
+  {path:'calendar.cjs',after:"module.exports=require('./helper.cjs')"},
+  {path:'helper.cjs',after:"module.exports=y=>y%require('./factor.cjs')===0&&(y%100!==0||y%400===0)"}
+ ]}]})});
+ assert.equal(result.events.at(-1).stage,'Fresh check');
+ assert.equal(readFileSync(join(repository,path),'utf8'),owner);
+ assert.throws(()=>readFileSync(join(repository,'helper.cjs')));
+});

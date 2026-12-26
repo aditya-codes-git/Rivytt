@@ -123,7 +123,7 @@ process.on('message', async message => {
     } else if (message.action === 'repair-discovery') {
       result=discoverRepair(message.repository,message.goal,message.recipient,message.excluded);
     } else if (message.action === 'context-suggestion') {
-      result = suggestContext(message.repository, message.goal);
+      result = suggestContext(message.repository, message.goal,message.excluded);
     } else if (message.action === 'run-info') {
       const run = readGitRun(message.path); result = { repository: run.repository, runId: run.runId, base: run.base,
         planHash: createHash('sha256').update(JSON.stringify(run.plan)).digest('hex') };

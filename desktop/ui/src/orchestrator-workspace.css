@@ -199,3 +199,6 @@ details[open]>summary::before{transform:translateY(-65%) rotate(135deg)}
 @media(max-width:900px){
  .app[data-navigation-open=true] .sidebar{animation:reveal-workspace-content 180ms var(--ease) both}
 }
+.scope-summary{padding:10px 12px;margin:10px 0;border:1px solid currentColor;border-radius:9px;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.scope-summary p{margin:5px 0;opacity:.85}
+.scope-summary summary{cursor:pointer;font-weight:600}

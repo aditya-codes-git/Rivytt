@@ -63,3 +63,29 @@ test('decline, ambiguity and account replacement dispatch no provider and save n
     assert.equal(row.executionGrant,undefined);assert.equal(row.messages.length,0);
   }
 });
+
+import {suggestContext} from '../desktop/project.mjs';
+import {contextIndex} from '../desktop/context.mjs';
+test('rank targets beyond 100 entries and bound imported dependencies and script discovery',()=>{
+ const {root}=fixture();
+ for(let i=0;i<110;i++)writeFileSync(join(root,'aaa'+i+'.js'),'');
+ writeFileSync(join(root,'calendar.cjs'),"const leap=require('./leap.cjs');module.exports=leap");
+ writeFileSync(join(root,'leap.cjs'),'module.exports=1');
+ writeFileSync(join(root,'package.json'),JSON.stringify({scripts:{test:'node --test',postinstall:'never-run'}}));
+ writeFileSync(join(root,'.env'),'CANARY');
+ const result=suggestContext(root,'Edit calendar');
+ assert.deepEqual(result.selection.writePaths,['calendar.cjs']);
+ assert.deepEqual(result.selection.readPaths,['leap.cjs']);
+ assert.deepEqual(result.selection.checks,['calendar.test.cjs']);
+ assert.ok(result.discovery.unsearched>0);
+ assert.deepEqual(result.discovery.manifests,['package.json · test']);
+ assert.ok(!JSON.stringify(result).includes('CANARY'));
+ assert.deepEqual(suggestContext(root,'Edit calendar',['leap.cjs']).selection.readPaths,[]);
+});
+test('new repair files reject excluded paths, escapes, collisions and already present files',()=>{
+ const {root}=fixture();
+ writeFileSync(join(root,'.gitignore'),'ignored.js\n');
+ for(const path of ['ignored.js','../x.js','calendar.cjs','CALENDAR.cjs','.env','no-parent/a.js'])
+   assert.throws(()=>contextIndex(root,[],[path]));
+ assert.doesNotThrow(()=>contextIndex(root,[],['helper.cjs']));
+});

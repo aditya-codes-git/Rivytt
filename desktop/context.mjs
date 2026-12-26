@@ -29,8 +29,10 @@ function readText(root,path,limit=contextLimits.fileBytes){
 }
 
 // Discovery reads names and ignore rules. Source bodies are read only for explicit local suggestions or previews.
-export function contextIndex(project,excluded=[]){
+export function contextIndex(project,excluded=[],proposed=[]){
   const root=realpathSync(resolve(project)),entries=[],keys=new Map(),policies=[],denied=new Set(excluded.map(path=>pathKey(gitPath(path))));
+  const missing=new Set(proposed.map(path=>pathKey(gitPath(path))));
+  if(missing.size!==proposed.length)throw Error('Duplicate new path');
   let visited=0,omitted=0;const collisions=new Set();
   const walk=(prefix,rules,depth)=>{
     if(depth>32)throw Error('Context directory depth exceeds 32');
@@ -43,6 +45,15 @@ export function contextIndex(project,excluded=[]){
       try{const file=readText(root,path,65536);local.push(file.text);policies.push([path,file.fileHash]);}catch{throw Error('Ignore rules could not be read safely. Context discovery stopped.');}
     }
     const next=local.length?[...rules,{base:prefix,matcher:ignore().add(local.join('\n'))}]:rules;
+    for(const path of proposed){
+      const slash=path.lastIndexOf('/');
+      if(path.slice(0,slash+1)!==(prefix?prefix+'/':''))continue;
+      const key=pathKey(path),name=path.slice(slash+1);
+      if(!safeText(path)||sensitivePath(path)||denied.has(key)||ignoredBy(next,path,false)||
+        skipped.has(name.toLowerCase())||name.toLowerCase().startsWith('.rivytt-')||
+        children.some(child=>pathKey(child.name)===pathKey(name)))throw Error('New path exists or is excluded. Review again.');
+      missing.delete(key);
+    }
     for(const child of children){
       if(++visited>contextLimits.entries)throw Error('Context inventory exceeds 20000 entries');
       const path=prefix?prefix+'/'+child.name:child.name;
@@ -56,6 +67,7 @@ export function contextIndex(project,excluded=[]){
     }
   };
   const started=performance.now();walk('',[],0);
+  if(missing.size)throw Error('New repair files require an existing eligible parent directory.');
   const files=entries.filter(entry=>!collisions.has(pathKey(entry.path)));
   const policyHash=digest(JSON.stringify({policies,excluded:[...denied].sort(),version:1}));
   return {root,files,policyHash,omitted:omitted+collisions.size,visited,durationMs:performance.now()-started,limits:contextLimits};

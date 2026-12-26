@@ -1,6 +1,7 @@
+import {posix} from 'node:path';
 import { projectRepository } from './folder.mjs';
 import { emptyProject } from './bootstrap.mjs';
-import {contextIndex,workingSourceHash,checkSnapshot} from './context.mjs';
+import {suggestRanges,previewRange,contextIndex,workingSourceHash,checkSnapshot} from './context.mjs';
 import {gitLocation} from './source-control.mjs';
 import {createHash} from 'node:crypto';
 
@@ -51,21 +52,39 @@ export function guidedScope(selection) {
     checks, finalChecks: checks, maxParallel: 2, allowDelete: selection.allowDelete === true };
 }
 
-export function suggestContext(path, request) {
-  const repo = projectRepository(path), info = inspectProject(path);
-  const words = [...new Set(String(request).toLowerCase().match(/[a-z][a-z0-9]{2,}/g) ?? [])]
-    .filter(word => !['the','and','with','this','that','from','into','please'].includes(word));
-  const candidates = info.files.filter(file => /\.(?:[cm]?js|tsx?|jsx|css|html)$/.test(file)).slice(0, 100)
-    .map(file => ({ file, score: words.reduce((score,word) => score + (file.toLowerCase().includes(word) ? 4 : 0), 0) }))
-    .sort((left,right) => right.score-left.score).slice(0, 8);
-  const readable = [];
-  for (const candidate of candidates) {
-    try { const text = repo.read(candidate.file).text.toLowerCase();
-      readable.push({ ...candidate, score: candidate.score + words.reduce((score,word) => score + (text.includes(word) ? 1 : 0), 0) });
-    } catch { /* Oversized, binary and sensitive content is never proposed as context. */ }
+export function suggestContext(project,goal,excluded=[]){
+  const info=inspectProject(project);
+  const ranked=suggestRanges(project,goal,excluded);
+  const index=contextIndex(project,excluded);
+  const eligible=new Set(index.files.filter(entry=>entry.bytes<=8192).map(entry=>entry.path));
+  const files=new Set(info.files.filter(path=>eligible.has(path)));
+  const checks=info.checks.filter(path=>eligible.has(path));
+  const sources=ranked.ranges.filter(r=>files.has(r.path)&&/\.(?:[cm]?[jt]sx?|css|html)$/i.test(r.path));
+  const targets=sources.filter(r=>goal.toLowerCase().includes(r.path.split('/').pop().replace(/\.[^.]+$/,'').toLowerCase()));
+  const writes=(targets.length?targets:sources.slice(0,1)).slice(0,4);
+  const writePaths=writes.map(r=>r.path),reads=new Set(),references=[];
+  for(const {path,text} of writes){
+    for(const [,spec] of text.matchAll(/(?:\brequire\s*\(\s*|\bfrom\s+|\bimport\s*)['"]([.][.\w/-]*)['"]/g)){
+      const candidate=posix.normalize(posix.join(posix.dirname(path),spec));
+      const match=['','.js','.ts','.mjs','.cjs','.tsx','/index.js','/index.ts'].map(s=>candidate+s).find(p=>files.has(p));
+      if(!match||reads.size>=8||references.length>=12)continue;
+      if(!writePaths.includes(match))reads.add(match);
+      references.push(path+' imports '+match);
+    }
   }
-  readable.sort((left,right) => right.score-left.score);
-  return { readPaths: [], writePaths: readable.slice(0, 4).map(item => item.file), newPaths: [], checks: info.checks.slice(0, 16), allowDelete: false };
+  const selected=checks.filter(check=>writePaths.some(path=>check.replace(/\.(test|spec)\.[cm]?js$/,'')===path.replace(/\.[^.]+$/,'')));
+  const manifests=[];
+  for(const path of [...files].filter(p=>/(^|\/)package\.json$/.test(p)).slice(0,8)){
+    try{
+      const content=JSON.parse(previewRange(project,{path,wholeFile:true},excluded).text);
+      const scripts=['test','build','dev'].filter(name=>typeof content.scripts?.[name]==='string');
+      manifests.push(path+' · '+(scripts.join(', ')||'no standard scripts'));
+    }catch{ /* Never execute scripts or include invalid manifests. */ }
+  }
+  const entries=ranked.ranges.map(r=>r.path+' · '+r.reason);
+  return {selection:{readPaths:[...reads],writePaths,newPaths:[],checks:selected,allowDelete:false},
+    discovery:{entries,references,omitted:ranked.omitted,unsearched:ranked.unsearched,dirty:info.dirty,
+      manifests}};
 }
 
 // Keep automatic repair narrower than manual selection. Never execute an import to infer scope.

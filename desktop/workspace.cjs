@@ -294,11 +294,12 @@ module.exports = function workspace(services) {
         }
         if(!grant||grant.recipient.id!==input.profile||grant.recipient.generation!==recipient.generation)
           throw Error('Approve execution context for this account before repair.');
-        if(selection.checks.length!==1||selection.allowDelete||selection.newPaths.length||!selection.writePaths.length)
+        if(selection.checks.length!==1||selection.allowDelete||!selection.writePaths.length)
           throw Error('Approve one Node test and existing writable files. Disable deletion.');
         const allowed=await services.confirm('Run a bounded repair with '+recipient.name+'?',
           (previous?'':'Rivytt found one matching test and source locally.\n')+
           'Share and edit in a private copy: '+selection.writePaths.join(', ')+
+          (selection.newPaths.length?'\nCreate: '+selection.newPaths.join(', '):'')+
           (selection.readPaths.length?'\nShare read-only: '+selection.readPaths.join(', '):'')+
           '\nRun locally: '+selection.checks[0]+
           '\n\nUp to 3 requests including previous edits. Test output stays local. Docker runs Node without network or host mounts. Your files stay unchanged until you apply.');
@@ -311,8 +312,8 @@ module.exports = function workspace(services) {
       if(input.mode==='ask'&&row.contextRequired&&!row.contextGrant)throw Error('Review and approve discussion context, or approve an empty selection.');
       if(input.mode==='ask'&&row.contextGrant&&(row.contextGrant.recipient.id!==input.profile||row.contextGrant.recipient.generation!==recipient?.generation))throw Error('Approve context for the selected account');
       if (['plan','repair'].includes(input.mode) && (!row.selection.checks.length || !(row.selection.writePaths.length || row.selection.newPaths.length))) {
-        row.contextSuggestion = await operation({ action: 'context-suggestion', repository: row.project, goal: input.text });
-        conversations.save(); return view(row);
+        const match=await operation({action:'context-suggestion',repository:row.project,goal:input.text,excluded:row.contextExcluded});
+        return {...view(row),contextSuggestion:match.selection||match,discovery:match.discovery};
       }
       busy.add(row.id);
       const turn={id:input.requestId,controller:new AbortController(),cancelled:false};turns.set(row.id,turn);
