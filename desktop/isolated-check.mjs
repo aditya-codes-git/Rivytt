@@ -118,6 +118,8 @@ async function probe(configId,signal){
 }
 export async function isolatedCheck(message,signal){
   const start=performance.now();
+  if(process.env.RIVYTT_CHECK_DOCKER!=='1')
+    throw Error('Restricted mode. Private checks require a qualified Docker Desktop Linux runtime. Execution is disabled pending isolation verification.');
   const {environment,configId}=await diagnose(signal);
   const files=checkSnapshot(message.repository,message.paths,message.check,message.excluded);
   const digest=hash([environment,message.repository,message.check,files]);

@@ -20,7 +20,7 @@ export function PrivateCheck({id,files,checks}:{id:string;files:string[];checks:
     try{
       if(rights)setResult(await send<Result>({action:'check-run',version:1,id,token:rights.token}));
       else setRights(await send<Review>({action:'check-review',version:1,id,check,paths}));
-    }catch(e){setError(e instanceof Error?e.message:'Check unavailable');}
+    }catch(e){setError(e instanceof Error?e.message.replace(/^Error invoking remote method '[^']+': Error: /,''):'Check unavailable');}
     finally{lock.current=false;setStatus('');}
   }
   if(!tests.length)return <p className="small">Add a .test.js or .spec.js file to run a private Node check.</p>;

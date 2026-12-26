@@ -573,6 +573,7 @@ async function start() {
   window.on('closed', () => app.quit());
   await window.loadFile(join(__dirname, smokeFile && !workspaceSmoke ? 'welcome.html' : 'renderer/index.html'));
   if(smokeFile&&workspaceSmoke&&setupSmoke?.ux){await require('./ux-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app,dialog});return;}
+  if(smokeFile&&workspaceSmoke&&setupSmoke?.restrictedCheck){await require('./check-smoke.cjs')({window,smokeFile,app});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.p03){await require('./p03-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.p02){await require('./p02-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app,chatHosts});return;}
   if (smokeFile && workspaceSmoke) { await require('./workspace-smoke.cjs')({ window, dialog, smokeFile, setupSmoke, conversations, closeRuntime, app }); return; }

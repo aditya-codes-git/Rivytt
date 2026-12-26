@@ -1,0 +1,12 @@
+import {mkdtempSync,mkdirSync,writeFileSync} from 'node:fs';
+import {resolve,join} from 'node:path';
+import Conversations from '../desktop/conversations.cjs';
+const base=resolve('.desktop');mkdirSync(base,{recursive:true});
+const directory=mkdtempSync(join(base,'restricted-check-'));
+const data=join(directory,'smoke-user-data'),project=join(directory,'safe-project');
+mkdirSync(data);mkdirSync(project);
+writeFileSync(join(project,'sample.test.cjs'),"throw Error('No execution expected')");
+writeFileSync(join(data,'profiles.json'),'{}');
+new Conversations(join(data,'conversations-v1.json')).create(project);
+writeFileSync(join(directory,'setup.json'),JSON.stringify({restrictedCheck:true}));
+console.log(directory);
