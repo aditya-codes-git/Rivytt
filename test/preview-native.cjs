@@ -13,5 +13,12 @@ app.whenReady().then(async()=>{
   await wc.loadURL(wc.getURL());
   assert.equal(await wc.executeJavaScript("document.querySelector('button').textContent"),'1');
   assert.equal(await wc.executeJavaScript('typeof require'),'undefined');
+  const original=wc.getURL();
+  assert.equal(await wc.executeJavaScript("window.open('https://example.invalid/')===null"),true);
+  await wc.executeJavaScript("location.href='https://example.invalid/';true");
+  await new Promise(resolve=>setTimeout(resolve,150));
+  assert.equal(wc.getURL(),original);
+  assert.equal(BrowserWindow.getAllWindows().length,1);
+  assert.equal(await wc.executeJavaScript("fetch('file:///forbidden').then(()=>false,()=>true)"),true);
   window.destroy();console.log('Preview passed');app.exit(0);
 }).catch(error=>{console.error(error);app.exit(1);});

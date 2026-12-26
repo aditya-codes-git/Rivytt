@@ -20,6 +20,7 @@ test('offline cache rejects missing or damaged packages and refused fetches',asy
 test('HTTP probe fails safely for crashes and cancellation, uses dynamic internal ports',{skip:process.env.RIVYTT_CHECK_DOCKER!=='1'},async()=>{
  const run=(text,signal=AbortSignal.timeout(20000))=>buildTemplate('http',text,'',signal);
  assert.equal((await run("throw Error('crash')")).ok,false);
+ assert.equal((await run('module.exports=()=>null')).ok,false);
  const ok=await run('module.exports=()=>({hello:true});');
  assert.match(ok.bundle['app.js'],/hello/);
  await assert.rejects(run('module.exports=()=>{while(true){}}',AbortSignal.timeout(1500)),/abort|cancel|timeout/i);
@@ -48,4 +49,18 @@ test('publish a packaged template fixture and restore exact empty folder',{skip:
  assert.equal(readFileSync(join(project,draft.plan.tasks[0].edits[0].path),'utf8'),draft.plan.tasks[0].edits[0].after);
  applyFolder(dir,state,project,published.commit,true);
  assert.deepEqual(readdirSync(project),[]);
+});
+
+import {runTemplate} from '../desktop/isolated-check.mjs';
+import {templates} from '../desktop/templates.mjs';
+test('real loopback collision stays private and dynamic port succeeds alongside it',{skip:process.env.RIVYTT_CHECK_DOCKER!=='1'},async()=>{
+  const text=[
+    "const net=require('node:net'),first=net.createServer(),second=net.createServer();",
+    "first.listen(0,'127.0.0.1',()=>{",
+    "second.on('error',e=>{if(e.code!=='EADDRINUSE'||!first.listening)process.exit(2);",
+    templates.http.seeds['server.cjs'],
+    "});second.listen(first.address().port,'127.0.0.1');});"
+  ].join('\n');
+  const result=await runTemplate('http',[{path:'server.cjs',text},{path:'handler.cjs',text:"module.exports=()=>({ok:true})"}],undefined,AbortSignal.timeout(15000));
+  assert.equal(result.response?.ok,true);
 });

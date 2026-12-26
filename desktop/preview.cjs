@@ -50,7 +50,11 @@ async function previewApp(BrowserWindow,bundle,probe=false){
         await contents.executeJavaScript("(()=>{const e=document.querySelector('#task');e.value="+JSON.stringify(key)+";e.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#add').click();return true;})()");
         if(!await contents.executeJavaScript(check))return false;
         await preview.loadURL(access.url);
-        return await contents.executeJavaScript(check);
+        if(!await contents.executeJavaScript(check))return false;
+        const remove="(()=>{const item=[...document.querySelectorAll('#tasks li')].find(node=>node.textContent.includes("+JSON.stringify(key)+"));const button=item?.querySelector('button[data-remove]');if(!button)return false;button.click();return true})()";
+        if(!await contents.executeJavaScript(remove)||await contents.executeJavaScript(check))return false;
+        await preview.loadURL(access.url);
+        return await contents.executeJavaScript("!!document.querySelector('#tasks')&&!("+check+")");
       }finally{if(!preview.isDestroyed())preview.destroy();}
     }
   }catch(error){if(!preview.isDestroyed())preview.destroy();throw error;}

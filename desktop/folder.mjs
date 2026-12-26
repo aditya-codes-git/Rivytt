@@ -9,7 +9,7 @@ import { readGitRun, IntegrationJournal } from '../src/git/state.ts';
 import { readEvidence } from '../src/git/quality.ts';
 import { gitLocation } from './source-control.mjs';
 import { starterSeeds as offline } from './bootstrap.mjs';
-import {templates} from './templates.mjs';
+import {templates,originalServer} from './templates.mjs';
 const starterSeeds={...offline,...templates.vite.seeds,...templates.http.seeds};
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -147,7 +147,8 @@ export function applyFolder(directory, state, project, commit, restore = false, 
       const seeds = new Set(manifest.seeds || []);
       for (const path of seeds) {
         if (!Object.hasOwn(starterSeeds, path) || !before.has(path) || !after.has(path) || before.get(path).oid !== after.get(path).oid
-          || hash(git.git(['cat-file', 'blob', after.get(path).oid]).stdout) !== hash(Buffer.from(starterSeeds[path]))) throw new Error('Trusted starter check changed');
+          || ![starterSeeds[path],...(path==='server.cjs'?[originalServer]:[])].some(seed=>
+            hash(git.git(['cat-file', 'blob', after.get(path).oid]).stdout)===hash(Buffer.from(seed)))) throw new Error('Trusted starter check changed');
         allowed.add(path);
       }
       const changed = [...new Set([...before.keys(), ...after.keys()])].filter(path => seeds.has(path) || before.get(path)?.oid !== after.get(path)?.oid);

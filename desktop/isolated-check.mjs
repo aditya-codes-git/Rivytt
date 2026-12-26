@@ -113,11 +113,16 @@ async function supervisor(){
     for(const path of ['/health','/']){
       const res=await fetch('http://127.0.0.1:'+port+path,{signal:AbortSignal.timeout(2500),redirect:'error'});
       if(!res.ok||!res.headers.get('content-type')?.startsWith('application/json'))throw Error('Invalid endpoint');
-      let body='';
-      for await(const chunk of res.body){body+=Buffer.from(chunk).toString();if(body.length>8192)throw Error('Response overflow');}
-      const value=JSON.parse(body);
+      const parts=[];let size=0;
+      for await(const chunk of res.body){if((size+=chunk.length)>8192)throw Error('Response overflow');parts.push(chunk);}
+      const value=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(parts)));
       if(path==='/health'&&value.nonce!==token)throw Error('Wrong health nonce');
       if(path==='/')responses.push(value);
+    }
+    for(const [method,path,status] of [['GET','/missing',404],['POST','/',405]]){
+      const response=await fetch('http://127.0.0.1:'+port+path,{method,redirect:'error',signal:AbortSignal.timeout(2500)});
+      if(response.status!==status||!response.headers.get('content-type')?.startsWith('application/json'))throw Error('Unexpected status');
+      await response.body.cancel();
     }
     child.kill('SIGKILL');console.log(JSON.stringify({response:responses[0]}));return;
   }
