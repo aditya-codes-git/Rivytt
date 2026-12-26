@@ -8,6 +8,7 @@ const recipientFor=(id,profile)=>({id,name:profile.name||'Selected account',gene
 
 module.exports = function workspace(services) {
   const { conversations, runStore, operation, profiles } = services;
+  const reviews=new Map(), checks=new Map();
   const busy = new Set();
   const preparing = new Set();
   const projectBusy = new Set();
@@ -63,9 +64,42 @@ module.exports = function workspace(services) {
       return view(row);
     }
     const row = conversations.get(input.id);
+    if(action==='check-stop'){
+      reviews.delete(row.id);checks.get(row.id)?.abort();return {stopping:checks.has(row.id)};
+    }
+    if(action==='check-review'||action==='check-run'){
+      if(checks.has(row.id)||busy.has(row.id)||preparing.has(row.id)||!row.project||row.importedScheduler)throw Error('Project unavailable or busy');
+      const revision=row.contextRevision||0;
+      const previous=reviews.get(row.id);
+      reviews.delete(row.id);
+      const controller=new AbortController();
+      checks.set(row.id,controller);
+      try{
+        if(action==='check-review'){
+          const request={repository:row.project,paths:input.paths,check:input.check,excluded:row.contextExcluded||[]};
+          const rights=await operation({action,...request},{signal:controller.signal});
+          controller.signal.throwIfAborted();
+          if((row.contextRevision||0)!==revision)throw Error('Context changed. Review again.');
+          const token=randomUUID();
+          reviews.set(row.id,{token,request,revision,digest:rights.digest,expires:Date.now()+60000});
+          return {...rights,token};
+        }
+        if(!previous||previous.token!==input.token||previous.expires<=Date.now()||previous.revision!==revision||previous.request.repository!==row.project)
+          throw Error('Check approval expired. Review again.');
+        row.lastCheck={status:'pending',digest:previous.digest,at:Date.now()};conversations.save();
+        try{
+          const result=await operation({action,...previous.request,digest:previous.digest},{signal:controller.signal});
+          controller.signal.throwIfAborted();
+          row.lastCheck=result.receipt;conversations.save();return result;
+        }catch(error){
+          row.lastCheck={...row.lastCheck,status:'unconfirmed'};conversations.save();throw error;
+        }
+      }finally{checks.delete(row.id);notify(row.id);}
+    }
     if (action === 'get') return view(row);
     if(action==='context-cancel'){lookups.get(row.id+':'+input.requestId)?.abort();return {cancelled:true};}
     if(action==='context-revoke'){
+      reviews.delete(row.id);checks.get(row.id)?.abort();
       if(input.excluded!==undefined&&(!Array.isArray(input.excluded)||input.excluded.length>200||input.excluded.some(path=>typeof path!=='string'||path.length>240)))throw Error('Invalid exclusions');
       const turn=turns.get(row.id);if(turn){turn.revoked=true;turn.cancelled=true;turn.controller.abort();}
       row.contextGrant=undefined;row.executionGrant=undefined;row.providerBinding=undefined;row.contextRevision=(row.contextRevision||0)+1;row.contextRequired=true;

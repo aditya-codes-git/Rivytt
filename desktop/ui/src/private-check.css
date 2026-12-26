@@ -1,0 +1,7 @@
+.private-check { display:grid; gap:12px; min-width:0; overflow-wrap:anywhere; margin-block:16px 24px }
+.private-check :is(h3,p) { margin:0 }
+.private-check select { display:block; max-width:100%; margin-top:6px }
+.private-check summary { cursor:pointer }
+.private-check pre { white-space:pre-wrap; max-height:20rem; overflow:auto; user-select:text }
+.private-check [role=alert], .private-check code { user-select:text }
+.private-check .check-picker { max-height:14rem; overflow:auto }

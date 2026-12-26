@@ -127,3 +127,17 @@ export function citationSource(project,manifest,id,excluded=[]){
   if(!source||excluded.some(path=>pathKey(source.path)===pathKey(path)||pathKey(source.path).startsWith(pathKey(path)+'/')))throw Error('Citation is not an approved source');
   const packet=validateContext(project,manifest,manifest.recipient);return packet.sources.find(range=>range.id===id);
 }
+
+export function checkSnapshot(project,paths,check,excluded=[]){
+  const names=[check,...paths];
+  if(!/\.(test|spec)\.[cm]?js$/i.test(check)||new Set(names).size!==names.length||names.length>25)
+    throw Error('Choose one Node test and up to 24 distinct inputs');
+  const index=contextIndex(project,excluded);
+  let total=0;
+  return names.map(path=>{
+    if(!index.files.some(file=>file.path===path))throw Error('Check input unavailable or excluded');
+    const {text,bytes,fileHash}=readText(index.root,path,8192);
+    if((total+=bytes)>65536)throw Error('Check inputs exceed 64 KiB');
+    return {path,text,fileHash};
+  });
+}

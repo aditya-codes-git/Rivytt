@@ -167,7 +167,7 @@ async function operation(message,options={}) {
             killer.once('error',()=>{operationQuarantined=true;child.kill();});
             killer.once('exit',code=>{if(code!==0)operationQuarantined=true;});
           }else child.kill();
-        },3000);
+        },message.action==='check-review'||message.action==='check-run'?8500:3000);
       };
       options.signal?.addEventListener('abort',abort,{once:true});
       const finish = (error, result) => {

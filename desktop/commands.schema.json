@@ -605,5 +605,92 @@
         }
       }
     }
+  },
+  "check-review": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "action",
+      "id",
+      "check",
+      "paths"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "action": {
+        "const": "check-review"
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "check": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 240
+      },
+      "paths": {
+        "type": "array",
+        "maxItems": 24,
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        }
+      }
+    }
+  },
+  "check-run": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "action",
+      "id",
+      "token"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "action": {
+        "const": "check-run"
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "token": {
+        "type": "string",
+        "pattern": "^[a-f0-9-]{36}$"
+      }
+    }
+  },
+  "check-stop": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "action",
+      "id"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "action": {
+        "const": "check-stop"
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      }
+    }
   }
 }

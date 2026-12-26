@@ -115,6 +115,22 @@ export type WorkspaceCommand = {
     "checks": Array<string>;
     "allowDelete"?: boolean;
   };
+} | {
+  "version": 1;
+  "action": "check-review";
+  "id": string;
+  "check": string;
+  "paths": Array<string>;
+} | {
+  "version": 1;
+  "action": "check-run";
+  "id": string;
+  "token": string;
+} | {
+  "version": 1;
+  "action": "check-stop";
+  "id": string;
 };
 export type TurnCommand = Extract<WorkspaceCommand, {action: "send" | "interrupt" | "provider-capabilities"}>;
-export type ContextCommand = Exclude<WorkspaceCommand, TurnCommand>;
+export type CheckCommand = Extract<WorkspaceCommand, {action: "check-review" | "check-run" | "check-stop"}>;
+export type ContextCommand = Exclude<WorkspaceCommand, TurnCommand | CheckCommand>;

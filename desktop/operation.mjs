@@ -34,7 +34,7 @@ channel('rivytt.timing').subscribe(({stage})=>{
   if(timingEnabled&&process.connected&&timingStages.has(stage))emit({timing:stage});
 });
 
-process.on('disconnect',()=>{void native?.close();});
+process.on('disconnect',()=>{cancellation.abort();void native?.close();});
 process.on('message', async message => {
   if(message?.control==='cancel'){if(!message.traceId||message.traceId===currentTrace)cancellation.abort();return;}
   if(message?.control==='close'){cancellation.abort();await native?.close();if(process.connected){await new Promise(resolve=>process.send({retired:true,quarantined:native?.unresolved===true},()=>resolve()));process.disconnect();}return;}
@@ -44,7 +44,10 @@ process.on('message', async message => {
   if(timingEnabled)emit({timing:'worker-ready'});
   try {
     let result;
-    if(message.action==='context-index'){
+    if(message.action==='check-review'||message.action==='check-run'){
+      const {isolatedCheck}=await import('./isolated-check.mjs');
+      result=await isolatedCheck(message,cancellation.signal);
+    }else if(message.action==='context-index'){
       const index=contextIndex(message.repository,message.excluded),query=String(message.query||'').toLowerCase();
       const matching=index.files.filter(entry=>entry.path.toLowerCase().includes(query));
       result={files:matching.slice(0,100),total:index.files.length,matching:matching.length,omitted:index.omitted,durationMs:index.durationMs,limits:index.limits};
