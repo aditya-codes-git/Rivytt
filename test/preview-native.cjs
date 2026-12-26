@@ -1,5 +1,5 @@
 const {app,BrowserWindow,protocol}=require('electron');
-const {scheme,previewApp}=require('../desktop/preview.cjs');
+const {scheme,previewApp,captureElement}=require('../desktop/preview.cjs');
 const assert=require('node:assert/strict');
 app.setPath('userData',require('node:fs').mkdtempSync(require('node:path').join(app.getPath('temp'),'rivytt-preview-test-')));
 protocol.registerSchemesAsPrivileged([{scheme,privileges:{standard:true,secure:true}}]);
@@ -13,6 +13,8 @@ app.whenReady().then(async()=>{
   await wc.loadURL(wc.getURL());
   assert.equal(await wc.executeJavaScript("document.querySelector('button').textContent"),'1');
   assert.equal(await wc.executeJavaScript('typeof require'),'undefined');
+  assert.match(await captureElement(wc,12,12),/^data:image\/png;base64,iVBOR/);
+  await assert.rejects(captureElement(wc,-1,-1));
   const original=wc.getURL();
   assert.equal(await wc.executeJavaScript("window.open('https://example.invalid/')===null"),true);
   await wc.executeJavaScript("location.href='https://example.invalid/';true");

@@ -10,6 +10,7 @@ module.exports = function workspace(services) {
   const { conversations, runStore, operation, profiles } = services;
   const reviewPages=require('./review-pages.cjs')();
   const effect=(row,action,run,key)=>services.core?services.core.effect(row.id,action,run,key):run();
+  const captures=new Map();
   const reviews=new Map(), checks=new Map();
   const busy = new Set();
   const preparing = new Set();
@@ -227,10 +228,20 @@ module.exports = function workspace(services) {
       } finally { projectBusy.delete(row.project); busy.delete(row.id); }
     }
     if (action === 'snapshot') return runtime(row, '');
+    if(action==='preview-capture'||action==='preview-clear'){
+      if(action==='preview-clear')captures.delete(row.id);
+      return captures.get(row.id)??null;
+    }
     if (action === 'preview-app') {
       if (!row.browserApp || !row.run || busy.has(row.id)) throw new Error('Select a verified browser app run');
       const bundle = await operation({ action: 'browser-preview', path: row.run.path,template:row.draft?.template,projects:services.projects });
-      await services.previewApp(bundle); return view(row);
+      const run=row.run;
+      await services.previewApp(bundle,png=>{
+        if(row.run!==run)return;
+        captures.delete(row.id);captures.set(row.id,png);
+        if(captures.size>8)captures.delete(captures.keys().next().value);
+        notify(row.id);
+      });return view(row);
     }
     if(action==='review-page')return reviewPages.page(row.id,input.token,input.page);
     if (action === 'review-packet') {

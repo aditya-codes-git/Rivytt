@@ -20,7 +20,20 @@ function grant(bundle,now=Date.now){
     }});
   }};
 }
-async function previewApp(BrowserWindow,bundle,probe=false){
+async function captureElement(contents,x,y){
+  if(!Number.isInteger(x)||!Number.isInteger(y))throw Error('Invalid point');
+  const rect=await contents.executeJavaScriptInIsolatedWorld(101,[{code:
+    '(()=>{const e=document.elementFromPoint('+x+','+y+');if(!e)return null;'+
+    'const r=e.getBoundingClientRect(),x=Math.max(0,Math.floor(r.left)),y=Math.max(0,Math.floor(r.top));'+
+    'return {x,y,width:Math.min(innerWidth,Math.ceil(r.right))-x,height:Math.min(innerHeight,Math.ceil(r.bottom))-y}})()'}]);
+  if(!rect||rect.width<1||rect.height<1||rect.width*rect.height>4000000)throw Error('Select a smaller visible element.');
+  const image=await contents.capturePage(rect);
+  if(image.isEmpty())throw Error('No image available');
+  const png=image.toPNG();
+  if(png.length>2097152)throw Error('Select a smaller element.');
+  return 'data:image/png;base64,'+png.toString('base64');
+}
+async function previewApp(BrowserWindow,bundle,probe=false,attach){
   const access=grant(bundle);
   const preview=new BrowserWindow({title:'Rivytt app preview',show:!probe,width:1100,height:800,
     webPreferences:{partition:'rivytt-preview-'+randomUUID(),sandbox:true,contextIsolation:true,
@@ -34,6 +47,17 @@ async function previewApp(BrowserWindow,bundle,probe=false){
   });
   try{
     preview.setMenuBarVisibility(false);
+    if(!probe&&attach)contents.on('context-menu',(_event,{x,y})=>{
+      const {Menu,dialog}=require('electron');
+      Menu.buildFromTemplate([{label:'Attach element to this task locally',click:async()=>{
+        try{
+          if(!access.allowed(contents.getURL()))throw Error('Preview expired.');
+          const png=await captureElement(contents,x,y);
+          if(!access.allowed(contents.getURL()))return;
+          attach(png);preview.setTitle('Attached locally · Open Browser in Rivytt');
+        }catch{if(!preview.isDestroyed())void dialog.showMessageBox(preview,{message:'Could not capture this element. Select a smaller visible element.'});}
+      }}]).popup({window:preview});
+    });
     session.protocol.handle(scheme,access.respond);
     session.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));
     session.setPermissionCheckHandler(()=>false);
@@ -59,4 +83,4 @@ async function previewApp(BrowserWindow,bundle,probe=false){
     }
   }catch(error){if(!preview.isDestroyed())preview.destroy();throw error;}
 }
-module.exports={scheme,grant,previewApp};
+module.exports={scheme,grant,previewApp,captureElement};

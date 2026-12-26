@@ -72,6 +72,7 @@ function App() {
   const [sendState,setSendState]=useState('');
   const [centerView,setCenterView]=useState<'Chat'|'Changes'|'Checks'|'Board'>('Chat'),[taskQuery,setTaskQuery]=useState('');
   const history=useRef<{ids:string[];at:number}>({ids:[],at:-1}),historyBusy=useRef(false);const [,refreshHistory]=useState(0);
+  const [capture,setCapture]=useState<{id:string;png:string}|null>(null);
   const [editorLocked,setEditorLocked]=useState(false);
   const [filePreview,setFilePreview]=useState<ContextRange|null>(null),[fileReading,setFileReading]=useState(false);const fileRequest=useRef(0);
   const [preflight,setPreflight]=useState(false),[preflightError,setPreflightError]=useState(''),[reviewRequest,setReviewRequest]=useState(0),[contextReset,setContextReset]=useState(0);
@@ -209,6 +210,13 @@ function App() {
   const working=Boolean(loading||conversation?.busy||sourceWorking);
   const availableTabs=[{id:'Summary',name:'Summary'},{id:'Files',name:'Files'},{id:'Browser',name:'Browser'},{id:'Terminal',name:'Terminal'},...(['Context','Agents','Plan'].includes(tab)?[{id:tab,name:tab==='Agents'?'Activity':tab}]:[])];
   const currentTab=availableTabs.some(item=>item.id===tab)?tab:'Summary';
+  useEffect(()=>{
+    const id=conversation?.id;
+    if(!id||currentTab!=='Browser'||!conversation?.browserApp)return;
+    let active=true;
+    void call<string|null>('preview-capture',{id}).then(png=>{if(active)setCapture(png?{id,png}:null);}).catch(()=>{});
+    return ()=>{active=false;};
+  },[currentTab,conversation?.id,conversation?.viewSequence,conversation?.browserApp]);
   const contextReady=Boolean(conversation?.context?.recipient.id===profile&&!contextDirty);
   const lastStatus=useRef(new Map<string,{status?:string;at:number}>());
   useEffect(()=>{
@@ -296,6 +304,9 @@ function App() {
         {currentTab==='Terminal'&&(conversation&&!conversation.importedScheduler?<TaskTerminal key={conversation.id} id={conversation.id}/>:<p>Choose a local task to open a terminal.</p>)}
         {currentTab==='Summary'&&<TaskSummary conversation={conversation} run={run} repo={repo} profile={profiles.find(item=>item.id===profile)} status={taskStatus} onContext={()=>openPanel('Context')} onFiles={()=>openPanel('Files')} onChanges={()=>openCenter('Changes')} onChecks={()=>openCenter('Checks')} onActivity={()=>openPanel('Agents')} onPlan={()=>openPanel('Plan')}/>}
         {currentTab==='Files'&&<TaskFiles recipient={profile} conversation={conversation} repo={repo} disabled={working||fileReading} onContext={()=>openPanel('Context')} onOpen={path=>void openLocalFile(path)} onChanges={()=>openCenter('Changes')}/>}
+        {currentTab==='Browser'&&conversation?.browserApp&&<section className="scope-summary"><p>Right-click an element in the preview to attach it here. Captures stay in memory and are never sent to a provider.</p>
+          <button onClick={()=>void job('Reading capture…',async()=>{const id=conversation.id,png=await call<string|null>('preview-capture',{id});setCapture(png?{id,png}:null);})}>Refresh capture</button>
+          {capture&&capture.id===conversation.id&&<><img width="100%" alt="Selected preview element" src={capture.png}/><button onClick={()=>void job('Removing capture…',async()=>{await call('preview-clear',{id:conversation.id});setCapture(null);})}>Remove capture</button></>}</section>}
         {fileReading&&currentTab==='Files'&&<p role="status">Loading local preview…</p>}
         {currentTab==='Browser'&&<TaskBrowser ready={Boolean(conversation?.browserApp&&run?.git?.published)} disabled={working} onPreview={()=>void job('Opening app preview…',async()=>{await call('preview-app',{id:conversation!.id});})}/>}
         {currentTab==='Context'&&(mode==='ask'&&conversation&&!conversation.importedScheduler?<ContextSelection key={conversation.id+':'+profile+':'+rangeContext+':'+contextReset} reviewRequest={reviewRequest} wholeFiles={!rangeContext} id={conversation.id} scopeVersion={conversation.contextRevision||0} profile={profile} query={text} disabled={working} onDirty={markContextDirty} onChanged={current=>{if(selected.current===current.id)setConversation(current);}}/>:<section className="execution-context"><div className="execution-context-scroll"><h2>Execution context</h2><p>Plans use whole committed files, or folder snapshots, with existing size limits. Approval belongs to the selected account.</p>{!repo?<p>Choose a project folder first.</p>:<>
