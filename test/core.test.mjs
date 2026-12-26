@@ -144,3 +144,28 @@ test('Core owns provider lifecycle, pre-cancel, in-flight cancellation and retir
  assert.equal(core.hosts.size,0);
  assert.deepEqual(await core.inspect('one'),[]);
 });
+
+test('Core loss during a provider call stops the helper and never replays the turn',{timeout:25000},async t=>{
+ const {createHash}=await import('node:crypto');
+ const {fileURLToPath}=await import('node:url');
+ const {readFileSync,writeFileSync}=await import('node:fs');
+ const root=mkdtempSync(join(tmpdir(),'core-loss-')),counter=join(root,'count');
+ writeFileSync(counter,'1');
+ const core=supervise(process.execPath,root);t.after(()=>core.close());
+ const profile={provider:'antigravity',account:createHash('sha256').update('fixture@example.invalid').digest('hex'),
+   launcher:{executable:process.execPath,args:[fileURLToPath(new URL('./p02-google.mjs',import.meta.url)),counter]}};
+ const send=()=>core.effect('fixture','chat',()=>core.execute({action:'chat',messages:[{role:'user',text:'hello'}],profile,name:'safe',sessionId:'fixture'}),'single');
+ const interrupted=assert.rejects(send(),/Core stopped|Core disconnected/);
+ for(let i=0;i<200&&readFileSync(counter,'utf8')!=='2';i++)await delay(40);
+ assert.equal(readFileSync(counter,'utf8'),'2');
+ const pid=[...core.hosts.values()][0].child.pid;
+ core.process.kill('SIGKILL');
+ await interrupted;
+ await delay(400);
+ assert.equal((await core.inspect('fixture')).length,1);
+ await assert.rejects(send(),/record effect/);
+ const alive=()=>{try{process.kill(pid,0);return true;}catch(e){if(e.code==='ESRCH')return false;throw e;}};
+ for(let i=0;i<120&&alive();i++)await delay(50);
+ assert.equal(alive(),false);
+ assert.equal(readFileSync(counter,'utf8'),'2');
+});
