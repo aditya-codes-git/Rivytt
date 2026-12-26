@@ -4,10 +4,11 @@ import {mkdtempSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {executionContextGrant} from '../desktop/project.mjs';
-if(process.env.RIVYTT_LIVE_DATE!=='antigravity')throw Error('Requires separate live fixture permission');
+const provider=process.env.RIVYTT_LIVE_DATE;
+if(!['codex','antigravity'].includes(provider))throw Error('Requires separate live fixture permission');
 const registry=JSON.parse(readFileSync(join(process.env.APPDATA,'Rivytt','profiles.json')));
-const [id,profile]=Object.entries(registry).find(([,v])=>v.provider==='antigravity')||[];
-if(!profile)throw Error('Connect Google in Rivytt');
+const [id,profile]=Object.entries(registry).filter(([,v])=>v.provider===provider).at(provider==='codex'?-1:0)||[];
+if(!profile)throw Error('Connect the requested provider in Rivytt');
 const recipient={id,generation:createHash('sha256').update(JSON.stringify({provider:profile.provider,account:profile.account,home:profile.home,credentials:profile.credentials,launcher:profile.launcher})).digest('hex')};
 const projects=mkdtempSync(resolve('.desktop/live-date-')),repository=join(projects,'owner');
 mkdirSync(repository);
@@ -29,8 +30,8 @@ worker.on('message',m=>{
  }
  const passed=!!m.result?.plan&&samples.at(-1)?.stage==='Fresh check'&&samples.at(-1)?.status==='exited';
  const unchanged=readFileSync(join(repository,'year.cjs'),'utf8')===owner&&!git('status','--porcelain').length;
- writeFileSync(join(projects,'evidence.json'),JSON.stringify({passed,unchanged,provider:'antigravity',samples},null,2));
- if(m.error)console.error(m.error.slice(0,220));
+ writeFileSync(join(projects,'evidence.json'),JSON.stringify({passed,unchanged,provider,samples},null,2));
+ if(m.error)console.error(/quota|capacity/i.test(m.error)?'capacity':/auth|login|connect|account/i.test(m.error)?'account':'operation failed');
  assert.ok(passed&&unchanged);
 });
 worker.send({action:'draft',repair:true,profile,recipient,executionGrant,selection,projects,repository,timingEnabled:true,
