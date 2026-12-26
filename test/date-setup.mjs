@@ -12,7 +12,7 @@ if(kind==='split'){
   writeFileSync(join(project,path+'.test.cjs'),"require('node:test')('"+path+"',()=>require('node:assert/strict').equal(require('./"+path+".cjs'),"+(i+2)+"));\n");
  }
 }
-if(kind==='date'){
+if(kind==='date'||kind==='workbench'){
 writeFileSync(join(project,'date.cjs'),'module.exports = year => false;\n');
 writeFileSync(join(project,'date.test.cjs'),"require('node:test')('leap years',()=>{const leap=require('./date.cjs');for(const year of [1900,2000,2001,2004])require('node:assert/strict').equal(leap(year),year===2000||year===2004)});\n");
 }

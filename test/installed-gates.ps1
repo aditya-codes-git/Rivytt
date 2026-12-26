@@ -10,7 +10,7 @@ foreach($case in $Cases){
       $options=@('--force-device-scale-factor='+(([double]$case/100).ToString([cultureinfo]::InvariantCulture)))
     }
     '^(positive|recovery)$' { $qa=node test/check-setup.mjs "--$case" }
-    '^(date|split|vite|http)$' { $qa=node test/date-setup.mjs $case }
+    '^(date|split|vite|http|workbench)$' { $qa=node test/date-setup.mjs $case }
     default { throw 'Unknown fixture' }
   }
   if($LASTEXITCODE){throw 'Setup failed'}

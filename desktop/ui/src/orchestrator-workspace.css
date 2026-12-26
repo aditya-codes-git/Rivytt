@@ -210,3 +210,10 @@ details[open]>summary::before{transform:translateY(-65%) rotate(135deg)}
 .task-terminal p{font-size:13px;line-height:1.55;color:var(--muted)}
 .terminal-host{height:clamp(220px,55vh,720px);min-width:0;background:#111;padding:8px;border-radius:8px;margin-top:10px;overflow:hidden}
 .terminal-host .xterm{height:100%}
+.commands{display:grid;gap:6px;max-height:65vh;overflow:auto}
+.commands input{position:sticky;top:0;background:var(--field);z-index:1}
+.commands>div{display:flex;align-items:center;gap:6px}
+.commands button:not(.pin){display:grid;flex:1;min-width:0;justify-items:start;text-align:left;overflow-wrap:anywhere;padding:8px 12px}
+.commands small{color:var(--muted)}
+.commands button[aria-pressed=true],.mode-hint{background:var(--raised);color:var(--ink)}
+.composer-shell .mode-hint{margin:8px 10px 0;min-height:26px;font-size:12px}

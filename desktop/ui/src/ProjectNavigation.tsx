@@ -3,7 +3,7 @@ import React, {useState} from 'react';
 import type {Recent} from './types';
 import {DisclosureChevron} from './DisclosureChevron';
 
-export function ProjectNavigation({items,current,disabled,onOpen,search}:{items:Recent[];current?:string;disabled:boolean;onOpen:(id:string)=>void;search?:string}) {
+export function ProjectNavigation({items,current,disabled,onOpen,search,pins=[]}:{pins?:string[];items:Recent[];current?:string;disabled:boolean;onOpen:(id:string)=>void;search?:string}) {
   const [localQuery,setQuery]=useState(''),[closed,setClosed]=useState<Record<string,boolean>>({}),query=search??localQuery;
   const groups=new Map<string,{name:string;path?:string;items:Recent[]}>();
   for(const item of items){const key=item.projectKey||item.name||item.id;const group=groups.get(key)||{name:item.name||'Linked runs',path:item.projectPath,items:[]};group.items.push(item);groups.set(key,group);}
@@ -19,7 +19,7 @@ export function ProjectNavigation({items,current,disabled,onOpen,search}:{items:
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 6h7l2 2h9v12H3V6Z"/></svg><span className="project-name">{group.name}{group.path&&[...groups.values()].filter(item=>item.name===group.name).length>1&&<small className="project-location">{group.path.split(/[\\/]/).slice(-3,-1).join('/')}</small>}</span><small>{group.items.length}</small>
         </button>
         <nav id={'project-'+key} aria-label={group.name+' tasks'} hidden={!query&&closed[key]}>{visible.map(item=><button type="button" key={item.id} title={item.title} aria-label={item.status?item.title+'. '+taskLabel(item):item.title} disabled={disabled} aria-current={item.id===current?'page':undefined} onClick={()=>onOpen(item.id)}>
-          <span className={'task-indicator '+(item.status||'idle')} aria-hidden="true"/><span className="task-name">{item.title}</span>
+          <span className={'task-indicator '+(item.status||'idle')} aria-hidden="true"/><span className="task-name">{pins.includes(item.id)&&<span aria-label="Pinned">★ </span>}{item.title}</span>
         </button>)}</nav>
       </section>;
     })}

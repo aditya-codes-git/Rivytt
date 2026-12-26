@@ -7,6 +7,10 @@ module.exports=async({window,smokeFile,app,dialog,kind,id})=>{
     throw Error('Missing '+code);
   };
   try{
+    if(kind==='workbench'){
+      const report=await require('./workbench-smoke.cjs')({window,dialog,wait,evaluate,id,smokeFile});
+      writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,...report}));app.exit(0);return;
+    }
     const mode=kind==='date'?'repair':kind;
     let repairReviews=0;
     dialog.showMessageBox=async(_window,options)=>{
