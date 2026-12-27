@@ -263,6 +263,12 @@ export async function runTemplate(kind,files,archives,signal){
   return {ok:false,environment};
 }
 
+export async function terminalExec(id,flags,script,signal,stdin=''){
+  if(!/^[a-f0-9]{64}$/.test(id))throw Error('Invalid private workspace.');
+  const result=await cli(['exec',...flags,id,executable,'-e',script],{signal,stdin,limit:160000,timeout:6000});
+  if(result.code!==0)throw Error('Private server unavailable.');
+  return result.output;
+}
 export async function withTerminal(signal,attach){
   if(process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Private terminal disabled.');
   const {configId}=await diagnose(signal);

@@ -60,10 +60,11 @@ export function terminals(){
    if(state.closed){sessions.delete(task);throw Error(state.error||'Terminal stopped during startup.');}
    return {key:state.key};
  }
- async function command({task,action,key,files=[],cursor=0,data,rows,cols}){
+ async function command(input){
+   const {task,action,key,files=[],cursor=0,data,rows,cols}=input;
    if(action==='term-open')return open(task,files);
    const s=sessions.get(task);
-   if(action==='term-status')return s?{key:s.key,closed:s.closed,error:s.error}:null;
+   if(action==='term-status')return s?{key:s.key,closed:s.closed,error:s.error,development:!!s.development}:null;
    if(!s||s.key!==key)throw Error('Terminal expired. Reconnect to this task.');
    if(action==='term-stop'){
      s.controller.abort();await s.done;sessions.delete(task);
@@ -74,6 +75,10 @@ export function terminals(){
      return {reset,text:s.text.slice(reset?0:cursor-s.offset),cursor:s.offset+s.text.length,closed:s.closed,error:s.error};
    }
    if(s.closed||!s.started||s.socket.destroyed)throw Error('Terminal closed.');
+   if(action.startsWith('term-dev-')){
+     const {developmentCommand}=await import('./dev-runtime.mjs');
+     return developmentCommand(s,input);
+   }
    if(action==='term-resize'){
      if(![rows,cols].every(n=>Number.isInteger(n)&&n>=2&&n<=500))throw Error('Invalid terminal size');
      await control(s.id,'resize',s.controller.signal,rows,cols);return true;
