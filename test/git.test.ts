@@ -120,6 +120,9 @@ test('a dependent task starts from a verified snapshot and can add or remove tra
   const git = new Git(f.state, run.git, run.stamp);
   const candidate = JSON.parse(readFileSync(join(attemptDir(f.state, view.tasks.attempts[1].id), 'candidate.json'), 'utf8'));
   assert.equal(git.git(['merge-base', '--is-ancestor', view.steps[0].candidate, candidate.base], { allow: [0, 1] }).code, 0);
+  // The child must consume the verified API bytes, not the original checkout.
+  assert.equal(git.text(['show', `${candidate.base}:api.mjs`]), input.tasks[0].edits[0].after.trim());
+  assert.equal(git.text(['show', `${view.commit}:api.mjs`]), input.tasks[0].edits[0].after.trim());
   assert.equal(git.text(['show', `${view.commit}:new/added.txt`]), 'new file');
   assert.equal(git.files(view.commit).has('spare.txt'), false);
   assert.deepEqual(ownerSnapshot(f.owner), before);

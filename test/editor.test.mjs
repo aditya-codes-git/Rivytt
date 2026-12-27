@@ -70,3 +70,31 @@ test('fresh advisory reviewer sees edits only, cannot approve and cannot replay 
  writeFileSync(file,'changed');await assert.rejects(call({...command,requestId:randomUUID()}),/current draft/);
  assert.equal(calls,1);
 });
+
+test('split review pins all tests and restart keeps worker edits private without duplicate dispatch',async()=>{
+ const {pinSplit}=await import('../desktop/delegate.mjs');
+ const {validateRepairBase}=await import('../desktop/repair.mjs');
+ const root=mkdtempSync(join(tmpdir(),'lead-editor-')),project=join(root,'owner'),history=join(root,'history.json');
+ mkdirSync(project);
+ const selection={readPaths:[],newPaths:[],writePaths:['a.cjs','b.cjs'],checks:['a.test.cjs','b.test.cjs','integration.test.cjs']};
+ for(const path of [...selection.writePaths,...selection.checks])writeFileSync(join(project,path),'module.exports=1;');
+ const {grant}=pinSplit(project,selection,{id:'primary',generation:'one'},[]);
+ const review={selection,repository:project,split:true,repairBase:grant.splitBase};
+ validateRepairBase(review);
+ writeFileSync(join(project,selection.checks[2]),'module.exports=2;');
+ assert.throws(()=>validateRepairBase(review),/changed/);
+ const archive=new Conversations(history),row=archive.create(project);
+ const requestId=crypto.randomUUID(),text='Edit a and edit b';
+ archive.message(row,'user',text,'text',requestId);
+ archive.message(row,'assistant','Preparing').status='pending';
+ row.leadCheckpoint={goal:text,parts:[{},{}],slots:[{task:'private output'},null]};
+ archive.save();
+ const conversations=new Conversations(history);
+ let effects=0;
+ const call=workspace({conversations,operation:()=>{effects++;},confirm:()=>{effects++;}});
+ const view=await call({version:1,action:'send',mode:'split',id:row.id,profile:'primary',requestId,text});
+ assert.equal(view.messages.at(-1).status,'interrupted');
+ assert.equal(view.leadResume.verified,1);
+ assert.ok(!JSON.stringify(view).includes('private output'));
+ assert.equal(effects,0);
+});

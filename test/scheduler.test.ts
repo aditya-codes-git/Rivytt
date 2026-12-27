@@ -326,6 +326,8 @@ test('a report changed after sealing cannot satisfy a dependency', async t => {
   const path = artifactPath(f.database, lease.id);
   writeFileSync(path, `${readFileSync(path, 'utf8')} `);
   recover(journal);
+  recover(journal);
+  assert.equal(journal.status(id).attempts.length, 1);
   assert.equal(journal.status(id).tasks[0].reason, 'artifact_integrity_failed');
   assert.equal(journal.status(id).tasks[1].state, 'pending');
   assert.equal(journal.claim(id, ['fake']), undefined);
