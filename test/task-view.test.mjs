@@ -26,3 +26,11 @@ test('review and quota need attention, reply and published result stay distinct'
  assert.equal(label({state:'passed',git:{published:'commit'}}),'Verified result published');
  assert.equal(label({state:'running',coordinator:true}),'Working');
 });
+
+test('recovery and unresolved questions outrank routine review, active tasks stay active',async()=>{
+ const {rankAttention,taskLabel}=await import('../desktop/ui/src/task-view.ts');
+ const rows=['Review plan','Checks','Recovery','Question','GitHub'].map(blocker=>({blocker,status:'ready'}));
+ assert.deepEqual(rows.sort((a,b)=>rankAttention(a)-rankAttention(b)).map(taskLabel),['Recovery','Question','GitHub','Checks','Review plan']);
+ assert.equal(boardState({blocker:'Checks',status:'working'}),'working');
+ assert.equal(boardState({blocker:'Checks',status:'ready'}),'attention');
+});
