@@ -40,6 +40,19 @@ function interact(bundle){
   });
 }
 let cancellation=new AbortController(),handling=false,currentTrace,native;
+let receipt;
+function recordStep(agentStep){
+  if(receipt)throw Error('Concurrent tool reservation.');
+  return new Promise((resolve,reject)=>{
+    const recordId=randomUUID();
+    const timer=setTimeout(()=>receipt?.finish(false),4000);
+    receipt={recordId,finish(ok){
+      clearTimeout(timer);receipt=undefined;
+      if(ok===true)resolve();else reject(Error('Tool receipt unavailable. No automatic retry.'));
+    }};
+    emit({agentStep,recordId});
+  });
+}
 const emit=(value,traceId=currentTrace)=>{if(process.connected)process.send({...value,traceId},()=>{});};
 let timingEnabled=false;
 channel('rivytt.timing').subscribe(({stage})=>{
@@ -48,6 +61,7 @@ channel('rivytt.timing').subscribe(({stage})=>{
 
 process.on('disconnect',()=>{cancellation.abort();void native?.close();});
 process.on('message', async message => {
+  if(message?.control==='recorded'){if(receipt?.recordId===message.id)receipt.finish(message.ok);return;}
   if(message?.control==='interaction'){if(interaction&&interaction.id===message.id)interaction.finish(message.ok);return;}
   if(message?.control==='cancel'){if(!message.traceId||message.traceId===currentTrace)cancellation.abort();interaction?.finish(false);return;}
   if(message?.control==='close'){cancellation.abort();await native?.close();if(process.connected){await new Promise(resolve=>process.send({retired:true,quarantined:native?.unresolved===true},()=>resolve()));process.disconnect();}return;}
@@ -127,6 +141,9 @@ process.on('message', async message => {
     } else if(message.action==='node-discovery'){
       const {nodePlan}=await import('./node-recipe.mjs');
       result=nodePlan(message.repository,message.goal,message.recipient,message.excluded,message.selection);
+    } else if(message.action==='agent-discovery'){
+      const {discoverAgent}=await import('./project.mjs');
+      result=discoverAgent(message.repository,message.goal,message.recipient,message.excluded);
     } else if (message.action === 'repair-discovery') {
       result=discoverRepair(message.repository,message.goal,message.recipient,message.excluded);
     } else if (message.action === 'context-suggestion') {
@@ -227,7 +244,7 @@ process.on('message', async message => {
       const scope = parseScope(approvedScope, repo);
       const context={ ...planningContext(repo, message.goal, scope), conversation: message.history ?? [],
         ...(message.bootstrap&&!t && { starterInstructions }) };
-      if(message.recipe){
+      if(message.recipe||message.agentTask){
         // Keep unrelated inventory, paths and conversation history local.
         context.inventory={paths:scope.readPaths,count:scope.readPaths.length};
         context.edges=context.edges.filter(edge=>scope.readPaths.includes(edge.to));
@@ -252,7 +269,7 @@ process.on('message', async message => {
         writeNewJson(join(directory,'template-receipts.json'),generated.receipts);
       }else if(message.repair){
         const {repair}=await import('./repair.mjs');
-        const checked=await repair({message,repo,scope,context,ask,progress:repair=>emit({repair}),
+        const checked=await repair({message,repo,scope,context,ask,recordStep,progress:repair=>emit({repair}),
           signal:AbortSignal.any([cancellation.signal,AbortSignal.timeout(210000)])});
         draft=checked.draft;repairBase=checked.base;
         writeNewJson(join(directory,'repair-receipts.json'),checked.events);

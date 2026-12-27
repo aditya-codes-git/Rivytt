@@ -149,7 +149,8 @@ async function supervisor(){
     }
     child.kill('SIGKILL');console.log(JSON.stringify({response:responses[0]}));return;
   }
-  const child=spawn(process.execPath,['--permission','--allow-fs-read=/work','./'+check],{
+  const runner=input.countTests?['--test','--test-isolation=none','--test-reporter=tap']:[];
+  const child=spawn(process.execPath,['--permission','--allow-fs-read=/work',...runner,'./'+check],{
     env:{PATH:'/usr/local/bin'},stdio:['ignore','inherit','inherit']});
   child.on('exit',code=>process.exit(code===0?0:1));
 }
@@ -239,14 +240,32 @@ export async function isolatedCheck(message,signal){
   return {...result,receipt:{environment,digest,check:message.check,changedFiles:[],outputHash:hash(result.output),status:result.status,elapsedMs:Math.round(performance.now()),at:Date.now()}};
 }
 
-export async function runCandidate(files,check,runtime,signal){
+export function counted(result,check){
+  // Node reports a file-level pass when the module registers no tests.
+  if(check&&result.output.split(/\r?\n/).some(line=>line.startsWith('# Subtest: ')&&
+    [check,'./'+check,'/work/'+check,check.split('/').at(-1)].includes(line.slice(11))))
+    throw Error('No independent cases. Rejecting empty tests.');
+  if(/\b(?:ERR_ACCESS_DENIED|ENETUNREACH|EHOSTUNREACH|EAI_AGAIN|ENOTFOUND|ECONNREFUSED|ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND)\b|Cannot find (?:module|package)/.test(result.output))
+    throw Error('Independent check needs an unavailable dependency or denied capability. Review locally.');
+  const counts={};
+  for(const name of ['tests','pass','fail','skipped','cancelled','todo']){
+    const matches=[...result.output.matchAll(new RegExp('^# '+name+' (\\d+)\\s*$','gm'))];
+    if(matches.length!==1)throw Error('Missing or ambiguous Node test count.');
+    counts[name]=Number(matches[0][1]);
+  }
+  if(!Object.values(counts).every(Number.isSafeInteger)||!counts.tests||counts.tests!==counts.pass+counts.fail||counts.skipped||counts.cancelled||counts.todo||
+    (counts.fail===0)!==(result.status==='exited'))throw Error('No complete independent test run. Check skipped or empty tests.');
+  return {...result,counts};
+}
+export async function runCandidate(files,check,runtime,signal,countTests=false){
   if(files.length>25||files.reduce((sum,file)=>sum+Buffer.byteLength(file.text),0)>65536)
     throw Error('Candidate exceeds private check limits.');
   if(files.some(file=>Buffer.byteLength(file.text)>8192)||files[0]?.path!==check)
     throw Error('Invalid candidate inputs.');
   const current=await diagnose(signal);
   if(current.environment!==runtime.environment)throw Error('Check environment changed.');
-  return container({files,check},current.configId,signal);
+  const result=await container({files,check,countTests},current.configId,signal);
+  return countTests?counted(result,check):result;
 }
 
 export async function runWebProbe(files,filter,runtime,signal){

@@ -128,3 +128,30 @@ export function discoverRepair(project,goal,recipient,excluded=[]){
     return null;
   }
 }
+
+// Auto may offer only a bounded, unambiguous group of direct source imports.
+// The user approves the exact set. The test body stays local.
+export function discoverAgent(project,goal,recipient,excluded=[]){
+  const info=inspectProject(project);
+  if(info.empty||info.dirty||info.truncated||info.discussionOnly)return null;
+  const words=new Set(goal.toLowerCase().match(/[a-z0-9_-]+/g)||[]);
+  const checks=info.checks.filter(p=>/\.(test|spec)\.[cm]?js$/.test(p));
+  const matches=checks.filter(p=>checks.length===1||words.has(posix.basename(p).split('.')[0].toLowerCase()));
+  if(matches.length!==1)return null;
+  const check=matches[0],[test]=checkSnapshot(project,[],check,excluded);
+  if(!/['"]node:test['"]/.test(test.text))return null;
+  const writes=new Set();
+  for(const [,specifier] of test.text.matchAll(/(?:\brequire\s*\(\s*|\bfrom\s+|\bimport\s*)['"]([^'"]+)['"]/g)){
+    if(specifier.startsWith('node:'))continue;
+    if(!specifier.startsWith('.'))return null;
+    const path=posix.normalize(posix.join(posix.dirname(check),specifier));
+    const options=['','.js','.cjs','.mjs'].map(ext=>path+ext).filter(p=>/\.[cm]?js$/.test(p)&&info.files.includes(p));
+    if(options.length!==1)return null;
+    writes.add(options[0]);
+  }
+  if(!writes.size||writes.size>4)return null;
+  const selection={readPaths:[],writePaths:[...writes],checks:[check],newPaths:[],allowDelete:false};
+  const [current]=checkSnapshot(project,selection.writePaths,check,excluded);
+  if(current.fileHash!==test.fileHash)throw Error('Check changed during discovery.');
+  return {selection,grant:{...executionContextGrant(project,selection,recipient),inferredCheckHash:test.fileHash}};
+}

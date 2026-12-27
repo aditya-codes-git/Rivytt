@@ -10,7 +10,7 @@ import Conversations from '../desktop/conversations.cjs';
 import {modelStore,verify} from '../desktop/voice-model.cjs';
 import {writeFileSync} from 'node:fs';
 import {suggestRanges,approveContext,validateContext} from '../desktop/context.mjs';
-import {inspectProject,suggestContext,executionContextGrant,validateExecutionContext} from '../desktop/project.mjs';
+import {discoverAgent,inspectProject,suggestContext,executionContextGrant,validateExecutionContext} from '../desktop/project.mjs';
 
 test('intent boundaries across independent requests',()=>{
  const examples={
@@ -34,6 +34,7 @@ function setup(t,keys=['codex','antigravity']){
  const api=workspace({conversations,profiles:()=>profiles,core:{goal:async input=>state.store.apply(input),effect:async(_t,_a,run)=>run()},
    approveGoal:async(...args)=>{reviews.push(args);return state.answer;},
    operation:async input=>{
+     if(input.action==='agent-discovery')return discoverAgent(project,input.goal,input.recipient,input.excluded);
      if(input.action==='repository')return inspectProject(project);
      if(input.action==='context-suggest')return suggestRanges(project,input.query,input.excluded);
      if(input.action==='context-approve')return approveContext(project,input.input,input.recipient,input.revision);
@@ -96,7 +97,7 @@ test('local suggestion narrows disclosure, denial dispatches nothing and drift n
 test('an existing Node source and test can be approved together without a file picker',async t=>{
  const f=setup(t);
  writeFileSync(resolve(f.project,'price.cjs'),'module.exports = () => 2');
- writeFileSync(resolve(f.project,'price.test.cjs'),"require('node:test')('price',()=>{});");
+ writeFileSync(resolve(f.project,'price.test.cjs'),"require('./price.cjs');require('node:test')('price',()=>{});");
  await f.send('Fix price.cjs rounding');
  assert.equal(f.reviews.length,1);
  const action=f.calls[0];assert.equal(action.action,'draft');

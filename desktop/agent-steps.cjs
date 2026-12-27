@@ -1,0 +1,50 @@
+// Only Core owns the journal. No tool may start before its reservation is durable.
+const {createHash}=require('node:crypto');
+const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const limits={inspect:1,check:5,provider:3,apply:3};
+function journal(db){
+ db.exec(`CREATE TABLE IF NOT EXISTS agent_steps_v1(
+   task TEXT NOT NULL,goal TEXT NOT NULL,n INTEGER NOT NULL,kind TEXT NOT NULL,input TEXT NOT NULL,
+   started INTEGER NOT NULL,finished INTEGER,outcome TEXT,PRIMARY KEY(task,goal,n)) STRICT`);
+ const find=db.prepare("SELECT state FROM goals_v1 WHERE task=? AND id=?");
+ const list=db.prepare("SELECT n,kind,input,started,finished,outcome FROM agent_steps_v1 WHERE task=? AND goal=? ORDER BY n");
+ return (task,goal,step)=>{
+   if(!step)return list.all(task,goal).map(r=>({...r,outcome:r.outcome?JSON.parse(r.outcome):{status:'unconfirmed'}}));
+   const {n,kind,input,outcome}=step;
+   if(find.get(task,goal)?.state!=='reserved'||!Number.isInteger(n)||n<1||n>12||
+     !Object.hasOwn(limits,kind)||!/^[a-f0-9]{64}$/.test(input))throw Error('Invalid or stale tool reservation.');
+   const rows=list.all(task,goal),last=rows.at(-1);
+   if(!outcome){
+     if(n!==rows.length+1||last&&!last.finished||rows.filter(r=>r.kind===kind).length>=limits[kind]||
+       rows.length&&Date.now()-rows[0].started>=210000)throw Error('Tool budget exhausted or previous step unconfirmed.');
+     db.prepare('INSERT INTO agent_steps_v1(task,goal,n,kind,input,started) VALUES (?,?,?,?,?,?)').run(task,goal,n,kind,input,Date.now());
+   }else{
+     if(last?.n!==n||last.input!==input||last.kind!==kind||last.finished||JSON.stringify(outcome).length>1024)
+       throw Error('Stale tool result.');
+     db.prepare('UPDATE agent_steps_v1 SET outcome=?,finished=? WHERE task=? AND goal=? AND n=?').run(JSON.stringify(outcome),Date.now(),task,goal,n);
+   }
+   return true;
+ };
+}
+function tools(record,signal){
+ let n=0;
+ const counts={};
+ return async(kind,inputs,execute,summarize=()=>({}))=>{
+   signal.throwIfAborted();
+   counts[kind]=(counts[kind]||0)+1;
+   if(!Object.hasOwn(limits,kind)||counts[kind]>limits[kind])throw Error('Tool budget exhausted.');
+   const step={n:++n,kind,input:digest(inputs)};
+   await record(step);
+   signal.throwIfAborted();
+   let value;
+   try{value=await execute();}
+   catch(error){
+     await record({...step,outcome:{status:signal.aborted?'interrupted':'failed'}}).catch(()=>{});
+     throw error;
+   }
+   signal.throwIfAborted();
+   await record({...step,outcome:{status:'complete',result:digest(value),...summarize(value)}});
+   return value;
+ };
+}
+module.exports={journal,tools};

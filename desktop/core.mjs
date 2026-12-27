@@ -1,6 +1,7 @@
 import {terminals} from './terminal.mjs';
 import operations from './core-operations.cjs';
 import goals from './goals.cjs';
+import steps from './agent-steps.cjs';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
@@ -10,7 +11,7 @@ const migration="CREATE TABLE effects(id TEXT PRIMARY KEY, task TEXT NOT NULL, a
 const checksum=createHash('sha256').update(migration).digest('hex');
 export function ledger(root){
  const db=new DatabaseSync(join(root,'desktop-effects.sqlite'));
- let goalCommand;
+ let goalCommand,agentStep;
  try{
   db.exec('PRAGMA busy_timeout=1000;PRAGMA synchronous=FULL;BEGIN IMMEDIATE');
   db.exec('CREATE TABLE IF NOT EXISTS versions(version INTEGER PRIMARY KEY,checksum TEXT NOT NULL) STRICT');
@@ -20,10 +21,12 @@ export function ledger(root){
    db.prepare('INSERT INTO versions VALUES(1,?)').run(checksum);
   }else if(versions.length!==1||versions[0].version!==1||versions[0].checksum!==checksum)throw Error('Unsupported desktop ledger migration');
   goalCommand=goals.goalLedger(db);
+  agentStep=steps.journal(db);
   db.exec("UPDATE goals_v1 SET state='uncertain' WHERE state='reserved'; UPDATE effects SET state='unknown' WHERE state='dispatched';DELETE FROM effects WHERE state='intent';COMMIT");
  }catch(error){db.close();throw error;}
  function apply(input){
   const {op,id,task,action}=input;
+  if(op==='goal-history')return goalCommand(input).map(g=>({...g,steps:agentStep(task,g.requestId)}));
   if(op.startsWith('goal-'))return goalCommand(input);
   if(op==='inspect')return db.prepare("SELECT action,at FROM effects WHERE task=? AND state='unknown' ORDER BY at DESC LIMIT 12").all(task);
   if(op==='intent'){
@@ -35,7 +38,7 @@ export function ledger(root){
   if(!changed.changes)throw Error('Stale receipt');
   return true;
  }
- return {apply,close:()=>db.close()};
+ return {apply,agentStep,close:()=>db.close()};
 }
 if(process.send&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const store=ledger(process.argv[2]),running=new Map();
@@ -61,7 +64,8 @@ if(process.send&&import.meta.url===pathToFileURL(process.argv[1]).href){
       controller.finish=ok=>{clearTimeout(timer);delete controller.finish;resolve(ok);};
       send({seq,bundle});
     });
-    void (input.message.action.startsWith('term-')?terminal.command(input.message):broker.operation(input.message,{signal:controller.signal,preview,onProgress:progress=>send({seq,progress})}))
+    const record=step=>store.agentStep(input.message.agentTask,input.message.traceId,step);
+    void (input.message.action.startsWith('term-')?terminal.command(input.message):broker.operation(input.message,{signal:controller.signal,preview,record,onProgress:progress=>send({seq,progress})}))
       .then(value=>send({seq,value}),error=>send({seq,failure:error.message||'Operation failed',contextInvalid:error.contextInvalid===true}))
       .finally(()=>{controller.finish?.(false);running.delete(seq);});
     return;

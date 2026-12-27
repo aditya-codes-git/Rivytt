@@ -20,6 +20,7 @@ function classify(raw){
   return {intent:'change',criterion:'Prepare a private candidate. Independent checks and review required before application.'};
 }
 
+const isRepair=text=>/\b(fix|repair|debug|correct|failing|broken)\b/i.test(text);
 function resolveGoal(row,input,profiles,recipientFor){
   const result=classify(input.text);
   const block=reason=>({...result,reason});
@@ -46,7 +47,7 @@ function resolveGoal(row,input,profiles,recipientFor){
     [...new Set(grant?.ranges.map(r=>r.path)||[])];
   const scope=hash([policyVersion,row.project,profile,recipient.generation,mode,grant||null,edit?row.selection:null,row.contextExcluded||[],row.contextRevision||0,row.threadEpoch||'']);
   return {...result,profile,account:recipient.name,mode,scope,paths,recipient,
-    checks:edit?(grant?row.selection.checks:['Browser starter structure and syntax']):[],
+    checks:edit?(grant?row.selection.checks:isRepair(input.text)?['Find a matching Node test and verify twice.']:['Browser starter structure and syntax']):[],
     constraint:edit?'Private proposal only. Apply separately.':'Read only. No tools or file changes.'};
 }
 
@@ -99,7 +100,7 @@ function coordinator({core,profiles,approveGoal,operation},recipientFor){
     };
     try{
       const repository=row.project,excluded=row.contextExcluded||[];
-      if(!brief.reason&&brief.mode==='build'){
+      if(!brief.reason&&(brief.mode==='build'||(brief.mode==='plan'&&isRepair(input.text)))){
         const info=await operation({action:'repository',repository});
         if(info.empty){
           if(!/\b(web|browser|html|website|landing page|portfolio|app|page|game)\b/i.test(input.text)||
@@ -107,6 +108,20 @@ function coordinator({core,profiles,approveGoal,operation},recipientFor){
             brief.reason='Specify a standalone browser app or choose a supported manual starter.';
         }else if(info.discussionOnly||info.dirty||!info.checks?.length){
           brief.reason='Use a clean snapshot with a Node check or review the project in manual mode.';
+        }else if(isRepair(input.text)){
+          const match=await operation({action:'agent-discovery',repository,goal:input.text,recipient,excluded});
+          if(row.executionGrant&&hash(row.selection)!==hash(match?.selection||null)){
+            brief.reason='The detected repair differs from your selection. Review in Fix failing test or start a new task.';
+          }else if(!match){
+            brief.reason='No unique Node test with direct source imports. Review the files in Plan change.';
+          }else{
+            goal.agent=true;goal.proposed=match;
+            goal.mode=brief.mode='plan';
+            brief.paths=match.selection.writePaths;
+            brief.checks=match.selection.checks;
+            brief.criterion='Reproduce the failure and pass the frozen test twice. Review remaining requirements manually.';
+            scope=goal.scope=hash([base,'agent-v1',match.grant]);
+          }
         }else{
           const {selection}=await operation({action:'context-suggestion',repository,goal:input.text,excluded});
           if(!selection.checks.length||!selection.writePaths.length||selection.allowDelete||
@@ -137,7 +152,7 @@ function coordinator({core,profiles,approveGoal,operation},recipientFor){
         check();
         const rule=await call('goal-rule',{scope});
         const details=[row.project,brief.constraint,brief.criterion,
-          'Shares the request, project name and same-scope history.',
+          goal.agent?'Up to 3 model calls per goal. Includes earlier candidate edits and pass/fail counts. Test body and output stay local. Run in offline Docker for up to 210 seconds: '+brief.checks.join(', '):'Shares the request, project name and same-scope history.',
           brief.paths.length?'Share these sources: '+brief.paths.join(', '):'No project files.',
           goal.proposed?'Private edit targets: '+goal.proposed.selection.writePaths.join(', '):'',
           row.contextGrant?.note&&goal.mode==='ask'?'Includes the approved note.':'',
@@ -160,6 +175,7 @@ function coordinator({core,profiles,approveGoal,operation},recipientFor){
         const conversation=await dispatch({action:'send',version:1,id:task,requestId:id,profile:goal.profile,
           mode:goal.mode,text:input.text.trim()},goal,check);
         state=conversation.turn?.id===id?conversation.turn.status:'blocked';
+        if(goal.agent&&state==='complete'&&row.pendingGoal)state='needs scope review';
         return {conversation,profile:goal.profile};
       }finally{await call('goal-finish',{id,state});}
     }finally{active.delete(task);}

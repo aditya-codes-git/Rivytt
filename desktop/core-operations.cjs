@@ -77,6 +77,12 @@ async function operation(message,options={}) {
       const onMessage=response=>{
         if(response.retired){finish(new Error(response.quarantined?'Provider shutdown could not be confirmed. Restart Rivytt.':'Provider connection was closed. No automatic retry.'));return;}
         if(persistent&&response.traceId!==message.traceId)return;
+        if(response.agentStep&&message.agentTask&&response.traceId===message.traceId){
+          let ok=false;
+          try{ok=options.record(response.agentStep);}catch{/* Fail closed before dispatch. */}
+          if(child.connected&&!settled)child.send({control:'recorded',id:response.recordId,ok},()=>{});
+          return;
+        }
         if(response.quarantined)operationQuarantined=true;
         if(response.interaction&&message.template==='vite'&&!settled){
           const {id,bundle}=response.interaction;

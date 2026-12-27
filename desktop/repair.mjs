@@ -4,6 +4,7 @@ import {checkSnapshot,contextIndex} from './context.mjs';
 import {validateExecutionContext} from './project.mjs';
 import {compileDraft} from '../src/planner/draft.ts';
 import {diagnose,runCandidate,runWebProbe} from './isolated-check.mjs';
+import agentSteps from './agent-steps.cjs';
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
@@ -15,7 +16,7 @@ export function validateRepairBase(message){
   if(hash(checkSnapshot(message.repository,paths,message.selection.checks[0],message.excluded))!==message.repairBase)
     throw Error('Repair inputs changed after preview. Review again.');
 }
-export async function repair({message,repo,scope,context,ask,progress,signal}){
+export async function repair({message,repo,scope,context,ask,progress,signal,recordStep}){
   const {repository,recipient,executionGrant,selection,recipe}=message;
   const startedAt=performance.now();
   let requests=0;
@@ -36,7 +37,9 @@ export async function repair({message,repo,scope,context,ask,progress,signal}){
     if(selection.newPaths.length)contextIndex(repository,message.excluded,selection.newPaths);
     return checkSnapshot(repository,scope.readPaths,check,message.excluded);
   };
-  const original=snapshot(),base=hash(original);
+  const agent=!!message.agentTask;
+  const tool=agent?agentSteps.tools(recordStep,signal):(_kind,_input,run)=>run();
+  const original=await tool('inspect',executionGrant,snapshot),base=hash(original);
   for(const file of original)if(repo.read(file.path).text!==file.text)throw Error('Working files differ from the approved base.');
   function guard(){
     signal.throwIfAborted();
@@ -44,14 +47,22 @@ export async function repair({message,repo,scope,context,ask,progress,signal}){
   }
   const runtime=await diagnose(signal);
   function record(stage,details={}){
-    const event={stage,at:Date.now(),requests,elapsedMs:Math.round(performance.now()-startedAt),...details};events.push(event);progress(event);
+    const event={stage:agent?stage+' · '+(3-requests)+' calls left · '+Math.max(0,Math.ceil(210-(performance.now()-startedAt)/1000))+'s left':stage,at:Date.now(),requests,elapsedMs:Math.round(performance.now()-startedAt),...details};events.push(event);progress(event);
   }
+  let baselineCounts,observation;
   async function verify(files,stage){
     guard();
     const candidate=hash(files.map(f=>[f.path,f.text]));
     const started=performance.now();
     const inputs=recipe?.filter?[{...files[0],text:files[0].text+"\nrequire('node:test')('minimum is available',()=>assert.equal(require('../ui.cjs').minimum,true));\n"},...files.slice(1)]:files;
-    let result=await runCandidate(inputs,check,runtime,signal);
+    let result=await tool('check',{candidate,checkHash:original[0].fileHash,environment:runtime.environment},
+      ()=>runCandidate(inputs,check,runtime,signal,agent),
+      r=>({candidate,checkHash:original[0].fileHash,environment:runtime.environment,status:r.status,counts:r.counts}));
+    if(agent){
+      baselineCounts??=result.counts;
+      if(result.counts.tests!==baselineCounts.tests)throw Error('Independent test count changed.');
+      observation={tests:result.counts.tests,failed:result.counts.fail};
+    }
     if(result.status==='exited'&&recipe?.web&&stage!=='Baseline'){
       const entries=Object.fromEntries(files.map(f=>[f.path,f.text]));
       webBundle(entries);
@@ -60,7 +71,7 @@ export async function repair({message,repo,scope,context,ask,progress,signal}){
       record('Browser assets and loopback API',{status:result.status});
     }
     guard();
-    record(stage,{candidate,checkHash:original[0].fileHash,environment:runtime.environment,
+    record(agent?stage+' · '+result.counts.pass+'/'+result.counts.tests+' passed':stage,{candidate,checkHash:original[0].fileHash,environment:runtime.environment,
       status:result.status,outputHash:hash(result.output),ms:Math.round(performance.now()-started)});
     return result;
   }
@@ -78,10 +89,11 @@ export async function repair({message,repo,scope,context,ask,progress,signal}){
     guard();
     validateExecutionContext(repository,selection,executionGrant,recipient);
     requests=step;record('Request '+step+' of 3');
-    const proposal=await ask({...context,matchingPaths:names,repair:{check,previous,
-      instruction:(recipe?'Implement the requested change and keep independent tests passing. '+contract:'Fix the failing test.')+' Return one task with complete replacements against the original files. The previous candidate, if present, failed. Never edit tests. If another file or permission is required, return questions naming the missing path and why, with an empty tasks array.'}},signal);
+    const request={...context,matchingPaths:names,repair:{check,previous,observation,
+      instruction:(recipe?'Implement the requested change and keep independent tests passing. '+contract:'Fix the failing test.')+' Return one task with complete replacements against the original files. The previous candidate, if present, failed. Never edit tests. If another file or permission is required, return questions naming the missing path and why, with an empty tasks array.'}};
+    const proposal=await tool('provider',request,()=>ask(request,signal));
     guard();
-    const draft=compileDraft(repo,message.goal,scope,proposal,message.profile.provider==='antigravity'?'antigravity-google':'codex-chatgpt');
+    const draft=await tool('apply',{base,proposal},()=>compileDraft(repo,message.goal,scope,proposal,message.profile.provider==='antigravity'?'antigravity-google':'codex-chatgpt'));
     if(!draft.plan&&draft.questions.length){
       record('Scope review needed');
       return {draft,events,base:recipe?.blank?undefined:base};
@@ -112,7 +124,7 @@ export async function repair({message,repo,scope,context,ask,progress,signal}){
       return {draft,events,base:recipe?.blank?undefined:base};
     }
     if(outcome.status!=='failed')throw Error('Private check interrupted. No automatic retry.');
-    const failure=hash(outcome.output);
+    const failure=hash(agent?outcome.output.replace(/^.*duration_ms.*$/gm,''):outcome.output);
     if(failures.has(failure))throw Error('Repeated failure. Review the test before retrying.');
     failures.add(failure);
     previous=edits.map(({path,after})=>({path,after}));

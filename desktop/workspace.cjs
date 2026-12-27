@@ -609,7 +609,7 @@ module.exports = function workspace(services) {
           const goal = previousGoal ? previousGoal + '\nClarification: ' + input.text.trim() : input.text.trim();
           if (goal.length > 4096) throw new Error('Combined request exceeds 4096 characters. Start a focused new task.');
           const result = await dispatch({ action: 'draft', traceId:input.requestId, repository: row.project, goal, selection: auto?.proposed?.selection||row.selection,
-            profile,recipient,partner,lead,recipe,repair:input.mode==='repair'||!!recipe,excluded:row.contextExcluded,executionGrant:auto?.proposed?.grant||row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template });
+            profile,recipient,partner,lead,recipe,repair:input.mode==='repair'||!!recipe||!!auto?.agent,agentTask:auto?.agent?row.id:undefined,excluded:row.contextExcluded,executionGrant:auto?.proposed?.grant||row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template });
           if(turn.cancelled)throw new Error('Request interrupted');
           if(auto?.proposed){checkGoal();row.selection=auto.proposed.selection;row.executionGrant=auto.proposed.grant;}
           if(lead)delete row.leadCheckpoint;
@@ -619,7 +619,7 @@ module.exports = function workspace(services) {
           row.pendingGoal = result.plan ? undefined : goal;
           row.pendingGoalRecipient=result.plan?undefined:recipient?.generation;
           pending.kind = result.plan ? 'plan' : 'clarification';
-          pending.text = result.plan ? 'Plan prepared. Review the exact changes before creating a private run.' : result.questions.join('\n');
+          pending.text = result.plan ? (auto?.agent?'The frozen test failed on the original and passed twice on the private changes. Review any requirements beyond that test and inspect the diff.':'Plan prepared. Review the exact changes before creating a private run.') : result.questions.join('\n');
         }
         pending.status = 'complete';
         row.turn.status='complete';row.turn.stage='Response complete';
