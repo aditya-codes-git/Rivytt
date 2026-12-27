@@ -97,6 +97,29 @@ async function supervisor(){
     if(result.output.length!==1||result.output[0].type!=='chunk')throw Error('Expected a single browser module');
     console.log(JSON.stringify({js:result.output[0].code}));return;
   }
+  if(input.web){
+    const child=spawn(process.execPath,['--permission','--allow-fs-read=/work','server.cjs'],{env:{PORT:'0'},stdio:['ignore','pipe','ignore']});
+    try{
+      let line='';
+      for await(const chunk of child.stdout){line+=chunk;if(line.length>100)throw Error();if(line.includes('\n'))break;}
+      const port=Number(line.trim());
+      if(!Number.isInteger(port)||port<1||port>65535)throw Error();
+      const url='http://127.0.0.1:'+port;
+      const get=(path,args={})=>fetch(url+path,{...args,redirect:'error',signal:AbortSignal.timeout(1800)});
+      for(const path of ['/','/app.js','/styles.css']){
+        const res=await get(path);
+        if(res.status!==200||!(await res.text()).trim())throw Error();
+      }
+      const rows=[99,100,101].map(cents=>({name:'item',cents}));
+      const post=min=>get('/api/expenses',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({rows,min})});
+      const assert=require('node:assert/strict');
+      assert.deepEqual(await (await post(0)).json(),rows);
+      if(input.filter)assert.deepEqual(await (await post(100)).json(),rows.slice(1));
+      assert.equal((await post(-1)).status,400);
+      assert.equal((await get('/server.cjs')).status,404);
+      return;
+    }finally{child.kill('SIGKILL');}
+  }
   if(input.http){
     const token=require('node:crypto').randomUUID();
     const child=spawn(process.execPath,['--permission','--allow-fs-read=/work','server.cjs'],{
@@ -219,6 +242,12 @@ export async function runCandidate(files,check,runtime,signal){
   const current=await diagnose(signal);
   if(current.environment!==runtime.environment)throw Error('Check environment changed.');
   return container({files,check},current.configId,signal);
+}
+
+export async function runWebProbe(files,filter,runtime,signal){
+  const current=await diagnose(signal);
+  if(current.environment!==runtime.environment)throw Error('Check environment changed.');
+  return container({files,web:true,filter},current.configId,signal);
 }
 
 export async function runTemplate(kind,files,archives,signal){

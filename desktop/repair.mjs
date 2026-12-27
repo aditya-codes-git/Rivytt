@@ -1,8 +1,9 @@
+import {webBundle,webSeeds} from './node-web.mjs';
 import {createHash} from 'node:crypto';
 import {checkSnapshot,contextIndex} from './context.mjs';
 import {validateExecutionContext} from './project.mjs';
 import {compileDraft} from '../src/planner/draft.ts';
-import {diagnose,runCandidate} from './isolated-check.mjs';
+import {diagnose,runCandidate,runWebProbe} from './isolated-check.mjs';
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
@@ -15,13 +16,23 @@ export function validateRepairBase(message){
     throw Error('Repair inputs changed after preview. Review again.');
 }
 export async function repair({message,repo,scope,context,ask,progress,signal}){
-  const {repository,recipient,executionGrant,selection}=message;
+  const {repository,recipient,executionGrant,selection,recipe}=message;
+  const startedAt=performance.now();
+  let requests=0;
+  if(recipe){
+    const {verifyRecipe}=await import('./node-recipe.mjs');
+    verifyRecipe(message,recipe);
+  }
   if(!recipient||executionGrant?.recipient.id!==recipient.id||scope.checks.length!==1||
      scope.allowDelete||scope.readPaths.includes(scope.checks[0]))
     throw Error('Choose one independent Node test and existing files only. Disable deletion.');
   if(process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Private checks are disabled.');
   const check=scope.checks[0],events=[],seen=new Set(),failures=new Set();
   const snapshot=()=>{
+    if(recipe?.blank){
+      validateExecutionContext(repository,selection,executionGrant,recipient);
+      return [{path:check,text:webSeeds[check]}];
+    }
     if(selection.newPaths.length)contextIndex(repository,message.excluded,selection.newPaths);
     return checkSnapshot(repository,scope.readPaths,check,message.excluded);
   };
@@ -33,13 +44,21 @@ export async function repair({message,repo,scope,context,ask,progress,signal}){
   }
   const runtime=await diagnose(signal);
   function record(stage,details={}){
-    const event={stage,at:Date.now(),...details};events.push(event);progress(event);
+    const event={stage,at:Date.now(),requests,elapsedMs:Math.round(performance.now()-startedAt),...details};events.push(event);progress(event);
   }
   async function verify(files,stage){
     guard();
     const candidate=hash(files.map(f=>[f.path,f.text]));
     const started=performance.now();
-    const result=await runCandidate(files,check,runtime,signal);
+    const inputs=recipe?.filter?[{...files[0],text:files[0].text+"\nrequire('node:test')('minimum is available',()=>assert.equal(require('../ui.cjs').minimum,true));\n"},...files.slice(1)]:files;
+    let result=await runCandidate(inputs,check,runtime,signal);
+    if(result.status==='exited'&&recipe?.web&&stage!=='Baseline'){
+      const entries=Object.fromEntries(files.map(f=>[f.path,f.text]));
+      webBundle(entries);
+      const probe=Object.entries({...webSeeds,...entries}).map(([path,text])=>({path,text}));
+      result=await runWebProbe(probe,recipe.filter,runtime,signal);
+      record('Browser assets and loopback API',{status:result.status});
+    }
     guard();
     record(stage,{candidate,checkHash:original[0].fileHash,environment:runtime.environment,
       status:result.status,outputHash:hash(result.output),ms:Math.round(performance.now()-started)});
@@ -48,20 +67,24 @@ export async function repair({message,repo,scope,context,ask,progress,signal}){
   const names=scope.readPaths.filter(path=>context.sources.some(s=>s.path===path&&
     message.goal.toLowerCase().split(/\W+/).some(term=>term.length>=4&&s.text.toLowerCase().includes(term))));
   record('Searched '+scope.readPaths.length+' approved files');
-  const baseline=await verify(original,'Baseline');
-  if(baseline.status!=='failed')throw Error('The selected test did not fail. No provider request made.');
+  if(!recipe?.blank){
+    const baseline=await verify(original,'Baseline');
+    if(baseline.status!=='failed'&&!(recipe&&baseline.status==='exited'))throw Error('The selected test did not fail. No provider request made.');
+  }
+  const contract=recipe?.web?'Provide both ui.cjs and api.cjs as plain CommonJS modules, below 5 KiB combined. No imports, I/O or side effects. ui.cjs exports {title:string,minimum:boolean}. The browser displays a minimum amount field when minimum is true. api.cjs exports (rows,min)=>array where rows have id, name and integer cents. Preserve input order and all fields. '+(recipe.filter?'Enable minimum. Include rows with cents greater than or EQUAL to min.':'Return all rows. Keep minimum false unless requested.'):'';
+
   let previous;
   for(let step=1;step<=3;step++){
     guard();
     validateExecutionContext(repository,selection,executionGrant,recipient);
-    record('Request '+step+' of 3');
+    requests=step;record('Request '+step+' of 3');
     const proposal=await ask({...context,matchingPaths:names,repair:{check,previous,
-      instruction:'Fix the failing test. Return one task with complete replacements against the original files. The previous candidate, if present, failed. Never edit tests. If another file or permission is required, return questions naming the missing path and why, with an empty tasks array.'}},signal);
+      instruction:(recipe?'Implement the requested change and keep independent tests passing. '+contract:'Fix the failing test.')+' Return one task with complete replacements against the original files. The previous candidate, if present, failed. Never edit tests. If another file or permission is required, return questions naming the missing path and why, with an empty tasks array.'}},signal);
     guard();
     const draft=compileDraft(repo,message.goal,scope,proposal,message.profile.provider==='antigravity'?'antigravity-google':'codex-chatgpt');
     if(!draft.plan&&draft.questions.length){
       record('Scope review needed');
-      return {draft,events,base};
+      return {draft,events,base:recipe?.blank?undefined:base};
     }
     if(!draft.plan||draft.plan.tasks.length!==1)throw Error('Repair requires exactly one task.');
     const edits=draft.plan.tasks[0].edits;
@@ -86,8 +109,9 @@ export async function repair({message,repo,scope,context,ask,progress,signal}){
       if((await verify(files,'Fresh check')).status!=='exited')throw Error('Fresh verification failed.');
       validateExecutionContext(repository,selection,executionGrant,recipient);
       guard();
-      return {draft,events,base};
+      return {draft,events,base:recipe?.blank?undefined:base};
     }
+    if(outcome.status!=='failed')throw Error('Private check interrupted. No automatic retry.');
     const failure=hash(outcome.output);
     if(failures.has(failure))throw Error('Repeated failure. Review the test before retrying.');
     failures.add(failure);

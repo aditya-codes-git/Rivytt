@@ -27,6 +27,7 @@ import { channel } from 'node:diagnostics_channel';
 import { CodexSessionHost } from '../src/planner/session-host.ts';
 
 const timingStages=new Set(['auth-start','auth-ready','provider-start','provider-first-frame','provider-first-text','provider-complete','response-validated']);
+import {webSeeds,webBundle} from './node-web.mjs';
 import {templates,templateScope,generateTemplate,buildTemplate} from './templates.mjs';
 let interaction;
 function interact(bundle){
@@ -123,6 +124,9 @@ process.on('message', async message => {
     } else if(message.action==='lead-plan'){
       const {leadPlan}=await import('./delegate.mjs');
       result=leadPlan(message.repository,message.goal,message.recipient,message.excluded);
+    } else if(message.action==='node-discovery'){
+      const {nodePlan}=await import('./node-recipe.mjs');
+      result=nodePlan(message.repository,message.goal,message.recipient,message.excluded,message.selection);
     } else if (message.action === 'repair-discovery') {
       result=discoverRepair(message.repository,message.goal,message.recipient,message.excluded);
     } else if (message.action === 'context-suggestion') {
@@ -170,13 +174,14 @@ process.on('message', async message => {
         readEvidence(message.path, JSON.parse(gate.evidence));
         const files = git.files(promotion.new_oid);
         const t=message.template&&templates[message.template];
-        result = Object.fromEntries((t?[t.entry]:['index.html','styles.css','app.js']).map(path => {
+        result = Object.fromEntries((message.template==='node'?['api.cjs','ui.cjs']:t?[t.entry]:['index.html','styles.css','app.js']).map(path => {
           const file = files.get(path); if (!file) throw new Error('Verified app file missing');
           const bytes = git.git(['cat-file','blob',file.oid]).stdout;
           if (bytes.length > 8192) throw new Error('App preview exceeds its file limit');
           return [path, new TextDecoder('utf8',{fatal:true}).decode(bytes)];
         }));
-        if(t){
+        if(message.template==='node')result=webBundle(result);
+        else if(t){
           const built=await buildTemplate(message.template,result[t.entry],message.projects,cancellation.signal);
           if(!built.ok)throw Error('Published template failed preview verification.');
           result=built.bundle;
@@ -213,7 +218,7 @@ process.on('message', async message => {
       const folder = projectRepository(message.repository).kind === 'folder';
       if (message.bootstrap && (!folder || !emptyProject(message.repository))) throw new Error('Browser app setup requires an empty folder. Existing files were preserved.');
       const t=message.template&&templates[message.template];
-      const repo = discover(folder ? snapshotFolder(message.repository, directory, t?t.seeds:message.bootstrap ? starterSeeds : {}) : message.repository);
+      const repo = discover(folder ? snapshotFolder(message.repository, directory, message.recipe?.blank?webSeeds:t?t.seeds:message.bootstrap ? starterSeeds : {}) : message.repository);
       const inputScope = t?templateScope(t):message.bootstrap ? starterScope() : message.selection ? guidedScope(message.selection) : message.scope;
       const approvedScope = { ...inputScope, quality: inputScope.quality ?? {
         requirements: message.goal.match(/[\s\S]{1,1024}/g)?.filter(value => value.trim()) ?? [],
@@ -222,6 +227,12 @@ process.on('message', async message => {
       const scope = parseScope(approvedScope, repo);
       const context={ ...planningContext(repo, message.goal, scope), conversation: message.history ?? [],
         ...(message.bootstrap&&!t && { starterInstructions }) };
+      if(message.recipe){
+        // Keep unrelated inventory, paths and conversation history local.
+        context.inventory={paths:scope.readPaths,count:scope.readPaths.length};
+        context.edges=context.edges.filter(edge=>scope.readPaths.includes(edge.to));
+        context.conversation=[];
+      }
       const ask=async(input,signal,worker=message.profile)=>worker?.provider==='antigravity'
         ?(await generateGoogle({...input,instruction:'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.'},proposalSchema,worker.account,{launcher:worker.launcher,signal})).value
         :propose(input,undefined,{launcher:worker?.launcher,profile:worker,signal});
@@ -254,6 +265,7 @@ process.on('message', async message => {
       writeNewJson(file, draft);
       result = { file, directory, repairBase,split:!!message.partner, base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions, request: draft.request,
         ...(message.bootstrap && { browserApp: true,template:message.template }),
+        ...(message.recipe?.web&&{browserApp:true,template:'node'}),
         ...(folder && { folderDirectory: directory }) };
     } else if (message.action === 'submit-draft') {
       const draft = loadDraft(message.file);

@@ -348,7 +348,7 @@ module.exports = function workspace(services) {
     if (action === 'send') {
       if(input.model!==undefined&&(typeof input.model!=='string'||!/^[\w.-]{1,100}$/.test(input.model)))throw new Error('Invalid model selection');
       if(input.effort!==undefined&&(typeof input.effort!=='string'||!/^(none|minimal|low|medium|high|xhigh)$/.test(input.effort)))throw new Error('Invalid effort selection');
-      if (!['ask','plan','build','repair','vite','http','split'].includes(input.mode) || typeof input.text !== 'string' || !input.text.trim() || input.text.length > 4096
+      if (!['ask','plan','build','repair','node','vite','http','split'].includes(input.mode) || typeof input.text !== 'string' || !input.text.trim() || input.text.length > 4096
         || !/^[0-9a-f-]{36}$/.test(input.requestId)) throw new Error('Enter a request up to 4096 characters');
       const commandDigest = createHash('sha256').update(JSON.stringify([input.mode,input.text.trim(),input.profile,input.model,input.effort,input.native,...(input.correction?[input.correction]:[]),...(input.mode==='split'?[input.partner]:[])])).digest('hex');
       const prior = row.messages.find(message => message.requestId === input.requestId);
@@ -373,7 +373,28 @@ module.exports = function workspace(services) {
       const profile = profiles()[input.profile];
       if (!profile && !input.proposal) throw new Error('Connect and select a Google or ChatGPT account first');
       const recipient=profile?recipientFor(input.profile,profile):undefined;
-      let partner;
+      let partner,recipe;
+      if(input.mode==='node'){
+        if(!recipient||input.proposal||row.importedScheduler||process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Choose a connected account and enable private Docker checks.');
+        const revision=row.contextRevision,prior=row.executionGrant;
+        const match=await operation({action:'node-discovery',repository:row.project,goal:input.text,recipient,excluded:row.contextExcluded,selection:row.selection});
+        const {selection,grant}=match;
+        recipe=match.recipe;
+        const detail=[
+          'Node 24.24.0 · npm lock v3 · offline Docker. No downloads, installs, package scripts or host mounts.',
+          'Local manifests: '+recipe.packages.join(', '),
+          recipe.imports.length?'Imports: '+recipe.imports.map(pair=>pair.join(' imports ')).join(', '):'',
+          recipe.blank?'Create a browser expense tracker and loopback API with fixed app assets, server and tests.':'Share and edit: '+selection.writePaths.join(', '),
+          selection.newPaths.length?'Generate: '+selection.newPaths.join(', '):'',
+          selection.readPaths.length?'Share read-only: '+selection.readPaths.join(', '):'',
+          'Frozen test: '+recipe.check+(recipe.filter?' · inclusive minimum boundary':''),
+          'Up to 3 requests within 210 seconds, including prior proposals. Test output stays local. Original files stay unchanged until approval.'
+        ].filter(Boolean).join('\n');
+        if(!await services.confirm('Run offline Node recipe with '+recipient.name+'?',detail))return view(row);
+        if(revision!==row.contextRevision||prior!==row.executionGrant||!profiles()[input.profile]||recipientFor(input.profile,profiles()[input.profile]).generation!==recipient.generation)
+          throw Error('Account or scope changed. Review again.');
+        row.selection=selection;row.executionGrant=grant;row.revision++;delete row.contextSuggestion;
+      }
       if(input.mode==='split'){
         if(!recipient||row.importedScheduler||row.pendingGoal||input.proposal||process.env.RIVYTT_CHECK_DOCKER==='0')
           throw Error('Choose a fresh project task with 2 to 4 scoped changes and private execution.');
@@ -510,7 +531,7 @@ module.exports = function workspace(services) {
           const goal = previousGoal ? previousGoal + '\nClarification: ' + input.text.trim() : input.text.trim();
           if (goal.length > 4096) throw new Error('Combined request exceeds 4096 characters. Start a focused new task.');
           const result = await dispatch({ action: 'draft', traceId:input.requestId, repository: row.project, goal, selection: row.selection,
-            profile,recipient,partner,repair:input.mode==='repair',excluded:row.contextExcluded,executionGrant:row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template });
+            profile,recipient,partner,recipe,repair:input.mode==='repair'||!!recipe,excluded:row.contextExcluded,executionGrant:row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template });
           if(turn.cancelled)throw new Error('Request interrupted');
           row.revision++; row.draft = { ...result, hash: digest(result.file) };
           pending.plan = { base: result.base, plan: result.plan, intents: result.intents, questions: result.questions };

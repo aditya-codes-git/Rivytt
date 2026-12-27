@@ -5,7 +5,7 @@ export type WorkspaceCommand = {
   "action": "send";
   "requestId": string;
   "profile"?: string;
-  "mode": "ask" | "plan" | "build" | "repair" | "vite" | "http" | "split";
+  "mode": "ask" | "plan" | "build" | "repair" | "node" | "vite" | "http" | "split";
   "text": string;
   "native"?: boolean;
   "model"?: string;

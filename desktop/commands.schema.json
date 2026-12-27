@@ -37,6 +37,7 @@
           "plan",
           "build",
           "repair",
+          "node",
           "vite",
           "http",
           "split"
