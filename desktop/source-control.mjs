@@ -159,12 +159,17 @@ export function sourceControl(path, input, backups) {
   }
   if (['fetch','pull','push'].includes(command)) {
     const remote = networkRemote(git, input.remote, command === 'push');
+    if(input.github){
+      const urls=git.run(['remote','get-url','--push','--all',remote]).text;
+      if(command!=='push'||urls!=='https://github.com/'+input.github+'.git'||before.head!==input.expectedHead||
+        remote!=='origin'||input.branch!==before.branch)throw Error('GitHub origin or commit changed.');
+    }
     const options = ['-c', `remote.${remote}.uploadpack=git-upload-pack`, '-c', `remote.${remote}.receivepack=git-receive-pack`, '-c', 'core.sshCommand=ssh'];
     if (command === 'push') {
       if (!before.branch || before.unborn) throw new Error('Commit on a named branch before pushing');
       branchName(before.branch);
       const target = branchName(input.branch || before.branch);
-      git.run([...options, 'push', '--porcelain', '--set-upstream', remote, `refs/heads/${before.branch}:refs/heads/${target}`], { network: true });
+      git.run([...options, 'push', '--porcelain', '--set-upstream', remote, input.github?`${before.head}:refs/heads/${target}`:`refs/heads/${before.branch}:refs/heads/${target}`], { network: true });
     } else {
       if (command === 'pull' && (!before.branch || before.files.length || !before.upstream?.startsWith(remote + '/'))) throw new Error('Pull requires a clean branch with an upstream on the selected remote');
       git.run([...options, 'fetch', '--no-recurse-submodules', remote], { network: true });

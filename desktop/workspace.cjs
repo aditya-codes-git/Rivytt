@@ -11,6 +11,12 @@ module.exports = function workspace(services) {
   const reviewPages=require('./review-pages.cjs')();
   const effect=(row,action,run,key)=>services.core?services.core.effect(row.id,action,run,key):run();
   const captures=new Map();
+  const github=require('./github.cjs').github({...services,requireCheck:async(row,status)=>{
+    const receipt=row.lastCheck;
+    if(receipt?.status!=='exited'||!receipt.head||receipt.head!==status.head||!receipt.paths)throw Error('Run a fresh local check on this clean commit first.');
+    const rights=await operation({action:'check-review',repository:row.project,paths:receipt.paths,check:receipt.check,excluded:row.contextExcluded||[]});
+    if(rights.digest!==receipt.digest||row.lastCheck!==receipt)throw Error('Check inputs changed. Run again.');
+  }});
   const dev=require('./dev-session.cjs').development(services,captures);
   const reviews=new Map(), checks=new Map();
   const busy = new Set();
@@ -134,7 +140,12 @@ module.exports = function workspace(services) {
         try{
           const result=await effect(row,action,()=>operation({action,...previous.request,digest:previous.digest},{signal:controller.signal}),input.token);
           controller.signal.throwIfAborted();
-          row.lastCheck=result.receipt;conversations.save();return result;
+          row.lastCheck=result.receipt;
+          if(result.receipt.status==='exited'){
+            const status=await operation({action:'source-control',repository:row.project,input:{command:'status'},projects:services.projects}).catch(()=>null);
+            if(status?.head&&!status.files.length)row.lastCheck={...result.receipt,head:status.head,paths:previous.request.paths};
+          }
+          conversations.save();return result;
         }catch(error){
           row.lastCheck={...row.lastCheck,status:'unconfirmed'};conversations.save();throw error;
         }
@@ -245,6 +256,17 @@ module.exports = function workspace(services) {
       } finally { projectBusy.delete(row.project); busy.delete(row.id); }
     }
     if (action === 'snapshot') return runtime(row, '');
+    if(action==='github'){
+      if(row.importedScheduler||row.localOnly||projectBusy.has(row.project)||busy.has(row.id)||checks.has(row.id))throw Error('GitHub unavailable for this task.');
+      projectBusy.add(row.project);
+      try{
+        const result=await github(row,input);
+        row.githubLink={repo:result.repo,branch:result.branch,issue:result.issue,head:result.head,owner:result.owner,
+          attention:result.state!=='merged'&&(result.checks==='failed'||result.blocked||!!result.review)};
+        conversations.save();notify(row.id);
+        return result;
+      }finally{projectBusy.delete(row.project);}
+    }
     if(action==='dev')return dev(row,input);
     if(action==='preview-capture'||action==='preview-clear'){
       if(action==='preview-clear')captures.delete(row.id);
