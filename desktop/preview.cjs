@@ -1,22 +1,42 @@
 const {randomUUID}=require('node:crypto');
 const types={'index.html':'text/html','styles.css':'text/css','app.js':'text/javascript'};
 const scheme='rivytt-preview';
-function grant(bundle,now=Date.now){
+function grant(bundle,now=Date.now,api){
   const origin=scheme+'://'+randomUUID();
   const assets=new Map();
+  function replace(bundle){
+  const next=new Map();
   for(const [path,type] of Object.entries(types)){
     const body=bundle[path];
-    if(typeof body!=='string'||Buffer.byteLength(body)>8192)throw Error('Invalid app preview');
-    assets.set(origin+'/'+path,{body,type});
+    if(typeof body!=='string'||Buffer.byteLength(body)>(api?32768:8192))throw Error('Invalid app preview');
+    next.set(origin+'/'+path,{body,type});
   }
+  assets.clear();
+  for(const [path,file] of next)assets.set(path,file);
+  }
+  replace(bundle);
   const expires=now()+900000;
-  const allowed=url=>now()<expires&&assets.has(url);
-  return {url:origin+'/index.html',allowed,revoke:()=>assets.clear(),respond:({url,method})=>{
+  const route=url=>api&&url.startsWith(origin+'/api/')&&/^\/api\/[a-zA-Z0-9_-]{1,64}$/.test(url.slice(origin.length));
+  const allowed=url=>now()<expires&&assets.size>0&&(assets.has(url)||!!route(url));
+  async function respondApi(request){
+    try{
+      if(!['GET','POST'].includes(request.method))throw Error();
+      const body=request.method==='POST'?await request.text():undefined;
+      if(body!==undefined&&(Buffer.byteLength(body)>8192||!request.headers.get('content-type')?.startsWith('application/json')))throw Error();
+      const result=await api(request.url.slice(origin.length),body);
+      if(!allowed(request.url)||typeof result!=='string'||Buffer.byteLength(result)>32768)throw Error();
+      JSON.parse(result);
+      return new Response(result,{headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'"}});
+    }catch{return new Response(null,{status:403});}
+  }
+  return {url:origin+'/index.html',allowed,replace,revoke:()=>assets.clear(),respond:request=>{
+    const {url,method}=request;
+    if(allowed(url)&&route(url))return respondApi(request);
     if(!allowed(url)||!['GET','HEAD'].includes(method))return new Response(null,{status:403});
     const {body,type}=assets.get(url);
     return new Response(method==='HEAD'?null:body,{headers:{
       'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
-      'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'; connect-src 'none'"
+      'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'; connect-src "+(api?"'self'":"'none'")
     }});
   }};
 }
@@ -27,16 +47,16 @@ async function captureElement(contents,x,y){
     'const r=e.getBoundingClientRect(),x=Math.max(0,Math.floor(r.left)),y=Math.max(0,Math.floor(r.top));'+
     'return {x,y,width:Math.min(innerWidth,Math.ceil(r.right))-x,height:Math.min(innerHeight,Math.ceil(r.bottom))-y}})()'}]);
   if(!rect||rect.width<1||rect.height<1||rect.width*rect.height>4000000)throw Error('Select a smaller visible element.');
-  const image=await contents.capturePage(rect);
+  const image=await contents.capturePage(rect,{stayHidden:true,stayAwake:true});
   if(image.isEmpty())throw Error('No image available');
   const png=image.toPNG();
   if(png.length>2097152)throw Error('Select a smaller element.');
   return 'data:image/png;base64,'+png.toString('base64');
 }
-async function previewApp(BrowserWindow,bundle,probe=false,attach,log=()=>{}){
+async function previewApp(BrowserWindow,bundle,probe=false,attach,log=()=>{},api,hidden=false){
 
-  const access=grant(bundle);
-  const preview=new BrowserWindow({title:'Rivytt app preview',show:!probe,width:1100,height:800,
+  const access=grant(bundle,Date.now,api);
+  const preview=new BrowserWindow({title:'Rivytt app preview',show:!probe&&!hidden,width:1100,height:800,
     webPreferences:{partition:'rivytt-preview-'+randomUUID(),sandbox:true,contextIsolation:true,
       nodeIntegration:false,webviewTag:false,webSecurity:true}});
   const contents=preview.webContents,session=contents.session;
@@ -72,7 +92,10 @@ async function previewApp(BrowserWindow,bundle,probe=false,attach,log=()=>{}){
     contents.on('will-navigate',(event,url)=>{if(url!==access.url)event.preventDefault();});
     contents.on('will-redirect',event=>event.preventDefault());
     await preview.loadURL(access.url);
-    if(!probe)return preview;
+    if(!probe){
+      preview.replaceAssets=async next=>{access.replace(next);await preview.loadURL(access.url);};
+      return preview;
+    }
     if(probe){
       const key='task-'+randomUUID();
       const check="document.querySelector('#tasks')?.textContent.includes("+JSON.stringify(key)+")===true";

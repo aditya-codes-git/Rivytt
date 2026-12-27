@@ -267,6 +267,33 @@ module.exports = function workspace(services) {
         return result;
       }finally{projectBusy.delete(row.project);}
     }
+    if(action==='dev'&&input.op==='fix'){
+      const profile=Object.hasOwn(profiles(),input.profile)?profiles()[input.profile]:undefined;
+      if(!profile||!input.requestId||!services.core||!row.project||row.run||row.draft||row.pendingGoal||row.localOnly||
+        row.importedScheduler||busy.has(row.id)||preparing.has(row.id)||projectBusy.has(row.project))
+        throw Error('Choose a connected account and a fresh local task first.');
+      const recipient=recipientFor(input.profile,profile),revision=row.revision,scope=row.contextRevision;
+      const turn={id:input.requestId,controller:new AbortController(),cancelled:false};
+      turns.set(row.id,turn);busy.add(row.id);
+      row.turn={version:1,id:turn.id,profile:input.profile,accountName:recipient.name,provider:profile.provider||'codex',status:'waiting',stage:'Checking selected control',output:'buffered',continuity:'reconstructed',model:'Provider default'};
+      notify(row.id);
+      try{
+        const result=await dev(row,input,(session,active)=>require('./visual-fix.cjs').visualFix({
+          row,input,session,services,profile,recipient,signal:turn.controller.signal,replay:require('./dev-session.cjs').replay,
+          valid:()=>active()&&!turn.cancelled&&row.revision===revision&&row.contextRevision===scope&&!row.run&&!row.draft&&
+            profiles()[input.profile]===profile&&recipientFor(input.profile,profile).generation===recipient.generation
+        }));
+        if(!result)return false;
+        row.draft={...result,hash:digest(result.file)};row.revision++;
+        const entry=conversations.message(row,'assistant','Visual correction passed the selected click test. Review the change before running independent checks.','plan');
+        entry.plan={base:result.base,plan:result.plan,intents:result.intents,questions:[]};
+        entry.status='complete';entry.revision=row.revision;entry.accountName=recipient.name;
+        row.turn.status='complete';row.turn.stage='Visual correction verified';return true;
+      }finally{
+        if(row.turn.status!=='complete'){row.turn.status='interrupted';row.turn.stage='Visual correction stopped. No changes applied.';}
+        turns.delete(row.id);busy.delete(row.id);conversations.save();notify(row.id);
+      }
+    }
     if(action==='dev')return dev(row,input);
     if(action==='preview-capture'||action==='preview-clear'){
       if(action==='preview-clear')captures.delete(row.id);

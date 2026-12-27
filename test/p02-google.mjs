@@ -6,7 +6,11 @@ for(const name of ['CODEX_HOME','OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KE
 let input='';for await(const chunk of process.stdin)input+=chunk;
 const count=(existsSync(state)?Number(readFileSync(state,'utf8')):0)+1;writeFileSync(state,String(count));
 console.log(JSON.stringify({event:'init',init:{permission_mode:'strict'}}));
-if(process.argv.includes('--node')||process.argv.includes('--node-filter')){
+if(process.argv.includes('--visual')){
+ if(!input.includes('index.html')||!input.includes('app.js')||input.includes('data:image')||input.includes('NO_SHARE'))throw Error('Invalid visual context');
+ const task={id:'fix',goal:'Fix button',acceptance:['Button changes text'],dependsOn:[],readPaths:['app.js'],checks:['app.test.cjs'],edits:[{path:'app.js',after:"document.querySelector('button').onclick=e=>e.target.textContent='Updated';"}]};
+ console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify({version:1,questions:[],tasks:[task]})}}));
+}else if(process.argv.includes('--node')||process.argv.includes('--node-filter')){
  const filter=process.argv.includes('--node-filter');
  if(!input.includes('api.cjs')||!input.includes('ui.cjs')||input.includes('PRIVATE_CANARY'))throw Error('Unexpected scope');
  const task={id:'app',goal:'Track expenses',acceptance:['List matches expense limits'],dependsOn:[],checks:['checks/web.test.cjs'],

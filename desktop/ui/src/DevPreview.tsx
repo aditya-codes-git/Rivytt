@@ -1,24 +1,52 @@
-import React,{useEffect,useState} from 'react';
-type Session={ready:boolean;logs:string[];target?:{tag:string;index:number};passed?:boolean};
-export function DevPreview({id,correct}:{id:string;correct:(text:string)=>void}){
- const [state,set]=useState<Session>(),[error,fail]=useState(''),[expected,change]=useState(''),[busy,lock]=useState(false);
+import React,{useEffect,useRef,useState} from 'react';
+type Session={ready:boolean;live:boolean;serving:boolean;logs:string[];target?:{tag:string;index:number};passed?:boolean};
+type Props={id:string;profile:string;correct:(text:string)=>void;review:()=>Promise<void>};
+export function DevPreview({id,profile,correct,review}:Props){
+ const [state,set]=useState<Session>(),[error,fail]=useState(''),[expected,change]=useState(''),[busy,lock]=useState(''),[result,report]=useState('');
+ const flight=useRef(0),working=useRef(false);
  const send=(op:string)=>window.rivyttDesktop.workspace({version:1,action:'dev',id,op,...(op==='verify'?{expected}:{})}) as Promise<Session>;
  async function run(op:string){
-   lock(true);fail('');
-   try{set(await send(op));}catch(e){fail((e as Error).message);}finally{lock(false);}
+   if(working.current)return;
+   working.current=true;flight.current++;lock(op);fail('');report('');
+   try{
+     if(op==='fix'){
+       const accepted=await window.rivyttDesktop.workspace({version:1,action:'dev',id,op,expected,profile,requestId:crypto.randomUUID()});
+       if(accepted)await review();else report('Correction cancelled.');
+     }else{
+       const next=await send(op);set(next);
+       if(next.passed!==undefined)report(next.passed?'Interaction passed':'Expected text missing');
+     }
+   }catch(e){fail((e as Error).message);}finally{working.current=false;lock('');}
  }
- useEffect(()=>{let alive=true;const update=()=>void send('status').then(v=>{if(alive)set(v)},()=>{});
- update();window.addEventListener('focus',update);return ()=>{alive=false;window.removeEventListener('focus',update)};},[id]);
+ useEffect(()=>{
+   let active=true;
+   const update=()=>{
+     if(working.current)return;
+     const token=++flight.current;
+     void send('status').then(v=>{if(active&&token===flight.current)set(v)},()=>{});
+   };
+   update();window.addEventListener('focus',update);
+   const unsubscribe=window.rivyttDesktop.onConversationChanged?.(task=>{if(task===id)update();});
+   const timer=state?.live?window.setInterval(update,2500):undefined;
+   return ()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',update);unsubscribe?.();};
+ },[id,state?.live]);
  const target=state?.target;
  return <section className="scope-summary"><h3>Private preview</h3>
- <p>Local index.html, styles.css and app.js · offline · 15 minutes</p>
- <fieldset disabled={busy}><button onClick={()=>void run('start')}>{state?.ready?'Restart preview':'Start preview'}</button>
- {state?.ready&&<><button onClick={()=>void run('show')}>Reconnect</button><button onClick={()=>void run('stop')}>Stop preview</button>
+ <fieldset disabled={!!busy}>
+ {!state?.ready?<><button onClick={()=>void run('live')}>Start Node server</button>
+ <p>Run server.cjs in Docker. Edit files in Terminal to reload. No external network. Expires after 10 minutes.</p>
+ <button onClick={()=>void run('start')}>Start static preview</button>
+ <p>Open index.html, styles.css and app.js for 15 minutes.</p></>:<>
+ <strong>{state.live?state.serving?'Node server running':'Waiting for server':'Static preview'}</strong>
+ <button onClick={()=>void run('show')}>Reconnect</button><button onClick={()=>void run('stop')}>{state.live?'Stop server and terminal':'Stop preview'}</button>
  <button onClick={()=>void run('status')}>Refresh status</button>
  <pre role="log">{state.logs.join('\n')}</pre>
- {target&&<><label>After clicking {target.tag} #{target.index+1}, show<input value={expected} onChange={e=>change(e.target.value)} maxLength={120}/></label>
- <button disabled={!expected.trim()} onClick={()=>void run('verify')}>Test click</button>
- <button disabled={!expected.trim()} onClick={()=>correct('Fix '+target.tag+' #'+(target.index+1)+' in index.html / app.js. Clicking it should show '+JSON.stringify(expected)+'.')}>Draft correction</button>
- <p>Only the editable instruction enters your draft. Screenshot stays local.</p></>}</>}</fieldset>
- {error&&<p role="alert">{error}</p>}</section>;
+ {target&&<><label>After clicking {target.tag} #{target.index+1}, show<input value={expected} onChange={e=>{change(e.target.value);report('')}} maxLength={120}/></label>
+ <button disabled={!expected.trim()||!state.serving} onClick={()=>void run('verify')}>Test click</button>
+ <button disabled={!expected.trim()||!profile||!state.serving} onClick={()=>void run('fix')}>Fix and verify</button>
+ <p>{profile?'Review the files before sending.':'Choose an account in Chat.'} The screenshot stays local. A failed browser test blocks the plan.</p>
+ <button disabled={!expected.trim()} onClick={()=>correct('Fix '+target.tag+' #'+(target.index+1)+' in the preview. Clicking it should show '+JSON.stringify(expected)+'.')}>Draft instruction instead</button></>}</>}
+ </fieldset>
+ {busy&&<p role="status">{busy==='fix'?'Checking the control and proposed change…':'Updating private preview…'}</p>}
+ {result&&<p role="status">{result}</p>}{error&&<p role="alert">{error}</p>}</section>;
 }

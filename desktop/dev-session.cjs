@@ -14,17 +14,58 @@ async function replay(contents,target,expected){
 }
 function development(services,captures){
  const sessions=new Map(),pending=new Set();
- return async(row,{op,expected})=>{
+ return async(row,{op,expected},fix)=>{
    const id=row.id;
    if(!row.project||row.importedScheduler)throw Error('Choose a local project.');
    const current=sessions.get(id);
    if(pending.has(id))throw Error('Preview operation in progress.');
-   const view=()=>({ready:!!sessions.get(id),logs:sessions.get(id)?.logs||[],target:sessions.get(id)?.target});
+   const view=()=>{
+     const session=sessions.get(id);
+     return {ready:!!session,live:!!session?.live,serving:session?.ready??!!session,
+       logs:[...(session?.logs||[]),...(session?.output?[session.output]:[])],target:session?.target};
+   };
    if(op==='status')return view();
-   if(op==='stop'){current?.window.destroy();return view();}
+   if(op==='fix'){
+     if(!current?.target||!fix||current.live&&!current.ready)throw Error('Select a control in a ready preview.');
+     pending.add(id);
+     try{return await fix(current,()=>sessions.get(id)===current);}finally{pending.delete(id);}
+   }
+   if(op==='stop'){
+     if(current?.live)await current.stop();else current?.window.destroy();
+     return view();
+   }
    if(op==='show'){current?.window.show();current?.window.focus();return view();}
    pending.add(id);
    try{
+     if(op==='live'){
+       if(current||sessions.size>=2)throw Error('Stop an existing preview first.');
+       const {contextIndex,previewRange}=await import('./context.mjs');
+       const revision=row.contextRevision,allowed=contextIndex(row.project,row.contextExcluded).files.map(f=>f.path);
+       const paths=['server.cjs','index.html','styles.css','app.js','client.js','ui.cjs','api.cjs'].filter(p=>allowed.includes(p));
+       if(!paths.includes('server.cjs'))throw Error('Add server.cjs listening on process.env.PORT, or start a static preview.');
+       if(!await services.confirm('Run private Node server?', 'Copy into an isolated 10-minute Docker shell and run server.cjs:\n'+paths.join('\n')+'\nNo external network, mounts or credentials. Changes in the private terminal rebuild automatically. Closing the preview discards them.'))return view();
+       if(revision!==row.contextRevision)throw Error('Context changed. Review again.');
+       const files=paths.map(path=>{
+         const {text}=previewRange(row.project,{path,wholeFile:true},row.contextExcluded);
+         return {path,text};
+       });
+       const entry=await require('./live-preview.cjs').startLive(services,row,files,(png,target)=>{
+         if(sessions.get(id)!==entry)return;
+         entry.target=target;captures.set(id,png);services.onChange?.(id);
+       },()=>{captures.delete(id);services.onChange?.(id);});
+       sessions.set(id,entry);
+       entry.window.once('closed',()=>{sessions.delete(id);captures.delete(id);services.onChange?.(id);});
+       return view();
+     }
+     if(current?.live){
+       if(op!=='verify'||!current.ready)throw Error('Wait for the live server or stop it first.');
+       const digest=current.digest;
+       const passed=await replay(current.window.webContents,current.target,expected);
+       await current.refresh();
+       if(current!==sessions.get(id)||!current.ready||current.digest!==digest)throw Error('Server changed during verification.');
+       current.log(passed?'Interaction passed':'Expected text missing');
+       return {...view(),passed};
+     }
      if(op==='start'&&!await services.confirm('Start private preview?', 'Serve index.html, styles.css and app.js from a private snapshot for 15 minutes. No external network. Right-click a control to capture locally.'))return view();
      const snapshot=async()=>{
        const bundle={};
@@ -46,7 +87,7 @@ function development(services,captures){
      if(op!=='start')throw Error('Unknown preview command.');
      if(!current&&sessions.size>=2)throw Error('Stop another preview first.');
      current?.window.destroy();
-     const entry={digest,logs:[],log(line){this.logs=[...this.logs.slice(-11),line];}};
+     const entry={digest,bundle,logs:[],log(line){this.logs=[...this.logs.slice(-11),line];}};
      const window=await services.previewApp(bundle,(png,target)=>{
        if(sessions.get(id)!==entry)return;
        entry.target=target;captures.set(id,png);services.onChange?.(id);

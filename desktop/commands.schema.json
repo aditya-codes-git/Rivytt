@@ -1124,13 +1124,23 @@
           "status",
           "show",
           "stop",
-          "verify"
+          "verify",
+          "live",
+          "fix"
         ]
       },
       "expected": {
         "type": "string",
         "minLength": 1,
         "maxLength": 120
+      },
+      "profile": {
+        "type": "string",
+        "maxLength": 128
+      },
+      "requestId": {
+        "type": "string",
+        "pattern": "^[a-f0-9-]{36}$"
       }
     }
   },

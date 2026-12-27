@@ -10,7 +10,7 @@ const { join, dirname } = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const previewService=require('./preview.cjs');
-require('electron').protocol.registerSchemesAsPrivileged([{scheme:previewService.scheme,privileges:{standard:true,secure:true}}]);
+require('electron').protocol.registerSchemesAsPrivileged([{scheme:previewService.scheme,privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
 app.setName('Rivytt');
 const root = join(__dirname, '..');
 const startPage = pathToFileURL(join(__dirname, 'welcome.html')).href;
@@ -208,7 +208,7 @@ function registerDesktopActions() {
   const workspace = createWorkspace({ core, conversations, runStore, operation, open, profiles: () => profiles,
     retireContext:id=>core.retire(id),
     onChange:id=>{if(!window.isDestroyed())window.webContents.send('desktop:conversation-changed',id);},
-    previewApp: (bundle,attach,log) => previewService.previewApp(BrowserWindow,bundle,false,attach,log),
+    previewApp: (bundle,attach,log,api,hidden) => previewService.previewApp(BrowserWindow,bundle,false,attach,log,api,hidden),
     projects: join(app.getPath('userData'), 'projects'),
     chooseProject: async () => {
       const result = await dialog.showOpenDialog(window, { title: 'Choose a project folder', properties: ['openDirectory'] });

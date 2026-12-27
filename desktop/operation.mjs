@@ -256,6 +256,13 @@ process.on('message', async message => {
         draft=checked.draft;repairBase=checked.base;
         writeNewJson(join(directory,'repair-receipts.json'),checked.events);
       }else{
+        if(message.visualBase){
+          const {checkSnapshot}=await import('./context.mjs');
+          const {readPaths,writePaths,checks}=message.selection;
+          const pinned=checkSnapshot(message.repository,[...readPaths,...writePaths],checks[0],message.excluded);
+          if(createHash('sha256').update(JSON.stringify(pinned)).digest('hex')!==message.visualBase||
+            pinned.some(f=>repo.read(f.path).text!==f.text))throw Error('Visual scope changed before dispatch.');
+        }
         const proposal=message.proposal??await ask(context,cancellation.signal);
         if(message.bootstrap)validateStarterProposal(proposal);
         draft=compileDraft(repo,message.goal,scope,proposal,message.proposal?'imported':message.profile?.provider==='antigravity'?'antigravity-google':'codex-chatgpt');

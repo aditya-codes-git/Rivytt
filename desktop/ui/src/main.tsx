@@ -404,7 +404,11 @@ function App() {
         {currentTab==='Terminal'&&(conversation&&!conversation.importedScheduler?<React.Suspense fallback={<p role="status">Loading terminal…</p>}><TaskTerminal key={conversation.id} id={conversation.id}/></React.Suspense>:<p>Choose a local task to open a terminal.</p>)}
         {currentTab==='Summary'&&<TaskSummary conversation={conversation} run={run} repo={repo} profile={profiles.find(item=>item.id===profile)} status={taskStatus} onContext={()=>openPanel('Context')} onFiles={()=>openPanel('Files')} onChanges={()=>openCenter('Changes')} onChecks={()=>openCenter('Checks')} onActivity={()=>openPanel('Agents')} onPlan={()=>openPanel('Plan')}/>}
         {currentTab==='Files'&&<TaskFiles recipient={profile} conversation={conversation} repo={repo} disabled={working||fileReading} onContext={()=>openPanel('Context')} onOpen={path=>void openLocalFile(path)} onChanges={()=>openCenter('Changes')}/>}
-        {currentTab==='Browser'&&conversation&&<DevPreview key={conversation.id} id={conversation.id} correct={value=>{setMode('plan');setText(old=>[old,value].filter(Boolean).join('\n'));document.getElementById('composer')?.focus()}}/>}
+        {currentTab==='Browser'&&conversation&&<DevPreview key={conversation.id} id={conversation.id} profile={profile} review={async()=>{
+          const id=conversation.id,next=await call<Conversation>('get',{id});
+          if(selected.current!==id)return;
+          setConversation(next);openCenter('Chat');openPanel('Plan');await refreshList();
+        }} correct={value=>{setMode('plan');setText(old=>[old,value].filter(Boolean).join('\n'));document.getElementById('composer')?.focus()}}/>}
         {currentTab==='Browser'&&conversation&&<section className="scope-summary"><p>Right-click an element in the preview to attach it here. Captures stay in memory and are never sent to a provider.</p>
           <button onClick={()=>void job('Reading capture…',async()=>{const id=conversation.id,png=await call<string|null>('preview-capture',{id});setCapture(png?{id,png}:null);})}>Refresh capture</button>
           {capture&&capture.id===conversation.id&&<><img width="100%" alt="Selected preview element" src={capture.png}/><button onClick={()=>void job('Removing capture…',async()=>{await call('preview-clear',{id:conversation.id});setCapture(null);})}>Remove capture</button></>}</section>}
