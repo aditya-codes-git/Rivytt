@@ -196,7 +196,7 @@ function App() {
       const current=await turnCall<Conversation>({version:1,action:'interrupt',id,turnId});
       if(trace?.requestId===turnId)trace.record('stop-confirmed');
       if(selected.current!==id||activeRequest.current&&activeRequest.current!==turnId)return;
-      setConversation(previous=>previous?.id===id&&previous.busy&&previous.turn?.id===turnId?current:previous);
+      setConversationState(previous=>previous?.id===id&&previous.busy&&previous.turn?.id===turnId&&previous.sourceEpoch===current.sourceEpoch&&(previous.viewSequence||0)<=(current.viewSequence||0)?current:previous);
     }catch(error){if(selected.current===id)setNotice(cleanError(error));}
     finally{if(stopping.current===turnId)stopping.current=null;}
   }
