@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {mkdtempSync} from 'node:fs';
+import {mkdtempSync,readdirSync,statSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
+import {execFileSync} from 'node:child_process';
 import {once} from 'node:events';
 import {setTimeout as delay} from 'node:timers/promises';
 import {ledger} from '../desktop/core.mjs';
@@ -174,7 +175,14 @@ test('ten alternating project batches preserve every outcome and recover the rec
  const root=mkdtempSync(join(tmpdir(),'mixed-core-')),core=supervise(process.execPath,root);
  t.after(()=>core.close());
  const states=['first','second'];
- await core.inspect(states[0]);
+ async function sample(label){
+   await delay(1000);
+   const disk=readdirSync(root).reduce((n,file)=>n+statSync(join(root,file)).size,0);
+   const pid=core.process.pid;
+   const rss=process.platform==='win32'?Number(execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command','(Get-Process -Id '+pid+').WorkingSet64'],{windowsHide:true,encoding:'utf8'})):null;
+   console.log(label,'idle Core working set and fixture bytes',rss,disk);
+ }
+ await core.inspect(states[0]);await sample('before');
  const start=performance.now();
  for(let round=0;round<10;round++){
    await Promise.all(Array.from({length:16},async(_,n)=>{
@@ -184,6 +192,7 @@ test('ten alternating project batches preserve every outcome and recover the rec
    }));
  }
  const elapsed=performance.now()-start;
+ await sample('after');
  const died=once(core.process,'close');core.process.kill();await died;
  const restart=performance.now();
  while(!core.process&&performance.now()-restart<1000)await delay(10);
@@ -191,5 +200,9 @@ test('ten alternating project batches preserve every outcome and recover the rec
  for(const task of states)assert.deepEqual(await core.inspect(task),[]);
  const recovered=performance.now()-reconnect;
  assert.ok(recovered<1000,'Recovery projection exceeded one second after reconnect');
+ const db=new DatabaseSync(join(root,'desktop-effects.sqlite'),{readOnly:true});
+ try{
+   for(const task of states)assert.equal(db.prepare("SELECT count(*) AS n FROM effects WHERE state='settled' AND task=?").get(task).n,80);
+ }finally{db.close();}
  console.log('160 simulated effects ms, restart ms, projection ms',Math.round(elapsed),Math.round(reconnect-restart),Math.round(recovered));
 });

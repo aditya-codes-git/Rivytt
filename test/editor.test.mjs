@@ -40,7 +40,10 @@ test('fresh advisory reviewer sees edits only, cannot approve and cannot replay 
  const root=mkdtempSync(join(tmpdir(),'review-advisory-'));
  const conversations=new Conversations(join(root,'history.json')),row=conversations.create(root);
  const file=join(root,'draft.json');writeFileSync(file,'fixture');
- row.draft={file,hash:createHash('sha256').update('fixture').digest('hex'),plan:{tasks:[{edits:[{path:'sum.cjs',before:'a',after:'b'}]}]}};
+ row.draft={file,hash:createHash('sha256').update('fixture').digest('hex'),plan:{tasks:[
+   {edits:[{path:'sum.cjs',before:'exports.sum = add',after:'exports.total = add'}]},
+   {edits:[{path:'view.cjs',before:'math.sum(a,b)',after:'math.sum(a,b,c)'}]}
+ ]}};
  conversations.message(row,'user','private canary');
  let consent=false,calls=0;
  const profile={account:'reviewer',provider:'antigravity',name:'Review fixture'};
@@ -51,13 +54,18 @@ test('fresh advisory reviewer sees edits only, cannot approve and cannot replay 
    assert.equal(request.native,false);assert.equal(request.sessionId,undefined);
    assert.ok(!JSON.stringify(request).includes('private canary'));
    assert.match(request.messages[0].text,/sum.cjs/);
-   return {answer:'Regression in sum.cjs'};
+   const changes=JSON.parse(request.messages[0].text.split('\n').at(-1));
+   const [api,client]=changes;
+   const used=/math\.(\w+)/.exec(client.after)[1];
+   const exposed=source=>source.startsWith('exports.'+used+' =');
+   assert.equal(exposed(api.before),true);
+   return {answer:exposed(api.after)?'Compatible':'Regression in '+api.path+': '+client.path+' still calls '+used};
  }};
  const call=workspace(services);
  const command={version:1,action:'review-draft',requestId:randomUUID(),revision:row.revision,id:row.id,profile:'reviewer'};
  await call(command);assert.equal(calls,0);
  consent=true;
- assert.match((await call(command)).messages.at(-1).text,/Regression/);
+ assert.match((await call(command)).messages.at(-1).text,/Regression in sum.cjs: view.cjs still calls sum/);
  await call(command);assert.equal(calls,1);assert.equal(row.run,undefined);
  writeFileSync(file,'changed');await assert.rejects(call({...command,requestId:randomUUID()}),/current draft/);
  assert.equal(calls,1);
