@@ -464,7 +464,7 @@ function App() {
         {currentTab==='Terminal'&&(conversation&&!conversation.importedScheduler?<React.Suspense fallback={<p role="status">Loading terminal…</p>}><TaskTerminal key={conversation.id} id={conversation.id}/></React.Suspense>:<p>Choose a local task to open a terminal.</p>)}
         {currentTab==='Summary'&&<TaskSummary conversation={conversation} run={run} repo={repo} profile={profiles.find(item=>item.id===profile)} status={taskStatus} onContext={()=>openPanel('Context')} onFiles={()=>openPanel('Files')} onChanges={()=>openCenter('Changes')} onChecks={()=>openCenter('Checks')} onActivity={()=>openPanel('Agents')} onPlan={()=>openPanel('Plan')}/>}
         {currentTab==='Files'&&<TaskFiles recipient={profile} conversation={conversation} repo={repo} disabled={working||fileReading} onContext={()=>openPanel('Context')} onOpen={path=>void openLocalFile(path)} onChanges={()=>openCenter('Changes')}/>}
-        {currentTab==='Browser'&&conversation&&<DevPreview key={conversation.id} id={conversation.id} profile={profile} review={async()=>{
+        {currentTab==='Browser'&&conversation&&<DevPreview checks={repo?.checks||[]} key={conversation.id} id={conversation.id} profile={profile} review={async()=>{
           const id=conversation.id,next=await call<Conversation>('get',{id});
           if(selected.current!==id)return;
           setConversation(next);openCenter('Chat');openPanel('Plan');await refreshList();
@@ -535,7 +535,10 @@ function App() {
         }}/>
     </Modal>}
     {filePreview&&conversation&&repo&&<Modal title="Local file preview" busy={editorLocked} onClose={()=>setFilePreview(null)}>
-      <LocalEditor key={conversation.id} task={conversation.id} initial={filePreview} repo={repo} lock={setEditorLocked} close={()=>setFilePreview(null)}
+      <LocalEditor profile={profile} staged={async()=>{
+          const id=conversation.id,next=await call<Conversation>('get',{id});
+          if(selected.current===id){setConversation(next);setFilePreview(null);openPanel('Plan');await refreshList();}
+        }} key={conversation.id} task={conversation.id} initial={filePreview} repo={repo} lock={setEditorLocked} close={()=>setFilePreview(null)}
         sharing={()=>{setFilePreview(null);openPanel('Context');}}
         readPage={startLine=>contextCall<ContextRange>({action:'context-preview',version:1,id:conversation.id,requestId:crypto.randomUUID(),range:{path:filePreview.path,startLine}})}
         read={path=>contextCall<ContextRange>({action:'context-preview',version:1,id:conversation.id,requestId:crypto.randomUUID(),range:{path,wholeFile:true}})}

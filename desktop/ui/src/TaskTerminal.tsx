@@ -4,8 +4,8 @@ import {FitAddon} from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import type {WorkspaceCommand} from './turn-command.generated';
 
-type Session={key:string;closed?:boolean;error?:string};
-type Frame={cursor:number;text:string;reset:boolean;closed?:boolean;error?:string};
+type Session={key:string;revision?:string;closed?:boolean;error?:string};
+type Frame={revision?:string;cursor:number;text:string;reset:boolean;closed?:boolean;error?:string};
 const send=<T,>(command:WorkspaceCommand)=>window.rivyttDesktop.workspace(command) as Promise<T>;
 export function TaskTerminal({id}:{id:string}){
  const [session,setSession]=useState<Session|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState('');
@@ -29,6 +29,7 @@ export function TaskTerminal({id}:{id:string}){
        const frame=await send<Frame>({...scoped,action:'term-read',cursor});
        if(!active)return;
        cursor=frame.cursor;
+       if(frame.revision)setSession(old=>old?.key===key&&old.revision!==frame.revision?{...old,revision:frame.revision}:old);
        if(frame.reset)term.reset();
        if(frame.text)term.write(frame.text);
        if(frame.closed){term.options.disableStdin=true;setSession({key,closed:true,error:frame.error});return;}
@@ -57,6 +58,7 @@ export function TaskTerminal({id}:{id:string}){
    <button disabled={busy} onClick={()=>void toggle()}>{busy?'Connecting…':session?session.closed?'Clear terminal':'Stop terminal':'Start terminal'}</button>
    {(error||session?.error)&&<p role="alert">{error||session?.error}</p>}
    {session&&<p role="status">{session.closed?'Shell ended · stored output only':'Connected to private shell'}</p>}
-   {session&&<div className="terminal-host" ref={host}/>}
+   {session?.revision&&<p>Private revision <code>{session.revision.slice(0,12)}</code> · Inspect with <code>node .rivytt-diff.cjs</code></p>}
+   {session&&<div className="terminal-host"  ref={host}/>}
  </section>;
 }

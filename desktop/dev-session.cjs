@@ -1,4 +1,4 @@
-const {createHash}=require('node:crypto');
+const {createHash,randomUUID}=require('node:crypto');
 const paths=['index.html','styles.css','app.js'];
 async function replay(contents,target,expected){
  if(!target||!['button','input','a','select'].includes(target.tag)||!Number.isInteger(target.index)||target.index<0||!expected?.trim())throw Error('Select a control and enter expected text.');
@@ -22,7 +22,7 @@ function development(services,captures){
    if(pending.has(id)&&op!=='status')throw Error('Preview operation in progress.');
    const view=()=>{
      const session=sessions.get(id);
-     return {planned:session?.copy?.planned,revision:session?.revision,kind:session?.copy?.kind,saved:row.privateCopy?.revision,
+     return {instance:session?.instance,planned:session?.copy?.planned,revision:session?.revision,kind:session?.copy?.kind,saved:row.privateCopy?.revision,
        paths:session?.copy?.base.map(f=>f.path),ready:!!session,live:!!session?.live,serving:session?.ready??!!session,
        logs:[...(session?.logs||[]),...(session?.output?[session.output]:[])],target:session?.target};
    };
@@ -73,6 +73,7 @@ function development(services,captures){
          if(!entry||sessions.get(id)!==entry)return;
          entry.target=target;captures.set(id,png);services.onChange?.(id);
        },()=>{captures.delete(id);services.onChange?.(id);},copy);
+       entry.instance=randomUUID();
        sessions.set(id,entry);
        entry.window.once('closed',()=>{sessions.delete(id);captures.delete(id);services.onChange?.(id);});
        return view();

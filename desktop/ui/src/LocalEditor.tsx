@@ -6,7 +6,25 @@ type Props={task:string;initial:ContextRange;repo:Repository;read:(path:string)=
   readPage:(start:number)=>Promise<ContextRange>;
   review:(check:string,edits:Pick<BufferEntry,'path'|'after'|'fileHash'>[])=>Promise<Conversation>;
   lock:(locked:boolean)=>void;close:()=>void;sharing:()=>void};
-export function LocalEditor({task,initial,repo,read,readPage,review,lock,close,sharing}:Props){
+export function LocalEditor(props:Props & {profile:string;staged:()=>Promise<void>}){
+ const [session,set]=useState<{live?:boolean;revision?:string;planned?:boolean;paths?:string[]}>();
+ const [failed,fail]=useState(false);
+ useEffect(()=>{
+   let active=true;
+   void window.rivyttDesktop.workspace({version:1,id:props.task,action:'dev',op:'status'}).then(value=>{
+     if(active)set(value as typeof session);
+   },()=>{if(active)fail(true);});
+   return ()=>{active=false;};
+ },[props.task]);
+ if(failed)return <p role="alert">Could not check the private workspace. Reopen this file.</p>;
+ if(!session)return <p>Checking workspace…</p>;
+ if(session.live&&session.paths?.includes(props.initial.path))
+   return <PrivateEditor id={props.task} revision={session.revision||''} initialPath={props.initial.path}
+     planned={session.planned} profile={props.profile} checks={props.repo.checks} review={props.staged} onLock={props.lock}/>;
+ return <OwnerEditor {...props}/>;
+}
+
+function OwnerEditor({task,initial,repo,read,readPage,review,lock,close,sharing}:Props){
  const [page,setPage]=useState(initial);
  async function goTo(start:number){
    setBusy(true);setError('');
@@ -113,4 +131,65 @@ export function LocalEditor({task,initial,repo,read,readPage,review,lock,close,s
    <p>Alt + Left / Right switches files. Up to eight files, 8 KiB each. {repo.checks.length?'Check inputs must be self-contained.':'Add an independent Node test to prepare a review.'}</p>
   </>}
  </div>;
+}
+
+type CopyFile={path:string;text:string};
+type WorkingCopy={revision:string;files:CopyFile[];base:CopyFile[]};
+// Keep unsaved sidebar text across tab switches only for this live lease.
+const buffersByLease=new Map<string,{copy:WorkingCopy;path:string;text:string}>();
+export function PrivateEditor({id,revision,profile,checks,review,initialPath,planned,onLock,instance}:{instance?:string;initialPath?:string;planned?:boolean;onLock?:(locked:boolean)=>void;id:string;revision:string;profile:string;checks:string[];review:()=>Promise<void>}){
+ const saved=instance?buffersByLease.get(instance):undefined;
+ const [copy,setCopy]=useState<WorkingCopy|undefined>(saved?.copy),[path,select]=useState(saved?.path||initialPath||''),[text,edit]=useState(saved?.text||''),[prompt,ask]=useState('');
+ const [busy,lock]=useState(false),[error,fail]=useState(''),[check,choose]=useState('');
+ const file=copy?.files.find(f=>f.path===path),dirty=file&&file.text!==text;
+ useEffect(()=>{
+   if(!instance)return;
+   if(copy&&dirty){
+     buffersByLease.set(instance,{copy,path,text});
+     if(buffersByLease.size>2)buffersByLease.delete(buffersByLease.keys().next().value!);
+   }else buffersByLease.delete(instance);
+ },[instance,copy,path,text,dirty]);
+ const original=copy?.base.find(f=>f.path===path)?.text;
+ const stale=!initialPath&&!!copy&&revision!==copy.revision;
+ useEffect(()=>{if(initialPath)void run('tree');},[initialPath]);
+ useEffect(()=>{onLock?.(busy||!!dirty);return ()=>onLock?.(false);},[busy,dirty,onLock]);
+ async function run(op:'tree'|'save'|'worker'|'checkpoint'|'stage'){
+   if(busy)return;
+   lock(true);fail('');
+   try{
+     const result=await window.rivyttDesktop.workspace({version:1,action:'dev',id,op,
+       ...(copy&&op!=='tree'?{revision:copy.revision,path:op==='stage'?check:path}:{}),
+       ...(op==='save'?{text}:op==='worker'?{text:prompt,profile,requestId:crypto.randomUUID()}:{})}) as WorkingCopy|undefined;
+     if(op==='stage'){await review();return;}
+     if(!result)return;
+     const active=result.files.find(f=>f.path===path)||result.files[0];
+     setCopy({...result,base:result.base||copy!.base});select(active.path);edit(active.text);
+     if(op==='worker')ask('');
+   }catch(e){fail((e as Error).message);}finally{lock(false);}
+ }
+ return <fieldset className="private-copy" disabled={busy}>
+   <legend>Private revision <code>{(copy?.revision||revision).slice(0,12)}</code></legend>
+   {stale&&<p role="alert">Preview revision differs. Wait for refresh or reload before editing.</p>}
+   <button type="button" disabled={!!dirty} onClick={()=>void run('tree')}>{copy?'Reload private files':'Edit private files'}</button>
+   {copy&&file&&<>
+     <select aria-label="Private file" value={path} disabled={!!dirty} onChange={e=>{select(e.target.value);edit(copy.files.find(f=>f.path===e.target.value)!.text);}}>
+       {copy.files.map(f=><option key={f.path}>{f.path}</option>)}
+     </select>
+     <details><summary>{original===text?'Original':'Compare changes'} · {path}</summary>
+       <pre>{original===text?original:['--- '+path,'- '+original,'+ '+text].join('\n')}</pre>
+     </details>
+     <textarea readOnly={planned} aria-label="Private contents" spellCheck={false} rows={8} value={text} onChange={e=>edit(e.target.value)}/>
+     {planned?<p>Plan open. Review proposed edits before making further changes.</p>:dirty?<><button type="button" disabled={stale} onClick={()=>void run('save')}>Save privately</button>
+       <button type="button" onClick={()=>edit(file.text)}>Discard buffer</button></>:<>
+       <button type="button" disabled={stale} onClick={()=>void run('checkpoint')}>Save terminal changes</button>
+       <label>Worker instruction<input value={prompt} maxLength={2048} onChange={e=>ask(e.target.value)}/></label>
+       <button type="button" disabled={stale||!profile||!prompt.trim()} onClick={()=>void run('worker')}>Ask worker to edit {path}</button>
+       {!profile&&<p>Choose a connected account in Chat to request an edit.</p>}
+       <select aria-label="Private review check" value={check} onChange={e=>choose(e.target.value)}><option value="">Independent Node test…</option>
+        {checks.filter(p=>/\.(test|spec)\.[cm]?js$/.test(p)).map(p=><option key={p}>{p}</option>)}</select>
+       <button type="button" disabled={stale||!check} onClick={()=>void run('stage')}>Stop and review saved changes</button>
+     </>}
+   </>}
+   {busy&&<p role="status">Updating private workspace…</p>}{error&&<p role="alert">{error}</p>}
+ </fieldset>;
 }

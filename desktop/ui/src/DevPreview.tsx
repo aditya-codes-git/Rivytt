@@ -1,7 +1,8 @@
+import {PrivateEditor} from './LocalEditor';
 import React,{useEffect,useRef,useState} from 'react';
-type Session={ready:boolean;live:boolean;serving:boolean;logs:string[];target?:{tag:string;index:number};passed?:boolean};
-type Props={id:string;profile:string;correct:(text:string)=>void;review:()=>Promise<void>};
-export function DevPreview({id,profile,correct,review}:Props){
+type Session={instance?:string;planned?:boolean;revision?:string;kind?:string;saved?:string;paths?:string[];ready:boolean;live:boolean;serving:boolean;logs:string[];target?:{tag:string;index:number};passed?:boolean};
+type Props={id:string;checks:string[];profile:string;correct:(text:string)=>void;review:()=>Promise<void>};
+export function DevPreview({id,checks,profile,correct,review}:Props){
  const [state,set]=useState<Session>(),[error,fail]=useState(''),[expected,change]=useState(''),[busy,lock]=useState(''),[result,report]=useState('');
  const flight=useRef(0),working=useRef(false);
  const send=(op:string)=>window.rivyttDesktop.workspace({version:1,action:'dev',id,op,...(op==='verify'?{expected}:{})}) as Promise<Session>;
@@ -34,12 +35,15 @@ export function DevPreview({id,profile,correct,review}:Props){
  return <section className="scope-summary"><h3>Private preview</h3>
  <fieldset disabled={!!busy}>
  {!state?.ready?<><button onClick={()=>void run('live')}>Start Node server</button>
- <p>Run server.cjs in Docker. Edit files in Terminal to reload. No external network. Expires after 10 minutes.</p>
+ <button onClick={()=>void run('vite')}>Start Vite server</button>
+ {state?.saved&&<p>Saved revision {state.saved.slice(0,12)} · Restart its server to resume. <button onClick={()=>void run('discard')}>Discard saved edits</button></p>}
+ <p>Use server.cjs or the Rivytt Vite starter. Private edits refresh automatically. Docker stops after 10 minutes. Save terminal edits before stopping.</p>
  <button onClick={()=>void run('start')}>Start static preview</button>
  <p>Open index.html, styles.css and app.js for 15 minutes.</p></>:<>
- <strong>{state.live?state.serving?'Node server running':'Waiting for server':'Static preview'}</strong>
+ <strong>{state.live?state.serving?(state.kind==='vite'?'Vite server running':'Node server running'):'Waiting for server':'Static preview'}</strong>
  <button onClick={()=>void run('show')}>Reconnect</button><button onClick={()=>void run('stop')}>{state.live?'Stop server and terminal':'Stop preview'}</button>
  <button onClick={()=>void run('status')}>Refresh status</button>
+ {state.live&&state.revision&&<PrivateEditor key={state.instance} instance={state.instance} planned={state.planned} id={id} revision={state.revision} profile={profile} checks={checks} review={review}/>}
  <pre role="log">{state.logs.join('\n')}</pre>
  {target&&<><label>After clicking {target.tag} #{target.index+1}, show<input value={expected} onChange={e=>{change(e.target.value);report('')}} maxLength={120}/></label>
  <button disabled={!expected.trim()||!state.serving} onClick={()=>void run('verify')}>Test click</button>
