@@ -54,7 +54,7 @@ export function verifyContainer(info,id,configId,vite=false,adapter){
   const h=info.HostConfig,c=info.Config;
   if(info.Id!==id||info.Image!==configId||info.State.Status!=='created'||c.User!==profile.user||
      c.Entrypoint?.[0]!==(adapter?.executable||executable)||!h.ReadonlyRootfs||h.Privileged||h.NetworkMode!=='none'||
-     h.IpcMode!=='private'||h.PidMode||h.Binds?.length||h.Devices?.length||h.DeviceRequests?.length||
+     h.IpcMode!=='private'||h.PidMode||h.PublishAllPorts||Object.keys(h.PortBindings||{}).length||h.Binds?.length||h.Devices?.length||h.DeviceRequests?.length||
      info.Mounts?.some(m=>m.Type!=='tmpfs'||(m.Destination!=='/work'&&(!vite||m.Destination!=='/tools')))||
      Object.keys(h.Tmpfs||{}).length!==(vite?2:1)||(vite&&h.Tmpfs['/tools']!==toolsMount)||h.Tmpfs['/work']!==(adapter?.scratch||profile.scratch)||
      h.CapAdd?.length||!h.CapDrop?.includes('ALL')||!h.SecurityOpt?.some(x=>/^no-new-privileges(?::true)?$/.test(x))||
@@ -307,12 +307,12 @@ export async function runTemplate(kind,files,archives,signal){
 
 export async function terminalExec(id,flags,script,signal,stdin=''){
   if(!/^[a-f0-9]{64}$/.test(id))throw Error('Invalid private workspace.');
-  const result=await cli(['exec',...flags,id,executable,'-e',script],{signal,stdin,limit:160000,timeout:6000});
+  const result=await cli(['exec',...flags,id,executable,'-e',script],{signal,stdin,limit:420000,timeout:stdin.length>1000000?30000:6000});
   if(result.code!==0)throw Error('Private server unavailable.');
   return result.output;
 }
-export async function withTerminal(signal,attach){
+export async function withTerminal(signal,attach,vite=false){
   if(process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Private terminal disabled.');
   const {configId}=await diagnose(signal);
-  return container({},configId,signal,undefined,attach);
+  return container(vite?{archives:[]}: {},configId,signal,undefined,attach);
 }

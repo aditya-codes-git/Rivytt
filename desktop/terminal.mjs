@@ -27,16 +27,25 @@ function control(id,action,signal,rows,cols){
 }
 export function terminals(){
  const sessions=new Map();
- async function open(task,files){
+ async function open(task,files,vite,base){
+   for(const [key,value] of sessions)if(value.closed&&!value.error)sessions.delete(key);
    if(sessions.has(task)||sessions.size>=2)throw Error('Terminal already open or capacity reached.');
    const controller=new AbortController(),signal=controller.signal;
-   const state={controller,key:randomUUID(),text:'',offset:0,started:false};
+   const state={controller,vite,names:files.map(f=>f.path).filter(p=>!p.includes("/")&&/\.(html|css|js|cjs|ts)$/.test(p)),key:randomUUID(),text:'',offset:0,started:false};
    sessions.set(task,state);
    let ready;
    const connected=new Promise(resolve=>{ready=resolve;});
    const timer=setTimeout(()=>controller.abort(),600000);
    state.done=withTerminal(signal,async(id,prepare)=>{
      await prepare(files);
+     if(base){
+       const script=`const fs=require('node:fs'),old=${JSON.stringify(base)};
+for(const {path,text} of old){
+ const now=fs.readFileSync(path,'utf8');
+ if(now!==text)console.log('--- '+path+'\\n- '+text+'\\n+ '+now);
+}`;
+       await prepare([{path:'.rivytt-diff.cjs',text:script}]);
+     }
      const socket=await control(id,'attach',signal);
      state.socket=socket;state.id=id;
      const decoder=new StringDecoder('utf8');
@@ -53,7 +62,7 @@ export function terminals(){
        if(signal.aborted)return end();
        state.started=true;ready();socket.write('\r');
      });
-   }).catch(error=>{state.error=error.message;}).finally(()=>{
+   },!!vite).catch(error=>{state.error=error.message;}).finally(()=>{
      clearTimeout(timer);state.closed=true;ready();
    });
    await connected;
@@ -62,9 +71,9 @@ export function terminals(){
  }
  async function command(input){
    const {task,action,key,files=[],cursor=0,data,rows,cols}=input;
-   if(action==='term-open')return open(task,files);
+   if(action==='term-open')return open(task,files,input.vite,input.base);
    const s=sessions.get(task);
-   if(action==='term-status')return s?{key:s.key,closed:s.closed,error:s.error,development:!!s.development}:null;
+   if(action==='term-status')return s?{key:s.key,closed:s.closed,error:s.error,development:!!s.development,revision:s.revision}:null;
    if(!s||s.key!==key)throw Error('Terminal expired. Reconnect to this task.');
    if(action==='term-stop'){
      s.controller.abort();await s.done;sessions.delete(task);
@@ -72,7 +81,7 @@ export function terminals(){
    }
    if(action==='term-read'){
      const reset=cursor<s.offset||cursor>s.offset+s.text.length;
-     return {reset,text:s.text.slice(reset?0:cursor-s.offset),cursor:s.offset+s.text.length,closed:s.closed,error:s.error};
+     return {reset,revision:s.revision,text:s.text.slice(reset?0:cursor-s.offset),cursor:s.offset+s.text.length,closed:s.closed,error:s.error};
    }
    if(s.closed||!s.started||s.socket.destroyed)throw Error('Terminal closed.');
    if(action.startsWith('term-dev-')){

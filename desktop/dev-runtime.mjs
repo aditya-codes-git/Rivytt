@@ -1,5 +1,7 @@
 // Runs only inside the existing networkless Docker PTY. No host ports or mounts.
 import {redact} from '../src/security.ts';
+import {tree} from './private-tree.mjs';
+import {viteCache,lockDigest} from './vite-cache.mjs';
 import {terminalExec} from './isolated-check.mjs';
 
 function supervise(){
@@ -32,6 +34,41 @@ function supervise(){
  });
  start();
 }
+async function install(){
+ const fs=require('node:fs');
+ let raw='';
+ for await(const chunk of process.stdin)raw+=chunk;
+ for(const [name,encoded] of JSON.parse(raw)){
+   const target='/tools/node_modules/'+name;
+   fs.mkdirSync(target,{recursive:true});
+   require('node:child_process').execFileSync('/bin/tar',['-xz','--strip-components=1','-C',target],{input:Buffer.from(encoded,'base64')});
+ }
+}
+async function viteServer(){
+ const fs=require('node:fs');
+ const {createServer}=await import('/tools/node_modules/vite/dist/node/index.js');
+ const server=await createServer({configFile:false,envFile:false,publicDir:false,root:'/work',cacheDir:'/tools/cache',
+   optimizeDeps:{noDiscovery:true,include:[]},logLevel:'silent',
+   server:{host:'127.0.0.1',port:4173,strictPort:true,hmr:false,ws:false,cors:false,fs:{allow:['/work']}},
+   plugins:[{name:'private-preview',configureServer(instance){
+     instance.middlewares.use(async(req,res)=>{
+       try{
+         let text;
+         if(req.url==='/')text=fs.readFileSync('index.html','utf8').replace(/(["'])(\.?\/)?main\.ts\1/, '$1./app.js$1');
+         else if(req.url==='/styles.css')text=fs.readFileSync('styles.css','utf8');
+         else if(req.url==='/app.js'){
+           const source=fs.readFileSync('main.ts','utf8');
+           if(/\b(?:import|export)\b/.test(source))throw Error();
+           const mod=await instance.transformRequest('/main.ts?t='+Date.now());
+           text=mod.code;
+         }else {res.writeHead(404).end();return;}
+         res.end(text);
+       }catch{res.writeHead(500).end();}
+     });
+   }}]});
+ await server.listen();
+ fs.writeFileSync('.rivytt-preview.log','Vite ready on private loopback\n');
+}
 async function bridge(){
  let raw='';
  for await(const part of process.stdin)raw+=part;
@@ -52,22 +89,33 @@ async function bridge(){
    console.log(JSON.stringify({logs,bundle:{'index.html':html,'styles.css':css,'app.js':js}}));
  }catch{console.log(JSON.stringify({logs}));}
 }
-export async function developmentCommand(session,{action,route,body}){
+export async function developmentCommand(session,input){
+ const {action,route,body}=input;
  const exec=(args,script,input)=>terminalExec(session.id,args,script,session.controller.signal,input);
  if(action==='term-dev-start'){
    if(session.development)throw Error('Server already started.');
+   await exec([],"const s=require('node:net').createServer();s.on('error',()=>process.exit(1));s.listen(4173,'127.0.0.1',()=>s.close())").catch(()=>{throw Error('Private port 4173 already occupied. Stop the conflicting process.');});
+   if(session.vite){
+     if(session.vite.lock!==lockDigest)throw Error('Vite dependency lock changed.');
+     const archives=await viteCache(session.vite.directory,session.controller.signal);
+     await exec(['-i'],'('+install.toString()+')()',JSON.stringify(archives));
+     await exec(['-d'],'('+viteServer.toString()+')()');
+   }else await exec(['-d'],'('+supervise.toString()+')()');
    session.development=true;
-   await exec(['-d'],'('+supervise.toString()+')()');
    return true;
  }
+ if(session.development&&action==='term-dev-tree')return tree(session);
+ if(session.development&&action==='term-dev-save')return tree(session,input);
  if(!session.development||action!=='term-dev-read')throw Error('No private server running.');
  if(route!==undefined&&(!/^\/api\/[a-zA-Z0-9_-]{1,64}$/.test(route)||typeof route!=='string'))throw Error('Unsupported private endpoint.');
  if(body!==undefined&&(!route||typeof body!=='string'||Buffer.byteLength(body)>8192))throw Error('Invalid private request.');
  if(session.reading>=4)throw Error('Too many preview requests.');
  session.reading=(session.reading||0)+1;
  try{
+   const before=!route&&await tree(session);
    const result=JSON.parse(await exec(['-i'],'('+bridge.toString()+')().catch(()=>process.exit(1))',JSON.stringify({route,body})));
    if(route)return result.body;
-   return {bundle:result.bundle,logs:redact(result.logs).replace(/[\x00-\x09\x0b-\x1f\x7f]/g,'').slice(-1500)};
+   if((await tree(session)).revision!==before.revision)throw Error('Revision changed during preview.');
+   return {revision:before.revision,bundle:result.bundle,logs:redact(result.logs).replace(/[\x00-\x09\x0b-\x1f\x7f]/g,'').slice(-1500)};
  }finally{session.reading--;}
 }
