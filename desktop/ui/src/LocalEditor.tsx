@@ -2,14 +2,23 @@ import React,{useEffect,useState} from 'react';
 import type {ContextRange,Conversation,Repository} from './types';
 
 type BufferEntry={path:string;fileHash:string;original:string;after:string};
-type Props={initial:ContextRange;repo:Repository;read:(path:string)=>Promise<ContextRange>;
+type Props={task:string;initial:ContextRange;repo:Repository;read:(path:string)=>Promise<ContextRange>;
   review:(check:string,edits:Pick<BufferEntry,'path'|'after'|'fileHash'>[])=>Promise<Conversation>;
   lock:(locked:boolean)=>void;close:()=>void;sharing:()=>void};
-export function LocalEditor({initial,repo,read,review,lock,close,sharing}:Props){
+export function LocalEditor({task,initial,repo,read,review,lock,close,sharing}:Props){
  const [buffers,setBuffers]=useState<BufferEntry[]>([]),[active,setActive]=useState(0);
- const [split,setSplit]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const layoutKey='rivytt-editor-layout:'+task;
+ const [ratio,setRatio]=useState(()=>Math.max(20,Math.min(80,Number(localStorage.getItem(layoutKey))||50)));
+ const [reference,setReference]=useState(-1);
+ const [split,setSplit]=useState(localStorage.getItem(layoutKey+'-split')!=='off'),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [check,setCheck]=useState(repo.checks.length===1?repo.checks[0]:'');
  const current=buffers[active],changed=buffers.filter(b=>b.original!==b.after);
+ const pinned=buffers[reference];
+ const paired=pinned&&pinned!==current;
+ useEffect(()=>{
+   localStorage.setItem(layoutKey,String(ratio));
+   localStorage.setItem(layoutKey+'-split',split?'on':'off');
+ },[layoutKey,ratio,split]);
  const locked=busy||changed.length>0;
  useEffect(()=>{lock(locked);return ()=>lock(false);},[locked,lock]);
  useEffect(()=>{
@@ -41,8 +50,13 @@ export function LocalEditor({initial,repo,read,review,lock,close,sharing}:Props)
    <button disabled={busy} onClick={sharing}>Review sharing permissions</button></>:<>
    <div className="editor-tabs">{buffers.map((b,i)=><button key={b.path} aria-pressed={active===i} disabled={busy} onClick={()=>setActive(i)}>{b.path}{b.after!==b.original?' •':''}</button>)}
    <select aria-label="Open another file" disabled={busy||buffers.length>=8} value="" onChange={e=>void open(e.target.value)}><option value="">Open file…</option>{repo.files.map(p=><option key={p}>{p}</option>)}</select>
-   <button aria-pressed={split} onClick={()=>setSplit(!split)}>Compare original</button></div>
-   <div className="editor-panes">{split&&<pre tabIndex={0} aria-label="Original source">{current.original}</pre>}
+   <button aria-pressed={split} onClick={()=>setSplit(!split)}>Compare original</button>
+   {buffers.length>1&&<select aria-label="Reference pane" value={reference} onChange={e=>setReference(Number(e.target.value))}>
+    <option value={-1}>No reference file</option>{buffers.map((b,i)=><option key={b.path} value={i}>{b.path}</option>)}</select>}
+   {(split||paired)&&<label>Pane width <input type="range" aria-label="Editor width" min={20} max={80} value={ratio} onChange={e=>setRatio(Number(e.target.value))}/></label>}</div>
+   <div className="editor-panes" style={{'--edit-weight':ratio,'--read-weight':(100-ratio)/(paired&&split?2:1)} as React.CSSProperties}>
+    {paired&&<pre tabIndex={0} aria-label={'Reference '+pinned.path}><strong>{pinned.path} · reference</strong>{'\n'}{pinned.after}</pre>}
+    {split&&<pre tabIndex={0} aria-label="Original source"><strong>{current.path} · original</strong>{'\n'}{current.original}</pre>}
     <textarea key={current.path} aria-label={'Edit '+current.path} spellCheck={false} disabled={busy} value={current.after} onChange={e=>{
       const value=e.target.value.replace(/\r?\n/g,current.original.includes('\r\n')?'\r\n':'\n');
       setBuffers(buffers.map((b,i)=>i===active?{...b,after:value}:b));

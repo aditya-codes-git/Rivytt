@@ -217,3 +217,8 @@ details[open]>summary::before{transform:translateY(-65%) rotate(135deg)}
 .commands small{color:var(--muted)}
 .commands button[aria-pressed=true],.mode-hint{background:var(--raised);color:var(--ink)}
 .composer-shell .mode-hint{margin:8px 10px 0;min-height:26px;font-size:12px}
+.local-editor .editor-panes>pre{flex:var(--read-weight) 1 0;min-width:min(175px,100%)}
+.local-editor .editor-panes>textarea{flex:var(--edit-weight) 1 0;min-width:min(220px,100%);resize:vertical}
+.local-editor .editor-tabs label{display:flex;align-items:center;gap:6px}
+.local-editor .editor-tabs input[type=range]{width:96px;padding:0}
+.local-editor .editor-tabs select{max-width:100%}

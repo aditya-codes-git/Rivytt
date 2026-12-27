@@ -42,6 +42,17 @@ module.exports=async({window,dialog,wait,evaluate,id,smokeFile})=>{
  await evaluate(`(()=>{const field=document.querySelector(".editor-panes textarea");
  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(field,"module.exports = year => year % 4 === 0;");
  field.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+ const select=async(label,value)=>evaluate(`(()=>{const field=document.querySelector('select[aria-label="${label}"]');field.value="${value}";field.dispatchEvent(new Event("change",{bubbles:true}));return true})()`);
+ await select('Open another file','reference.cjs');
+ await wait("document.querySelector('.editor-panes textarea')?.value.includes('pane check')");
+ await select('Reference pane',0);
+ await wait("document.querySelectorAll('.editor-panes pre').length===2");
+ const width=await evaluate("document.querySelector('.editor-panes textarea').offsetWidth");
+ await evaluate(`(()=>{const input=document.querySelector('input[aria-label="Editor width"]');
+ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"30");
+ input.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+ await wait("document.querySelector('.editor-panes textarea').offsetWidth<"+width);
+ await wait("localStorage.getItem('rivytt-editor-layout:"+id+"')==='30'");
  await capture('editor');await button('Review changes (1)');await wait('!!document.querySelector(".plan-card")');
  return {toggle,terminal:true,localDraft:true};
 };
