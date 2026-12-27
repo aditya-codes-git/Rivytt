@@ -1,0 +1,306 @@
+[
+  {
+    "provider": "codex",
+    "mode": "core",
+    "at": "2026-12-27T00:00:33.337Z",
+    "events": [
+      [
+        "worker-ready",
+        462
+      ],
+      [
+        "context-ready",
+        462
+      ],
+      [
+        "auth-start",
+        463
+      ],
+      [
+        "auth-ready",
+        2584
+      ],
+      [
+        "provider-start",
+        2585
+      ],
+      [
+        "provider-first-frame",
+        3120
+      ],
+      [
+        "provider-complete",
+        15354
+      ],
+      [
+        "response-validated",
+        16971
+      ]
+    ],
+    "checks": 0,
+    "passed": true,
+    "ms": 16990
+  },
+  {
+    "provider": "codex",
+    "mode": "adapter",
+    "at": "2026-12-27T00:00:50.329Z",
+    "events": [
+      [
+        "auth-start",
+        4
+      ],
+      [
+        "auth-ready",
+        1898
+      ],
+      [
+        "provider-start",
+        1899
+      ],
+      [
+        "provider-first-frame",
+        2284
+      ],
+      [
+        "provider-complete",
+        12494
+      ],
+      [
+        "response-validated",
+        14330
+      ]
+    ],
+    "checks": 0,
+    "passed": true,
+    "ms": 14331
+  },
+  {
+    "provider": "codex",
+    "mode": "adapter",
+    "at": "2026-12-27T00:01:04.661Z",
+    "events": [
+      [
+        "auth-start",
+        2
+      ],
+      [
+        "auth-ready",
+        1832
+      ],
+      [
+        "provider-start",
+        1833
+      ],
+      [
+        "provider-first-frame",
+        2392
+      ],
+      [
+        "provider-complete",
+        11221
+      ],
+      [
+        "response-validated",
+        12978
+      ]
+    ],
+    "checks": 0,
+    "passed": true,
+    "ms": 12979
+  },
+  {
+    "provider": "codex",
+    "mode": "core",
+    "at": "2026-12-27T00:01:17.642Z",
+    "events": [
+      [
+        "worker-ready",
+        277
+      ],
+      [
+        "context-ready",
+        277
+      ],
+      [
+        "auth-start",
+        279
+      ],
+      [
+        "auth-ready",
+        2178
+      ],
+      [
+        "provider-start",
+        2180
+      ],
+      [
+        "provider-first-frame",
+        2774
+      ],
+      [
+        "provider-complete",
+        10375
+      ],
+      [
+        "response-validated",
+        12009
+      ]
+    ],
+    "checks": 0,
+    "passed": true,
+    "ms": 12016
+  },
+  {
+    "provider": "antigravity",
+    "mode": "adapter",
+    "at": "2026-12-27T00:01:29.659Z",
+    "events": [
+      [
+        "auth-start",
+        2
+      ],
+      [
+        "auth-ready",
+        431
+      ],
+      [
+        "provider-start",
+        434
+      ],
+      [
+        "provider-first-frame",
+        7230
+      ],
+      [
+        "provider-complete",
+        14408
+      ],
+      [
+        "response-validated",
+        14963
+      ]
+    ],
+    "checks": 0,
+    "passed": true,
+    "ms": 14991
+  },
+  {
+    "provider": "antigravity",
+    "mode": "core",
+    "at": "2026-12-27T00:01:44.650Z",
+    "events": [
+      [
+        "worker-ready",
+        416
+      ],
+      [
+        "context-ready",
+        416
+      ],
+      [
+        "auth-start",
+        417
+      ],
+      [
+        "auth-ready",
+        869
+      ],
+      [
+        "provider-start",
+        870
+      ],
+      [
+        "provider-first-frame",
+        7613
+      ],
+      [
+        "provider-complete",
+        16467
+      ],
+      [
+        "response-validated",
+        16961
+      ]
+    ],
+    "checks": 0,
+    "passed": true,
+    "ms": 16998
+  },
+  {
+    "provider": "antigravity",
+    "mode": "core",
+    "at": "2026-12-27T00:02:01.649Z",
+    "events": [
+      [
+        "worker-ready",
+        275
+      ],
+      [
+        "context-ready",
+        275
+      ],
+      [
+        "auth-start",
+        276
+      ],
+      [
+        "auth-ready",
+        696
+      ],
+      [
+        "provider-start",
+        699
+      ],
+      [
+        "provider-first-frame",
+        7363
+      ],
+      [
+        "provider-complete",
+        17833
+      ],
+      [
+        "response-validated",
+        18326
+      ]
+    ],
+    "checks": 0,
+    "passed": true,
+    "ms": 18370
+  },
+  {
+    "provider": "antigravity",
+    "mode": "adapter",
+    "at": "2026-12-27T00:02:20.019Z",
+    "events": [
+      [
+        "auth-start",
+        1
+      ],
+      [
+        "auth-ready",
+        518
+      ],
+      [
+        "provider-start",
+        519
+      ],
+      [
+        "provider-first-frame",
+        7243
+      ],
+      [
+        "provider-complete",
+        15426
+      ],
+      [
+        "response-validated",
+        15944
+      ]
+    ],
+    "checks": 0,
+    "passed": true,
+    "ms": 15994
+  }
+]

@@ -25,3 +25,14 @@ Samples are too sparse for a speed ranking, confidence interval, p95 or a claim 
 Use a fresh explicit quota authorization before rerunning. test/live-date.mjs uses RIVYTT_LIVE_DATE set to codex or antigravity and can request up to three repair candidates. test/live-paired.mjs uses RIVYTT_LIVE_PILOT set to paired-calendar for up to three requests each or core-calendar for two each. Reserve the worst case across scripts, including retries. Stop on account errors. The six-request pilot fit because each repair passed on the first attempt. Only use the disposable inputs these scripts create.
 
 Ignored local evidence directories under .desktop are live-date-ldRmh6, live-date-iD5ekf, paired-rxNIIO and paired-2h15GG. The Core timing samples come from operation-timing.json. Their clock starts at broker entry. Other events use elapsed time from the fixture launch or the corresponding chat call.
+
+## R5 matched rerun
+
+[Eight live observations](r5-live.json) on the internal.6 broker, using Node 26.13.0. The user approved a fresh benchmark. The run capped each subscription at four calls. Two synthetic leap-year questions per provider, one direct and one supervised call per question. Codex ran Core first on the first pair. Google ran direct first. Both reversed order for the second pair and reused the Core process, with independent CLI turns. No retries, API keys, repository files or fallback. All eight answers passed. The cap is spent.
+
+| Subscription | Direct ms, pair 1 / 2 | Core ms, pair 1 / 2 | Direct median | Core median |
+|---|---|---|---:|---:|
+| ChatGPT via Codex | 14331 / 12979 | 16990 / 12016 | 13655 | 14503 |
+| Google via Antigravity | 14991 / 15994 | 16998 / 18370 | 15492.5 | 17684 |
+
+Core worker readiness took 275–462 ms. First protocol frames arrived 535–594 ms after Codex launch and 6664–6743 ms after Google launch in Core. These buffered calls measured validation and completion, without native thread reuse or renderer paint. Pair differences include provider variability. Two samples per path cannot establish a useful distribution-free 95% median interval or p95. No ranking or B2 pass inferred. Reproduction requires fresh authorization for RIVYTT_LIVE_PILOT=r5-matched with test/live-paired.mjs.
