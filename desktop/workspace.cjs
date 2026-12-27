@@ -530,7 +530,7 @@ module.exports = function workspace(services) {
       }
       if(input.mode==='ask'&&!auto&&row.contextRequired&&!row.contextGrant)throw Error('Review and approve discussion context, or approve an empty selection.');
       if(input.mode==='ask'&&row.contextGrant&&(row.contextGrant.recipient.id!==input.profile||row.contextGrant.recipient.generation!==recipient?.generation))throw Error('Approve context for the selected account');
-      if (['plan','repair'].includes(input.mode) && (!row.selection.checks.length || !(row.selection.writePaths.length || row.selection.newPaths.length))) {
+      if (!auto?.proposed&&['plan','repair'].includes(input.mode) && (!row.selection.checks.length || !(row.selection.writePaths.length || row.selection.newPaths.length))) {
         const match=await operation({action:'context-suggestion',repository:row.project,goal:input.text,excluded:row.contextExcluded});
         return {...view(row),contextSuggestion:match.selection||match,discovery:match.discovery};
       }
@@ -589,9 +589,9 @@ module.exports = function workspace(services) {
           return operation(request,options);
         },input.requestId);
         if (input.mode === 'ask') {
-          const packet=historyPacket(row,recipient,contextKey,user.id);pending.contextReceipt=row.contextGrant;
+          const packet=historyPacket(row,recipient,contextKey,user.id);pending.contextReceipt=auto?.manifest||row.contextGrant;
           const result = await dispatch({ action: 'chat',sessionId:row.id,model:input.model,effort:input.effort,native:input.native!==false, traceId:input.requestId, repository: row.importedScheduler ? undefined : row.project,
-            name: row.name, messages:packet.messages,historyBudget:packet.budget, selection:auto||row.contextRequired?{readPaths:[],writePaths:[]}:row.selection,profile,contextManifest:row.contextGrant,recipient,contextGeneration:createHash('sha256').update(JSON.stringify([input.profile,contextKey])).digest('hex'),
+            name: row.name, messages:packet.messages,historyBudget:packet.budget, selection:auto||row.contextRequired?{readPaths:[],writePaths:[]}:row.selection,profile,contextManifest:pending.contextReceipt,recipient,contextGeneration:createHash('sha256').update(JSON.stringify([input.profile,contextKey])).digest('hex'),
             brief: { currentPlan: [],...(auto&&{instruction:auto.criterion}) },
             execution });
           if(turn.cancelled)throw new Error('Request interrupted');
@@ -608,9 +608,10 @@ module.exports = function workspace(services) {
           const previousGoal=row.pendingGoalRecipient===recipient?.generation?row.pendingGoal:undefined;
           const goal = previousGoal ? previousGoal + '\nClarification: ' + input.text.trim() : input.text.trim();
           if (goal.length > 4096) throw new Error('Combined request exceeds 4096 characters. Start a focused new task.');
-          const result = await dispatch({ action: 'draft', traceId:input.requestId, repository: row.project, goal, selection: row.selection,
-            profile,recipient,partner,lead,recipe,repair:input.mode==='repair'||!!recipe,excluded:row.contextExcluded,executionGrant:row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template });
+          const result = await dispatch({ action: 'draft', traceId:input.requestId, repository: row.project, goal, selection: auto?.proposed?.selection||row.selection,
+            profile,recipient,partner,lead,recipe,repair:input.mode==='repair'||!!recipe,excluded:row.contextExcluded,executionGrant:auto?.proposed?.grant||row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template });
           if(turn.cancelled)throw new Error('Request interrupted');
+          if(auto?.proposed){checkGoal();row.selection=auto.proposed.selection;row.executionGrant=auto.proposed.grant;}
           if(lead)delete row.leadCheckpoint;
           row.revision++; row.draft = { ...result, hash: digest(result.file) };
           pending.plan = { base: result.base, plan: result.plan, intents: result.intents, questions: result.questions };

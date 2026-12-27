@@ -38,16 +38,13 @@ function resolveGoal(row,input,profiles,recipientFor){
   if(grant&&(grant.recipient.id!==profile||grant.recipient.generation!==recipient.generation))
     return block('Account changed. Review the project context for this recipient.');
   if(edit&&(row.run||row.pendingGoal))return block('Finish the current run or clarification in manual mode, or start a new task.');
-  if(edit&&!grant&&!/\b(?:web|browser|html|website|landing page|portfolio|app|page|game)\b/i.test(input.text))
-    return block('Select editable files and an independent Node check in Context, then try again.');
-  if(edit&&!grant&&/\b(?:database|backend|server|api|react|vite|next\.?js|python|postgres|payment|native|mobile|full[- ]?stack|auth\w*)\b/i.test(input.text))
-    return block('This stack needs a specific runtime. Choose a supported manual starter.');
+  if(edit&&row.selection.allowDelete)return block('Clear deletion permission before using Auto.');
   if(edit&&grant&&(!row.selection.checks.length||!(row.selection.writePaths.length||row.selection.newPaths.length)))
     return block('Approve editable files and an independent Node check in Context.');
   const mode=edit?(grant?'plan':'build'):'ask';
   const paths=edit?[...(row.selection.readPaths||[]),...row.selection.writePaths,...row.selection.newPaths,...row.selection.checks]:
     [...new Set(grant?.ranges.map(r=>r.path)||[])];
-  const scope=hash([policyVersion,row.project,profile,recipient.generation,mode,grant||null,edit?row.selection:null,row.contextExcluded||[]]);
+  const scope=hash([policyVersion,row.project,profile,recipient.generation,mode,grant||null,edit?row.selection:null,row.contextExcluded||[],row.contextRevision||0,row.threadEpoch||'']);
   return {...result,profile,account:recipient.name,mode,scope,paths,recipient,
     checks:edit?(grant?row.selection.checks:['Browser starter structure and syntax']):[],
     constraint:edit?'Private proposal only. Apply separately.':'Read only. No tools or file changes.'};
@@ -91,24 +88,58 @@ function coordinator({core,profiles,approveGoal,operation},recipientFor){
     }
     if(!input.text.trim()||!(await import('../src/security.ts')).safeText(input.text))throw Error('Enter a request without credentials.');
     const epoch=epochs.get(project),goal=resolve(row,input);
-    const {recipient,scope,...brief}=goal;
+    const {recipient,scope:base,...brief}=goal;
+    let scope=base;
     if(input.action==='goal-preview')return brief;
     if(active.has(task))throw Error('A goal is already being reviewed.');
     active.add(task);
     const id=input.requestId,digest=hash([input.text,input.pin]);
     const check=()=>{
-      if(epochs.get(project)!==epoch||resolve(row,input).scope!==scope)throw Error('Goal scope changed. Review again.');
+      if(epochs.get(project)!==epoch||resolve(row,input).scope!==base)throw Error('Goal scope changed. Review again.');
     };
     try{
-      if(!brief.reason&&brief.mode==='build'&&!(await operation({action:'repository',repository:row.project})).empty)
-        brief.reason='Open an empty folder for a browser starter or approve existing files in Context.';
+      const repository=row.project,excluded=row.contextExcluded||[];
+      if(!brief.reason&&brief.mode==='build'){
+        const info=await operation({action:'repository',repository});
+        if(info.empty){
+          if(!/\b(web|browser|html|website|landing page|portfolio|app|page|game)\b/i.test(input.text)||
+             /\b(database|backend|server|api|react|vite|next\.?js|python|postgres|payment|native|mobile|full[- ]?stack|auth\w*)\b/i.test(input.text))
+            brief.reason='Specify a standalone browser app or choose a supported manual starter.';
+        }else if(info.discussionOnly||info.dirty||!info.checks?.length){
+          brief.reason='Use a clean snapshot with a Node check or review the project in manual mode.';
+        }else{
+          const {selection}=await operation({action:'context-suggestion',repository,goal:input.text,excluded});
+          if(!selection.checks.length||!selection.writePaths.length||selection.allowDelete||
+            selection.writePaths.some(path=>!selection.checks.some(test=>test.replace(/\.(test|spec)\.[cm]?js$/,'')===path.replace(/\.[^.]+$/,'')))){
+            brief.reason='No clear source and test match. Choose Plan change and review Context manually.';
+          }else{
+            const grant=await operation({action:'context-execution-approve',repository,selection,recipient});
+            goal.proposed={selection,grant};
+            goal.mode=brief.mode='plan';
+            brief.checks=selection.checks;
+            brief.paths=[...selection.writePaths,...selection.readPaths,...selection.checks];
+            scope=goal.scope=hash([base,grant]);
+          }
+        }
+      }
+      if(!brief.reason&&brief.mode==='ask'&&!row.contextGrant&&!row.contextRequired&&
+        /\b(project|repository|codebase|filter|files?|function|module|this app)\b/i.test(input.text)){
+        const suggestion=await operation({action:'context-suggest',repository,query:input.text,excluded});
+        const ranges=suggestion.ranges.slice(0,3);
+        if(ranges.length){
+          brief.paths=ranges.map(r=>r.path+' L'+r.startLine+'–'+r.endLine);
+          scope=goal.scope=hash([base,ranges.map(r=>[r.path,r.fileHash,r.rangeHash])]);
+          goal.ranges=ranges;
+        }
+      }
       let decision='blocked';
       if(!brief.reason){
         check();
         const rule=await call('goal-rule',{scope});
         const details=[row.project,brief.constraint,brief.criterion,
           'Shares the request, project name and same-scope history.',
-          brief.paths.length?'Approved paths: '+brief.paths.join(', '):'No project files.',
+          brief.paths.length?'Share these sources: '+brief.paths.join(', '):'No project files.',
+          goal.proposed?'Private edit targets: '+goal.proposed.selection.writePaths.join(', '):'',
           row.contextGrant?.note&&goal.mode==='ask'?'Includes the approved note.':'',
           'A saved decision applies only to this project, account, scope and route. Revoke it in Auto.'].filter(Boolean).join('\n');
         decision=rule?'reuse':await approveGoal('Allow '+goal.intent+' with '+goal.account+'?',details);
@@ -124,6 +155,7 @@ function coordinator({core,profiles,approveGoal,operation},recipientFor){
       if(brief.reason)return brief;
       let state='uncertain';
       try{
+        if(goal.ranges)goal.manifest=await operation({action:'context-approve',repository,input:{ranges:goal.ranges,excluded},recipient,revision:(row.contextRevision||0)+1});
         check();
         const conversation=await dispatch({action:'send',version:1,id:task,requestId:id,profile:goal.profile,
           mode:goal.mode,text:input.text.trim()},goal,check);

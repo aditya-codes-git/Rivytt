@@ -31,6 +31,7 @@ function setup(t,keys=['codex','antigravity']){
    approveGoal:async(...args)=>{reviews.push(args);return state.answer;},
    operation:async input=>{
      if(input.action==='repository')return {empty:true};
+     if(input.action==='context-suggest')return {ranges:[]};
      calls.push(input);
      if(input.action==='draft')return {questions:['Specify a page title.']};
      assert.equal(input.action,'chat');return {answer:'A useful answer.'};

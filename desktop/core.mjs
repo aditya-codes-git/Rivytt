@@ -10,6 +10,7 @@ const migration="CREATE TABLE effects(id TEXT PRIMARY KEY, task TEXT NOT NULL, a
 const checksum=createHash('sha256').update(migration).digest('hex');
 export function ledger(root){
  const db=new DatabaseSync(join(root,'desktop-effects.sqlite'));
+ let goalCommand;
  try{
   db.exec('PRAGMA busy_timeout=1000;PRAGMA synchronous=FULL;BEGIN IMMEDIATE');
   db.exec('CREATE TABLE IF NOT EXISTS versions(version INTEGER PRIMARY KEY,checksum TEXT NOT NULL) STRICT');
@@ -18,10 +19,9 @@ export function ledger(root){
    db.exec(migration);
    db.prepare('INSERT INTO versions VALUES(1,?)').run(checksum);
   }else if(versions.length!==1||versions[0].version!==1||versions[0].checksum!==checksum)throw Error('Unsupported desktop ledger migration');
-  db.exec("UPDATE effects SET state='unknown' WHERE state='dispatched';DELETE FROM effects WHERE state='intent';COMMIT");
+  goalCommand=goals.goalLedger(db);
+  db.exec("UPDATE goals_v1 SET state='uncertain' WHERE state='reserved'; UPDATE effects SET state='unknown' WHERE state='dispatched';DELETE FROM effects WHERE state='intent';COMMIT");
  }catch(error){db.close();throw error;}
- const goalCommand=goals.goalLedger(db);
- db.exec("UPDATE goals_v1 SET state='uncertain' WHERE state='reserved'");
  function apply(input){
   const {op,id,task,action}=input;
   if(op.startsWith('goal-'))return goalCommand(input);
