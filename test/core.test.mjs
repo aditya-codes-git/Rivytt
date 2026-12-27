@@ -169,3 +169,27 @@ test('Core loss during a provider call stops the helper and never replays the tu
  assert.equal(alive(),false);
  assert.equal(readFileSync(counter,'utf8'),'2');
 });
+
+test('ten alternating project batches preserve every outcome and recover the receipt view',{timeout:60000},async t=>{
+ const root=mkdtempSync(join(tmpdir(),'mixed-core-')),core=supervise(process.execPath,root);
+ t.after(()=>core.close());
+ const states=['first','second'];
+ await core.inspect(states[0]);
+ const start=performance.now();
+ for(let round=0;round<10;round++){
+   await Promise.all(Array.from({length:16},async(_,n)=>{
+     const task=states[n%2],key=round+'-'+n;
+     const value=await core.effect(task,'chat',async()=>key,key);
+     assert.equal(value,key);
+   }));
+ }
+ const elapsed=performance.now()-start;
+ const died=once(core.process,'close');core.process.kill();await died;
+ const restart=performance.now();
+ while(!core.process&&performance.now()-restart<1000)await delay(10);
+ const reconnect=performance.now();
+ for(const task of states)assert.deepEqual(await core.inspect(task),[]);
+ const recovered=performance.now()-reconnect;
+ assert.ok(recovered<1000,'Recovery projection exceeded one second after reconnect');
+ console.log('160 simulated effects ms, restart ms, projection ms',Math.round(elapsed),Math.round(reconnect-restart),Math.round(recovered));
+});
