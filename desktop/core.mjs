@@ -1,5 +1,6 @@
 import {terminals} from './terminal.mjs';
 import operations from './core-operations.cjs';
+import goals from './goals.cjs';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
@@ -19,7 +20,11 @@ export function ledger(root){
   }else if(versions.length!==1||versions[0].version!==1||versions[0].checksum!==checksum)throw Error('Unsupported desktop ledger migration');
   db.exec("UPDATE effects SET state='unknown' WHERE state='dispatched';DELETE FROM effects WHERE state='intent';COMMIT");
  }catch(error){db.close();throw error;}
- function apply({op,id,task,action}){
+ const goalCommand=goals.goalLedger(db);
+ db.exec("UPDATE goals_v1 SET state='uncertain' WHERE state='reserved'");
+ function apply(input){
+  const {op,id,task,action}=input;
+  if(op.startsWith('goal-'))return goalCommand(input);
   if(op==='inspect')return db.prepare("SELECT action,at FROM effects WHERE task=? AND state='unknown' ORDER BY at DESC LIMIT 12").all(task);
   if(op==='intent'){
    db.prepare("INSERT INTO effects VALUES(?,?,?,'intent',?)").run(id,task,action,Date.now());return true;

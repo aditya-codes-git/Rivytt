@@ -222,6 +222,27 @@ export type WorkspaceCommand = {
   "branch"?: string;
   "comment"?: string;
   "stamp"?: string;
+} | {
+  "version": 1;
+  "id": string;
+  "action": "goal-submit";
+  "requestId": string;
+  "text": string;
+  "pin"?: string;
+} | {
+  "version": 1;
+  "id": string;
+  "action": "goal-preview";
+  "text": string;
+  "pin"?: string;
+} | {
+  "version": 1;
+  "id": string;
+  "action": "goal-history";
+} | {
+  "version": 1;
+  "id": string;
+  "action": "goal-revoke";
 };
 export type TurnCommand = Extract<WorkspaceCommand, {action: "send" | "reset-thread" | "interrupt" | "provider-capabilities"}>;
 export type CheckCommand = Extract<WorkspaceCommand, {action: "check-review" | "check-run" | "check-stop"}>;

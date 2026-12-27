@@ -230,3 +230,9 @@ details[open]>summary::before{transform:translateY(-65%) rotate(135deg)}
 .inventory-heading strong,.workspace-file-list .summary-file span{overflow-wrap:anywhere;min-width:0}
 .inventory-heading button{flex:none;font-size:11px}
 .task-files select{display:block;width:100%;min-width:0;max-width:100%;margin-top:6px;font-size:12px}
+.auto-goal{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;font-size:12px;line-height:1.5;color:var(--muted);padding:6px 2px;max-height:22vh;overflow:auto;overflow-wrap:anywhere}
+.auto-goal>div{flex:1 1 220px}
+.auto-goal details[open]{flex-basis:100%}
+.auto-goal summary{cursor:pointer}
+.auto-goal article{border-top:1px solid var(--line);padding:8px 0}
+.auto-goal p{margin:4px 0}

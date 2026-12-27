@@ -71,7 +71,7 @@ module.exports=function supervise(node,directory,onCrash=()=>{}){
     await request({op:'settled',task,id});
     return value;
   }
-  return {effect,hosts,execute:(message,options={})=>request({op:'execute',message},options),
+  return {effect,hosts,goal:request,execute:(message,options={})=>request({op:'execute',message},options),
     retire(sessionId){if(child?.connected)child.send({op:'retire',sessionId},()=>{});},
     inspect:task=>request({op:'inspect',task}),close(){closing=true;clearTimeout(backoff);if(child?.connected)child.disconnect();},get process(){return child;}};
 };

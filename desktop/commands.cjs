@@ -24,6 +24,7 @@ function validateCommand(input) {
   if (!schema) return input;
   if (schema && (input.action.startsWith('term-')||input.action.startsWith('check-')||['dev','github','reset-thread','fork','queue','local-draft','review-draft'].includes(input.action)) && input.version !== 1) throw Error('Invalid check version');
   const legacy = input.version === undefined;
+  if(legacy&&input.action.startsWith('goal-'))throw Error('Missing goal command version');
   // Preserve the original validation order for callers predating context command schemas.
   if (legacy && (input.action === 'context' || input.action.startsWith('context-'))) return input;
   const command = { ...input, version: legacy ? 1 : input.version };

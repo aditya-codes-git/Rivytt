@@ -58,7 +58,8 @@ module.exports = function workspace(services) {
     const context=grant?{id:grant.id,revision:grant.revision,recipient:{id:grant.recipient.id,name:grant.recipient.name},ranges:grant.ranges,bytes:grant.bytes,note:grant.note}:undefined;
     return { ...conversations.public(row),context,sourceEpoch:epoch,viewSequence:sequence, folderMode: Boolean(row.folderRun || row.projectKind === 'folder'), folderApplication, busy: busy.has(row.id) };
   };
-  return async (input) => {
+  const goals=require('./goals.cjs').coordinator(services,recipientFor);
+  return async function handle(input,auto,checkGoal) {
     input = validateCommand(input);
     const { action } = input;
     if (action === 'list') return conversations.list();
@@ -83,6 +84,10 @@ module.exports = function workspace(services) {
       return view(row);
     }
     const row = conversations.get(input.id);
+    if(action.startsWith('goal-')){
+      if(action==='goal-submit'&&(busy.has(row.id)||preparing.has(row.id)||projectBusy.has(row.project)))throw Error('Wait for the current operation.');
+      return goals(row,input,handle);
+    }
     if(action==='queue'||action==='fork'){
       let origin;
       if(action==='queue'&&input.change==='add'&&(input.turnId||turns.has(row.id)&&row.messages.at(-1)?.delivery)){
@@ -523,7 +528,7 @@ module.exports = function workspace(services) {
           row.selection=selection;row.executionGrant=grant;row.revision++;delete row.contextSuggestion;
         }
       }
-      if(input.mode==='ask'&&row.contextRequired&&!row.contextGrant)throw Error('Review and approve discussion context, or approve an empty selection.');
+      if(input.mode==='ask'&&!auto&&row.contextRequired&&!row.contextGrant)throw Error('Review and approve discussion context, or approve an empty selection.');
       if(input.mode==='ask'&&row.contextGrant&&(row.contextGrant.recipient.id!==input.profile||row.contextGrant.recipient.generation!==recipient?.generation))throw Error('Approve context for the selected account');
       if (['plan','repair'].includes(input.mode) && (!row.selection.checks.length || !(row.selection.writePaths.length || row.selection.newPaths.length))) {
         const match=await operation({action:'context-suggestion',repository:row.project,goal:input.text,excluded:row.contextExcluded});
@@ -555,16 +560,17 @@ module.exports = function workspace(services) {
       }};
       let pending;
       try {
-        const execution = input.mode === 'ask' && row.run ? await runtime(row, '') : undefined;
+        const execution = !auto && input.mode === 'ask' && row.run ? await runtime(row, '') : undefined;
         if(turn.cancelled)throw new Error('Request interrupted');
         if (row.importedScheduler && execution?.localOnly) throw new Error('This run is local-only. Cloud conversation is disabled for its context.');
         if(lead)row.leadCheckpoint=lead.checkpoint;
         else if(input.mode!=='ask')delete row.leadCheckpoint;
+        checkGoal?.();
         row.draft = input.mode !== 'ask' ? undefined : row.draft;
         if(row.messages.length>998)throw Error('Start a new conversation to continue this project');
         const user=conversations.message(row, 'user', input.text.trim(), 'text', input.requestId);
         if(correction){row.queue=row.queue.filter(item=>item!==correction);row.queueRevision++;}
-        const contextKey=partner?'split:'+input.requestId:input.mode==='ask'?chatKey(row):'execution:'+createHash('sha256').update(JSON.stringify(row.executionGrant||'none')).digest('hex');
+        const contextKey=auto?'goal:'+auto.scope+':'+auto.intent+':'+(row.threadEpoch||''):partner?'split:'+input.requestId:input.mode==='ask'?chatKey(row):'execution:'+createHash('sha256').update(JSON.stringify(row.executionGrant||'none')).digest('hex');
         user.commandDigest=commandDigest;
         user.recipientId=recipient?.id;user.recipientGeneration=recipient?.generation;user.contextKey=contextKey;
         if (row.title === 'New task') row.title = input.text.trim().slice(0, 100);
@@ -575,6 +581,7 @@ module.exports = function workspace(services) {
         pending.accountName=row.turn.accountName;
         pending.recipientId=recipient?.id;pending.recipientGeneration=recipient?.generation;pending.contextKey=contextKey;
         const dispatch=request=>effect(row,request.action,()=>{
+          checkGoal?.();
           if(turn.cancelled||turns.get(row.id)!==turn)throw Error('Request interrupted before dispatch');
           if(recipient&&(!profiles()[input.profile]||recipientFor(input.profile,profiles()[input.profile]).generation!==recipient.generation))
             throw Error('Account changed before dispatch.');
@@ -584,8 +591,8 @@ module.exports = function workspace(services) {
         if (input.mode === 'ask') {
           const packet=historyPacket(row,recipient,contextKey,user.id);pending.contextReceipt=row.contextGrant;
           const result = await dispatch({ action: 'chat',sessionId:row.id,model:input.model,effort:input.effort,native:input.native!==false, traceId:input.requestId, repository: row.importedScheduler ? undefined : row.project,
-            name: row.name, messages:packet.messages,historyBudget:packet.budget, selection:row.contextRequired?{readPaths:[],writePaths:[]}:row.selection,profile,contextManifest:row.contextGrant,recipient,contextGeneration:createHash('sha256').update(JSON.stringify([input.profile,contextKey])).digest('hex'),
-            brief: { currentPlan: [] },
+            name: row.name, messages:packet.messages,historyBudget:packet.budget, selection:auto||row.contextRequired?{readPaths:[],writePaths:[]}:row.selection,profile,contextManifest:row.contextGrant,recipient,contextGeneration:createHash('sha256').update(JSON.stringify([input.profile,contextKey])).digest('hex'),
+            brief: { currentPlan: [],...(auto&&{instruction:auto.criterion}) },
             execution });
           if(turn.cancelled)throw new Error('Request interrupted');
           if(!profiles()[input.profile]||recipientFor(input.profile,profiles()[input.profile]).generation!==recipient.generation){

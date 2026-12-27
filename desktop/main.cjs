@@ -206,6 +206,11 @@ function registerDesktopActions() {
     });return {state:current.state};
   });
   const workspace = createWorkspace({ core, conversations, runStore, operation, open, profiles: () => profiles,
+    approveGoal:async (brief,detail)=>{
+      const buttons=['Allow once','Allow up to 5 requests · 1 hour','Cancel'];
+      const result=await dialog.showMessageBox(window,{type:'question',message:brief,detail,buttons,defaultId:2,cancelId:2});
+      return ['once','remember','cancel'][result.response];
+    },
     retireContext:id=>core.retire(id),
     onChange:id=>{if(!window.isDestroyed())window.webContents.send('desktop:conversation-changed',id);},
     previewApp: (bundle,attach,log,api,hidden) => previewService.previewApp(BrowserWindow,bundle,false,attach,log,api,hidden),

@@ -1,0 +1,136 @@
+const {createHash}=require('node:crypto');
+const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const policyVersion=1;
+
+function classify(raw){
+  const text=raw.toLowerCase().normalize('NFKC').replace(/[’‘]/g,"'").replace(/\s+/g,' ').trim();
+  const forbidden=/\b(?:no (?:file |code )?(?:edits?|changes?|writes?|code|coding|implementation)|(?:don't|dont|do not|never|without|avoid|stop|not yet|no need to)\b|read[ -]only|(?:discuss|explain|analysis|review|plan|advice|suggestions?) only|just (?:tell|explain|discuss|review))\b/.test(text);
+  const local=/\b(?:offline only|local[- ]only|no (?:cloud|providers?|models?|ai|network)|(?:don't|do not|dont|never) (?:send|share|upload|use))\b/.test(text);
+  const plan=/\b(?:plan(?:ning)?|roadmap|architecture|propose|design document|outline|strategy|steps to)\b/.test(text);
+  const question=/^(?:please )?(?:what|how|why|when|where|is|does|explain|discuss|review|summari[sz]e|describe|tell me|compare|show me|inspect|analyse|analyze|can you explain)\b/.test(text);
+  const destructive=/\b(?:delet\w*|remove|wipe|drop|purge|destroy|reset|overwrite|discard|uninstall|deploy|publish|push|commit|merge|force|clean up|credentials?|secrets?)\b/.test(text);
+  const change=/\b(?:build|make|create|add|implement|repair|fix|update|change|write|replace|modify|refactor|rename|generate|develop|correct|scaffold)\b/.test(text);
+  const blocked=reason=>({intent:'blocked',reason,criterion:'Clarify the request before dispatch.'});
+  if(local)return blocked('This request restricts disclosure. Auto cannot send it to a subscription.');
+  if(destructive&&!forbidden&&!plan&&(!question||change))return blocked('Specify the exact target and review destructive or external actions manually.');
+  if(plan&&!question)return {intent:'plan',criterion:'Return an ordered plan with validation steps. No edits.'};
+  if(forbidden||question||!change&&text.endsWith('?'))return {intent:'ask',criterion:'Answer from available evidence. No edits.'};
+  if(!change||/^(?:fix|change|make|update|do|build|add) (?:it|this|that|stuff)(?: better)?[.!]?$/.test(text))
+    return blocked('What should change, and how should the result behave?');
+  return {intent:'change',criterion:'Prepare a private candidate. Independent checks and review required before application.'};
+}
+
+function resolveGoal(row,input,profiles,recipientFor){
+  const result=classify(input.text);
+  const block=reason=>({...result,reason});
+  if(result.reason)return result;
+  if(row.importedScheduler)return block('Open a local project for Auto.');
+  const edit=result.intent==='change';
+  const grant=edit?row.executionGrant:row.contextGrant;
+  const all=Object.keys(profiles).filter(key=>profiles[key]?.account&&['codex','antigravity'].includes(profiles[key].provider||'codex'));
+  const requested=input.text.match(/\b(?:use|via|with|using|send to)\s+(?:only\s+)?(antigravity|google|chatgpt|codex)\b/i)?.[1];
+  const provider=requested&&(/^(google|antigravity)$/i.test(requested)?'antigravity':'codex');
+  const eligible=provider?all.filter(k=>(profiles[k].provider||'codex')===provider):all;
+  const profile=input.pin||grant?.recipient?.id||eligible[0];
+  if(provider&&!eligible.includes(profile))return block('Requested provider unavailable or conflicts with the selected account.');
+  if(!all.includes(profile))return block('Connect the selected Google or ChatGPT account, or choose another account.');
+  const recipient=recipientFor(profile,profiles[profile]);
+  if(grant&&(grant.recipient.id!==profile||grant.recipient.generation!==recipient.generation))
+    return block('Account changed. Review the project context for this recipient.');
+  if(edit&&(row.run||row.pendingGoal))return block('Finish the current run or clarification in manual mode, or start a new task.');
+  if(edit&&!grant&&!/\b(?:web|browser|html|website|landing page|portfolio|app|page|game)\b/i.test(input.text))
+    return block('Select editable files and an independent Node check in Context, then try again.');
+  if(edit&&!grant&&/\b(?:database|backend|server|api|react|vite|next\.?js|python|postgres|payment|native|mobile|full[- ]?stack|auth\w*)\b/i.test(input.text))
+    return block('This stack needs a specific runtime. Choose a supported manual starter.');
+  if(edit&&grant&&(!row.selection.checks.length||!(row.selection.writePaths.length||row.selection.newPaths.length)))
+    return block('Approve editable files and an independent Node check in Context.');
+  const mode=edit?(grant?'plan':'build'):'ask';
+  const paths=edit?[...(row.selection.readPaths||[]),...row.selection.writePaths,...row.selection.newPaths,...row.selection.checks]:
+    [...new Set(grant?.ranges.map(r=>r.path)||[])];
+  const scope=hash([policyVersion,row.project,profile,recipient.generation,mode,grant||null,edit?row.selection:null,row.contextExcluded||[]]);
+  return {...result,profile,account:recipient.name,mode,scope,paths,recipient,
+    checks:edit?(grant?row.selection.checks:['Browser starter structure and syntax']):[],
+    constraint:edit?'Private proposal only. Apply separately.':'Read only. No tools or file changes.'};
+}
+
+function goalLedger(db){
+  db.exec("CREATE TABLE IF NOT EXISTS goals_v1 (task TEXT NOT NULL,id TEXT NOT NULL,digest TEXT NOT NULL,revision INTEGER NOT NULL,summary TEXT NOT NULL,state TEXT NOT NULL,PRIMARY KEY(task,id),UNIQUE(task,revision)) STRICT; CREATE TABLE IF NOT EXISTS goal_grants_v1 (project TEXT PRIMARY KEY,scope TEXT NOT NULL,expires INTEGER NOT NULL,remaining INTEGER NOT NULL) STRICT");
+  return ({op,task,project,scope,id,digest,summary,decision,state})=>{
+    const get=()=>db.prepare('SELECT * FROM goals_v1 WHERE task=? AND id=?').get(task,id);
+    const rule=()=>db.prepare('SELECT remaining,expires FROM goal_grants_v1 WHERE project=? AND scope=? AND expires>? AND remaining>0').get(project,scope,Date.now());
+    if(op==='goal-history')return db.prepare('SELECT revision,summary,state FROM goals_v1 WHERE task=? ORDER BY revision DESC LIMIT 12').all(task).map(r=>({...JSON.parse(r.summary),revision:r.revision,state:r.state}));
+    if(op==='goal-revoke')return db.prepare('DELETE FROM goal_grants_v1 WHERE project=?').run(project).changes;
+    if(op==='goal-rule')return rule()||null;
+    if(op==='goal-finish')return db.prepare("UPDATE goals_v1 SET state=? WHERE task=? AND id=? AND state='reserved'").run(state,task,id).changes;
+    if(op!=='goal-reserve')throw Error('Unknown goal command');
+    db.exec('BEGIN IMMEDIATE');
+    try{
+      const prior=get();
+      if(prior){db.exec('COMMIT');return prior.digest===digest?'duplicate':'conflict';}
+      if(decision==='remember')db.prepare('INSERT OR REPLACE INTO goal_grants_v1 VALUES(?,?,?,5)').run(project,scope,Date.now()+3600000);
+      if(decision==='remember'||decision==='reuse'){
+        if(!rule()){db.exec('ROLLBACK');return 'expired';}
+        db.prepare('UPDATE goal_grants_v1 SET remaining=remaining-1 WHERE project=? AND scope=?').run(project,scope);
+      }else if(!['once','blocked'].includes(decision))throw Error('Missing decision');
+      db.prepare('INSERT INTO goals_v1 SELECT ?,?,?,coalesce(max(revision),0)+1,?,? FROM goals_v1 WHERE task=?')
+        .run(task,id,digest,JSON.stringify(summary),decision==='blocked'?'blocked':'reserved',task);
+      db.exec('COMMIT');return 'new';
+    }catch(error){db.exec('ROLLBACK');throw error;}
+  };
+}
+function coordinator({core,profiles,approveGoal,operation},recipientFor){
+  const active=new Set(),epochs=new Map();
+  const resolve=(row,input)=>resolveGoal(row,input,profiles(),recipientFor);
+  return async (row,input,dispatch)=>{
+    const project=hash(row.project),task=row.id;
+    const call=(op,data={})=>core.goal({op,task,project,...data});
+    if(input.action==='goal-history')return call('goal-history');
+    if(input.action==='goal-revoke'){
+      epochs.set(project,(epochs.get(project)||0)+1);
+      return call('goal-revoke');
+    }
+    if(!input.text.trim()||!(await import('../src/security.ts')).safeText(input.text))throw Error('Enter a request without credentials.');
+    const epoch=epochs.get(project),goal=resolve(row,input);
+    const {recipient,scope,...brief}=goal;
+    if(input.action==='goal-preview')return brief;
+    if(active.has(task))throw Error('A goal is already being reviewed.');
+    active.add(task);
+    const id=input.requestId,digest=hash([input.text,input.pin]);
+    const check=()=>{
+      if(epochs.get(project)!==epoch||resolve(row,input).scope!==scope)throw Error('Goal scope changed. Review again.');
+    };
+    try{
+      if(!brief.reason&&brief.mode==='build'&&!(await operation({action:'repository',repository:row.project})).empty)
+        brief.reason='Open an empty folder for a browser starter or approve existing files in Context.';
+      let decision='blocked';
+      if(!brief.reason){
+        check();
+        const rule=await call('goal-rule',{scope});
+        const details=[row.project,brief.constraint,brief.criterion,
+          'Shares the request, project name and same-scope history.',
+          brief.paths.length?'Approved paths: '+brief.paths.join(', '):'No project files.',
+          row.contextGrant?.note&&goal.mode==='ask'?'Includes the approved note.':'',
+          'A saved decision applies only to this project, account, scope and route. Revoke it in Auto.'].filter(Boolean).join('\n');
+        decision=rule?'reuse':await approveGoal('Allow '+goal.intent+' with '+goal.account+'?',details);
+        if(!['once','remember','reuse'].includes(decision))return {reason:'Canceled. Nothing sent.'};
+        check();
+      }
+      const summary={intent:brief.intent,reason:brief.reason,account:brief.account,criterion:brief.criterion,
+        constraint:brief.constraint,checks:brief.checks,requestId:id,objective:input.text.trim().slice(0,180),
+        at:Date.now(),budget:decision==='remember'?5:1,scope};
+      const reserved=await call('goal-reserve',{scope,id,digest,summary,decision});
+      if(reserved==='duplicate')return {reason:'Goal already recorded. Check history before sending another request.'};
+      if(reserved!=='new')throw Error('Goal ID or approval expired. Review again.');
+      if(brief.reason)return brief;
+      let state='uncertain';
+      try{
+        check();
+        const conversation=await dispatch({action:'send',version:1,id:task,requestId:id,profile:goal.profile,
+          mode:goal.mode,text:input.text.trim()},goal,check);
+        state=conversation.turn?.id===id?conversation.turn.status:'blocked';
+        return {conversation,profile:goal.profile};
+      }finally{await call('goal-finish',{id,state});}
+    }finally{active.delete(task);}
+  };
+}
+module.exports={classify,resolveGoal,goalLedger,hash,coordinator};
