@@ -28,9 +28,16 @@ test('HTTP probe fails safely for crashes and cancellation, uses dynamic interna
 test('publish a packaged template fixture and restore exact empty folder',{skip:!process.env.RIVYTT_TEMPLATE_DEMO,timeout:180000},async()=>{
  const id=process.env.RIVYTT_TEMPLATE_DEMO;
  assert.match(id,/^date-ui-[\w-]+$/);
- const root=resolve('.desktop',id),project=join(root,'calendar');
+ const root=resolve('.desktop',id),kind=JSON.parse(readFileSync(join(root,'setup.json'))).kind;
+ const filter=kind==='node-filter',web=kind==='node'||filter;
+ const first=filter?process.env.RIVYTT_S2_BASE:id;
+ assert.match(first,/^date-ui-[\w-]+$/);
+ const base=resolve('.desktop',first),project=join(base,'calendar');
+ const snapshot=()=>Object.fromEntries(readdirSync(project,{recursive:true,withFileTypes:true}).filter(f=>f.isFile()).map(f=>[join(f.parentPath,f.name),readFileSync(join(f.parentPath,f.name),'base64')]));
+ const before=snapshot();
+ if(filter)assert.deepEqual(before,JSON.parse(readFileSync(join(base,'applied.json'))));
  const row=JSON.parse(readFileSync(join(root,'smoke-user-data','conversations-v1.json'))).conversations[0];
- assert.equal(row.project,project);assert.deepEqual(readdirSync(project),[]);
+ assert.equal(row.project,project);if(!filter)assert.deepEqual(readdirSync(project),[]);
  const dir=row.draft.directory;assert.ok(dir.startsWith(join(root,'smoke-user-data','projects')+'\\'));
  const draft=loadDraft(join(dir,'draft.json')),state=join(dir,'test-run');
  submitGit(state,draft.repository,draft.plan,draft);
@@ -44,10 +51,30 @@ test('publish a packaged template fixture and restore exact empty folder',{skip:
  writeFileSync(file,JSON.stringify({task:'app',commit:packet.commit,packetHash:packet.packetHash,reviewer:'Fixture',verdict:'approved',notes:'Fixture verified exact entry path and private template checks.'}));
  call('review',['--task','app','--receipt',file]);const gate=call('work',[],3);
  assert.equal(gate.state,'approval_required');call('approve',['--commit',gate.commit]);const published=call('work');
- assert.deepEqual(readdirSync(project),[]);
+ assert.deepEqual(snapshot(),before);
+ if(web){
+   assert.ok(['ui.cjs','api.cjs'].every(path=>packet.diff.includes(path)));
+   const timeline=row.messages.at(-1).repair;
+   assert.equal(timeline.at(-1).stage,'Fresh check');
+   assert.equal(timeline.at(-1).requests,filter?2:1);
+   assert.equal(timeline.at(-1).candidate,timeline.filter(e=>e.stage.startsWith('Candidate')).at(-1).candidate);
+   const preview=spawnSync(resolve('node_modules/electron/dist/electron.exe'),['test/s2-preview.cjs',id],{timeout:25000,encoding:'utf8',windowsHide:true});
+   assert.equal(preview.status,0,preview.stderr);
+ }
  applyFolder(dir,state,project,published.commit);
  assert.equal(readFileSync(join(project,draft.plan.tasks[0].edits[0].path),'utf8'),draft.plan.tasks[0].edits[0].after);
+ if(kind==='node'){
+   writeFileSync(join(root,'applied.json'),JSON.stringify(snapshot()));
+   writeFileSync(join(root,'first.json'),JSON.stringify({dir,commit:published.commit}));
+   return;
+ }
  applyFolder(dir,state,project,published.commit,true);
+ assert.deepEqual(snapshot(),before);
+ if(filter){
+   const original=JSON.parse(readFileSync(join(base,'first.json')));
+   assert.ok(original.dir.startsWith(join(base,'smoke-user-data','projects')+'\\'));
+   applyFolder(original.dir,join(original.dir,'test-run'),project,original.commit,true);
+ }
  assert.deepEqual(readdirSync(project),[]);
 });
 
