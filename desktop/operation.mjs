@@ -90,8 +90,7 @@ process.on('message', async message => {
       if(timingEnabled)emit({timing:'context-ready'});
       if(message.profile.provider==='antigravity'){
         if(message.model||message.effort)throw new Error('Model and effort overrides are not qualified for Antigravity');
-        const output=await generateGoogle({...context,instruction:'Discuss the latest user request. The answer field must contain your answer text, not an embedded JSON object.'},
-          {type:'object',properties:{answer:{type:'string'}},required:['answer'],additionalProperties:false},message.profile.account,{launcher:message.profile.launcher,signal:cancellation.signal});
+        const output=await generateGoogle(context,null,message.profile.account,{launcher:message.profile.launcher,signal:cancellation.signal});
         result=output.value;
         if(!result||typeof result.answer!=='string'||result.answer.length>12000||Object.keys(result).join(',')!=='answer'||!safeText(result.answer))throw new Error('Invalid Antigravity conversation response');
       }else if(message.persistent&&message.native!==false){
@@ -100,7 +99,7 @@ process.on('message', async message => {
         if(capabilities.transport==='codex-app-server'){
           let timer,last='',lastSent='';
           const flush=()=>{if(last!==lastSent&&!cancellation.signal.aborted){lastSent=last;emit({snapshot:last});}};
-          try{result=await native.reply(context,{signal:cancellation.signal,model:message.model,effort:message.effort,session:session=>emit({session}),update:text=>{last=text;if(!timer)timer=setTimeout(()=>{timer=undefined;flush();},50);}});flush();}
+          try{result=await native.reply(context,{signal:cancellation.signal,model:message.model,effort:message.effort,session:session=>emit({session}),update:text=>{last=text;if(!lastSent){flush();return;}if(!timer)timer=setTimeout(()=>{timer=undefined;flush();},50);}});flush();}
           finally{if(timer)clearTimeout(timer);}
         }else{
           if(message.model||message.effort)throw new Error('Custom model settings are unavailable on this CLI version');

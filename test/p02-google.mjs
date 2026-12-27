@@ -40,5 +40,5 @@ if(process.argv.includes('--node')||process.argv.includes('--node-filter')){
  const after=count===1?'module.exports = year => year % 4 === 0;\n':'module.exports = year => year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);\n';
  const task={id:'date',goal:'Fix leap year validation',acceptance:['Century boundary'],dependsOn:[],readPaths:['date.cjs'],checks:['date.test.cjs'],edits:[{path:'date.cjs',after}]};
  console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify({version:1,questions:[],tasks:[task]})}}));
-}else setTimeout(()=>console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify({answer:'Google fixture answer.'})}})),count===2?10000:700);
+}else setTimeout(()=>console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:process.argv.includes('--json-schema')?JSON.stringify({answer:'Google fixture answer.'}):'Google fixture answer.'}})),count===2?10000:700);
 

@@ -8,7 +8,9 @@ import {generateGoogle} from '../src/antigravity.ts';
 import {executionContextGrant} from '../desktop/project.mjs';
 
 import supervise from '../desktop/core-supervisor.cjs';
-const matched=process.env.RIVYTT_LIVE_PILOT==='r5-matched';
+import {CodexSessionHost} from '../src/planner/session-host.ts';
+const sessionPilot=process.env.RIVYTT_LIVE_PILOT==='s7-sessions';
+const matched=sessionPilot||process.env.RIVYTT_LIVE_PILOT==='r5-matched';
 const corePilot=matched||process.env.RIVYTT_LIVE_PILOT==='core-calendar';
 if(!corePilot&&process.env.RIVYTT_LIVE_PILOT!=='paired-calendar')throw Error('Explicit subscription pilot approval required');
 const profiles=Object.entries(JSON.parse(readFileSync(join(process.env.APPDATA,'Rivytt','profiles.json'))));
@@ -48,19 +50,31 @@ for(const [,profile] of [codex,google]){
  if(rows.some(row=>row.failure==='capacity'))break;
  const g=profile.provider==='antigravity';
  const shared=matched?supervise(process.execPath,root):null;
- const order=matched?(g?['adapter','core','core','adapter']:['core','adapter','adapter','core']):corePilot?(g?['adapter','core']:['core','adapter']):(g?['worker','adapter']:['adapter','worker']);
+ const direct=sessionPilot&&!g?new CodexSessionHost(profile,profile.launcher):null;
+ const order=sessionPilot?(g?['adapter','core','core','adapter','adapter','core']:['core','adapter','adapter','core','core','adapter']):matched?(g?['adapter','core','core','adapter']:['core','adapter','adapter','core']):corePilot?(g?['adapter','core']:['core','adapter']):(g?['worker','adapter']:['adapter','worker']);
  try{
  for(const [index,mode] of order.entries()){
   const second=matched&&index>=2;
   if(matched)messages[0].text='Which Gregorian years are leap years among '+(second?'1800, 1996, 2100 and 2400':'1700, 2004, 2021 and 2028')+'? Reply only with comma separated years.';
-  const expected=second?/^1996,\s*2400\.?$/:matched?/^2004,\s*2028\.?$/:/^2000,\s*2024\.?$/;
+  if(sessionPilot&&index>=4)messages[0].text='Which Gregorian years are leap years among 1600, 1999, 2020 and 2200? Reply only with comma separated years.';
+  const expected=sessionPilot&&index>=4?/^1600,\s*2020\.?$/:second?/^1996,\s*2400\.?$/:matched?/^2004,\s*2028\.?$/:/^2000,\s*2024\.?$/;
   const ok=await record(profile.provider,mode,async()=>{
    if(mode==='core'){
      const core=shared||supervise(process.execPath,root);
      try{
-       const result=await core.effect('calendar','chat',()=>core.execute({action:'chat',name:'Calendar',messages,profile},{onProgress:m=>timing(m.stage)}),profile.provider+'-'+index);
+       const result=await core.effect('calendar','chat',()=>core.execute({action:'chat',name:'Calendar',messages,profile,...(sessionPilot?{sessionId:'calendar',traceId:crypto.randomUUID(),native:true}:{})},{onProgress:m=>{
+         if(m.stage)timing(m.stage);
+         if(m.text&&sample.firstUsable===undefined)sample.firstUsable=Math.round(performance.now()-start);
+       }}),profile.provider+'-'+index);
+       if(result.session)sample.continuity=result.session.continuity;
        return expected.test(result.answer.trim());
      }finally{if(!shared)core.close();}
+   }
+   if(sessionPilot){
+     const result=g?(await generateGoogle(context,null,profile.account,{launcher:profile.launcher})).value:
+       await direct.reply(context,{signal:AbortSignal.timeout(120000),update:text=>{if(text&&sample.firstUsable===undefined)sample.firstUsable=Math.round(performance.now()-start);}});
+     if(result.session)sample.continuity=result.session.continuity;
+     return expected.test(result.answer.trim());
    }
    const result=mode==='worker'?await run({action:'chat',name:'Calendar',messages,profile})
     :g?(await generateGoogle({...context,instruction:'Discuss the latest user request. The answer field must contain your answer text, not an embedded JSON object.'},
@@ -70,7 +84,7 @@ for(const [,profile] of [codex,google]){
   });
   if(!ok)break;
  }
- }finally{shared?.close();}
+ }finally{await direct?.close();shared?.close();}
 }
 if(!corePilot&&rows.length===4&&rows.every(r=>r.passed)){
  const [id,profile]=codex,partner=google[1],repository=join(root,'calendar');
@@ -88,4 +102,4 @@ if(!corePilot&&rows.length===4&&rows.every(r=>r.passed)){
    return result?.plan?.tasks.length===2&&sample.checks===2&&selection.writePaths.every(p=>readFileSync(join(repository,p),'utf8')==='module.exports = 0;\n');
  });
 }
-if(rows.length!==(matched?8:corePilot?4:5)||rows.some(r=>!r.passed))process.exitCode=1;
+if(rows.length!==(sessionPilot?12:matched?8:corePilot?4:5)||rows.some(r=>!r.passed))process.exitCode=1;

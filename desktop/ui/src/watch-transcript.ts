@@ -27,13 +27,13 @@ export function watchTranscript(selected:()=>string|null,read:Read,apply:(curren
     }catch{previous=undefined;} // Periodic recovery fetches the full state after IPC failure.
     finally{
       fetching=false;
-      if(dirty&&!stopped)timer=setTimeout(update,32);
+      if(dirty&&!stopped)timer=setTimeout(update,8);
     }
   }
   function changed(id:string){
     if(stopped||id!==selected())return;
     if(fetching){dirty=true;return;}
-    if(!timer)timer=setTimeout(update,16);
+    if(!timer)timer=setTimeout(update,4);
   }
   return {changed,stop(){stopped=true;clearTimeout(timer);previous=undefined;}};
 }
