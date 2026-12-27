@@ -64,7 +64,12 @@ export function suggestContext(project,goal,excluded=[]){
   const files=new Set(info.files.filter(path=>eligible.has(path)));
   const checks=info.checks.filter(path=>eligible.has(path));
   const sources=ranked.ranges.filter(r=>files.has(r.path)&&/\.(?:[cm]?[jt]sx?|css|html)$/i.test(r.path));
-  const targets=sources.filter(r=>goal.toLowerCase().includes(r.path.split('/').pop().replace(/\.[^.]+$/,'').toLowerCase()));
+  const terms=new Set(goal.toLowerCase().match(/[\w-]+/g)||[]);
+  const paths=new Set(goal.toLowerCase().match(/[\w./-]+/g)?.map(term=>term.replace(/[.]+$/,''))||[]);
+  const targets=sources.filter(r=>{
+    const stem=r.path.split('/').pop().replace(/\.[^.]+$/,'').toLowerCase();
+    return terms.has(stem)||paths.has(r.path.toLowerCase())||paths.has(stem);
+  });
   const writes=(targets.length?targets:sources.slice(0,1)).slice(0,4);
   const writePaths=writes.map(r=>r.path),reads=new Set(),references=[];
   for(const {path,text} of writes){

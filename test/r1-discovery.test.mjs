@@ -71,6 +71,7 @@ test('rank targets beyond 100 entries and bound imported dependencies and script
  for(let i=0;i<110;i++)writeFileSync(join(root,'aaa'+i+'.js'),'');
  writeFileSync(join(root,'calendar.cjs'),"const leap=require('./leap.cjs');module.exports=leap");
  writeFileSync(join(root,'leap.cjs'),'module.exports=1');
+ writeFileSync(join(root,'a.cjs'),'// calendar');
  writeFileSync(join(root,'package.json'),JSON.stringify({scripts:{test:'node --test',postinstall:'never-run'}}));
  writeFileSync(join(root,'.env'),'CANARY');
  const result=suggestContext(root,'Edit calendar');
