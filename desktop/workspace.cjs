@@ -405,17 +405,17 @@ module.exports = function workspace(services) {
           if(!match)return {...view(row),contextSuggestion:selection};
           ({selection,grant}=match);
         }
-        if(!grant||grant.recipient.id!==input.profile||grant.recipient.generation!==recipient.generation)
-          throw Error('Approve the worker scope for this account.');
+        const reassign=grant&&(grant.recipient.id!==input.profile||grant.recipient.generation!==recipient.generation);
+        if(!grant||(reassign&&!row.leadCheckpoint))throw Error('Approve the worker scope for this account.');
         const {splitInputs}=await import('./delegate.mjs');
         const parts=splitInputs(selection,input.text);
         const partnerId=input.partner||input.profile;
         if(!Object.hasOwn(profiles(),partnerId))throw Error('Select a connected second account.');
         partner=profiles()[partnerId];
         const other=recipientFor(partnerId,partner);
-        if(!grant.splitBase){
+        if(!grant.splitBase||reassign){
           const pinned=await operation({action:'lead-plan',repository:row.project,selection,recipient,excluded:row.contextExcluded});
-          if(JSON.stringify({...grant,splitBase:pinned.grant.splitBase})!==JSON.stringify(pinned.grant))throw Error('Scope changed. Approve again.');
+          if(JSON.stringify({...grant,recipient,splitBase:grant.splitBase||pinned.grant.splitBase})!==JSON.stringify(pinned.grant))throw Error('Scope changed. Approve again.');
           grant=pinned.grant;
         }
         const {prepareLead}=await import('./lead.mjs');

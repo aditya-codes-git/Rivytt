@@ -220,7 +220,7 @@ process.on('message', async message => {
       const t=message.template&&templates[message.template];
       const repo = discover(folder ? snapshotFolder(message.repository, directory, message.recipe?.blank?webSeeds:t?t.seeds:message.bootstrap ? starterSeeds : {}) : message.repository);
       const inputScope = t?templateScope(t):message.bootstrap ? starterScope() : message.selection ? guidedScope(message.selection) : message.scope;
-      const approvedScope = { ...inputScope, quality: inputScope.quality ?? {
+      const approvedScope = { ...inputScope, ...(message.partner&&message.partner.account===message.profile.account&&{maxParallel:1}), quality: inputScope.quality ?? {
         requirements: message.goal.match(/[\s\S]{1,1024}/g)?.filter(value => value.trim()) ?? [],
         contractChecks: inputScope.finalChecks, frozenPaths: [], maxRepairs: 3,
       } };
@@ -234,7 +234,7 @@ process.on('message', async message => {
         context.conversation=[];
       }
       const ask=async(input,signal,worker=message.profile)=>worker?.provider==='antigravity'
-        ?(await generateGoogle({...input,instruction:input.instruction||'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.'},proposalSchema,worker.account,{launcher:worker.launcher,signal})).value
+        ?(await generateGoogle({...input,instruction:(message.lead&&input.instruction)||'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.'},proposalSchema,worker.account,{launcher:worker.launcher,signal})).value
         :propose(input,undefined,{launcher:worker?.launcher,profile:worker,signal});
       let draft,repairBase;
       if(message.partner){

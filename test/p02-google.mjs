@@ -15,6 +15,17 @@ if(process.argv.includes('--node')||process.argv.includes('--node-filter')){
    {path:'api.cjs',after:filter?'module.exports=(rows,min)=>rows.filter(row=>row.cents'+(count===1?'>':'>=')+'min);':'module.exports=rows=>rows;'}
   ]};
  console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify({version:1,questions:[],tasks:[task]})}}));
+}else if(process.argv.includes('--lead')){
+ const second=process.argv.includes('--other');
+ const base=second?'contract':['currency','contract','api','ui','ui'][count-1];
+ const expected=[base,...(['api','ui'].includes(base)?['contract']:[])];
+ for(const name of ['currency','contract','api','ui'])if(input.includes(name+'.cjs')!==expected.includes(name))throw Error('Recipient isolation failed');
+ if(second)process.exit(1);
+ if(count>=3&&!input.includes('cents'))throw Error('Missing verified contract');
+ const value={currency:"'USD'",contract:"'cents'",api:"price=>({[require('./contract.cjs')]:price*100})",ui:"row=>(row[require('./contract.cjs')]/"+(count===4?10:100)+").toFixed(2)"};
+ const path=base+'.cjs';
+ const task={id:base,goal:'Build '+base,acceptance:['Pricing contract'],dependsOn:[],readPaths:[path],checks:[base+'.test.cjs'],edits:[{path,after:'module.exports='+value[base]+';\n'}]};
+ console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify({version:1,questions:[],tasks:[task]})}}));
 }else if(process.argv.includes('--split')){
  const second=process.argv.includes('--other'),base=second?'parser':'label',path=base+'.cjs';
  if(input.includes(second?'label.cjs':'parser.cjs')||!input.includes(path))throw Error('Recipient isolation failed');

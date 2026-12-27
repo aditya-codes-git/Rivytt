@@ -28,9 +28,10 @@ export function prepareLead(goal,parts,grant,profile,partner,prior){
 
 export async function runLead({message,parts,count,original,base,runtime,ask,compile,signal,emit,guard},check=runCandidate){
  const {profile,partner,executionGrant,goal,lead}=message;
+ if(!lead.checkpoint)throw Error('Missing approved checkpoint.');
  const {checkpoint,approval}=prepareLead(goal,parts,executionGrant,profile,partner,lead.checkpoint);
  if(approval!==lead.approval||base!==checkpoint.base)throw Error('Review worker recipients and handoffs again.');
- const slots=[...checkpoint.slots],ready=new Set(),attempted=new Set(),blocked=new Set();
+ const slots=structuredClone(checkpoint.slots),ready=new Set(),attempted=new Set(),blocked=new Set();
  const save=(stage,failedCheck)=>emit({stage,checkpoint:seal({goal,parts,base,slots:[...slots],...(failedCheck&&{failedCheck})})});
  const available=i=>parts[i].after.every(j=>ready.has(j));
  const owner=i=>i%2?partner:profile;
@@ -40,6 +41,7 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
  const failures=[];
  async function work(i){
    const {request,path,after,check:test}=parts[i],worker=owner(i);
+   for(const j of after)verify(slots[j]);
    const upstream=after.map(file);
    const inputs=after.map(j=>slots[j].digest);
    const sources=[{path,text:original[count+i].text},...upstream];

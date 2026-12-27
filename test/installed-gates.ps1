@@ -15,7 +15,7 @@ foreach($case in $Cases){
       if(!$previousNode){throw 'Run node and node-filter together'}
       $qa=node test/date-setup.mjs node-filter $previousNode
     }
-    '^(date|split|vite|http|workbench|node)$' { $qa=node test/date-setup.mjs $case }
+    '^(date|lead|split|vite|http|workbench|node)$' { $qa=node test/date-setup.mjs $case }
     default { throw 'Unknown fixture' }
   }
   if($LASTEXITCODE){throw 'Setup failed'}
@@ -27,7 +27,8 @@ foreach($case in $Cases){
   $env:RIVYTT_DESKTOP_SMOKE=Join-Path $qa 'result.json'
   $env:RIVYTT_DESKTOP_SETUP_FIXTURE=Join-Path $qa 'setup.json'
   $proc=Start-Process -FilePath $Executable -ArgumentList $options -PassThru -WindowStyle Hidden
-  if(!$proc.WaitForExit(120000)){throw 'Fixture deadline exceeded'}
+  $deadline=if($case -eq 'lead'){300000}else{120000}
+  if(!$proc.WaitForExit($deadline)){throw 'Fixture deadline exceeded'}
   $result=Get-Content $env:RIVYTT_DESKTOP_SMOKE -Raw|ConvertFrom-Json
   if(!$result.passed -or !$result.packaged){throw "Fixture failed $($result.error)"}
   if($case -in 'vite','http','node','node-filter'){
