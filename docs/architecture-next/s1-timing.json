@@ -1,0 +1,23 @@
+[
+  {
+    "scale": "125",
+    "coldFirstText": 1631,
+    "coldFinalFrame": 2747,
+    "warmFirstTextBeforeStop": 853,
+    "googleBufferedFinalFrame": 1317
+  },
+  {
+    "scale": "150",
+    "coldFirstText": 1598,
+    "coldFinalFrame": 2716,
+    "warmFirstTextBeforeStop": 757,
+    "googleBufferedFinalFrame": 1379
+  },
+  {
+    "scale": "200",
+    "coldFirstText": 1680,
+    "coldFinalFrame": 2815,
+    "warmFirstTextBeforeStop": 775,
+    "googleBufferedFinalFrame": 1249
+  }
+]
