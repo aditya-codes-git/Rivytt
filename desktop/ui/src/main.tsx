@@ -30,6 +30,7 @@ const api: Desktop = window.rivyttDesktop;
 const compactNavigation = window.matchMedia('(max-width: 900px)');
 const overlayInspector = window.matchMedia('(max-width: 1240px)');
 document.documentElement.dataset.theme=localStorage.getItem('rivytt-theme')==='light'?'light':'dark';
+import {DevPreview} from './DevPreview';
 const TaskTerminal=React.lazy(()=>import('./TaskTerminal').then(m=>({default:m.TaskTerminal})));
 const turnCall = <T,>(command:TurnCommand) => api.workspace(command) as Promise<T>;
 const contextCall = <T,>(command:ContextCommand) => api.workspace(command) as Promise<T>;
@@ -250,7 +251,7 @@ function App() {
   const currentTab=availableTabs.some(item=>item.id===tab)?tab:'Summary';
   useEffect(()=>{
     const id=conversation?.id;
-    if(!id||currentTab!=='Browser'||!conversation?.browserApp)return;
+    if(!id||currentTab!=='Browser')return;
     let active=true;
     void call<string|null>('preview-capture',{id}).then(png=>{if(active)setCapture(png?{id,png}:null);}).catch(()=>{});
     return ()=>{active=false;};
@@ -369,7 +370,8 @@ function App() {
         {currentTab==='Terminal'&&(conversation&&!conversation.importedScheduler?<React.Suspense fallback={<p role="status">Loading terminal…</p>}><TaskTerminal key={conversation.id} id={conversation.id}/></React.Suspense>:<p>Choose a local task to open a terminal.</p>)}
         {currentTab==='Summary'&&<TaskSummary conversation={conversation} run={run} repo={repo} profile={profiles.find(item=>item.id===profile)} status={taskStatus} onContext={()=>openPanel('Context')} onFiles={()=>openPanel('Files')} onChanges={()=>openCenter('Changes')} onChecks={()=>openCenter('Checks')} onActivity={()=>openPanel('Agents')} onPlan={()=>openPanel('Plan')}/>}
         {currentTab==='Files'&&<TaskFiles recipient={profile} conversation={conversation} repo={repo} disabled={working||fileReading} onContext={()=>openPanel('Context')} onOpen={path=>void openLocalFile(path)} onChanges={()=>openCenter('Changes')}/>}
-        {currentTab==='Browser'&&conversation?.browserApp&&<section className="scope-summary"><p>Right-click an element in the preview to attach it here. Captures stay in memory and are never sent to a provider.</p>
+        {currentTab==='Browser'&&conversation&&<DevPreview key={conversation.id} id={conversation.id} correct={value=>{setMode('plan');setText(old=>[old,value].filter(Boolean).join('\n'));document.getElementById('composer')?.focus()}}/>}
+        {currentTab==='Browser'&&conversation&&<section className="scope-summary"><p>Right-click an element in the preview to attach it here. Captures stay in memory and are never sent to a provider.</p>
           <button onClick={()=>void job('Reading capture…',async()=>{const id=conversation.id,png=await call<string|null>('preview-capture',{id});setCapture(png?{id,png}:null);})}>Refresh capture</button>
           {capture&&capture.id===conversation.id&&<><img width="100%" alt="Selected preview element" src={capture.png}/><button onClick={()=>void job('Removing capture…',async()=>{await call('preview-clear',{id:conversation.id});setCapture(null);})}>Remove capture</button></>}</section>}
         {fileReading&&currentTab==='Files'&&<p role="status">Loading local preview…</p>}

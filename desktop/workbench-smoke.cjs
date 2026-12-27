@@ -39,6 +39,10 @@ module.exports=async({window,dialog,wait,evaluate,id,smokeFile})=>{
  await button('Stop terminal');await button('Files');
  await click('.workspace-file-list button');await button('Edit private copy');
  await wait('!!document.querySelector(".editor-panes textarea")');
+ await wait("!!localStorage.getItem('rivytt-editor-layout:"+id+"-files')");
+ key('Escape');await wait("!document.querySelector('.local-editor')");
+ await click('.workspace-file-list button');await button('Restore panes');
+ await wait('!!document.querySelector(".editor-panes textarea")');
  await evaluate(`(()=>{const field=document.querySelector(".editor-panes textarea");
  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(field,"module.exports = year => year % 4 === 0;");
  field.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);

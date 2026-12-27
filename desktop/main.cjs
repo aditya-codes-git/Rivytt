@@ -208,7 +208,7 @@ function registerDesktopActions() {
   const workspace = createWorkspace({ core, conversations, runStore, operation, open, profiles: () => profiles,
     retireContext:id=>core.retire(id),
     onChange:id=>{if(!window.isDestroyed())window.webContents.send('desktop:conversation-changed',id);},
-    previewApp: (bundle,attach) => previewService.previewApp(BrowserWindow,bundle,false,attach),
+    previewApp: (bundle,attach,log) => previewService.previewApp(BrowserWindow,bundle,false,attach,log),
     projects: join(app.getPath('userData'), 'projects'),
     chooseProject: async () => {
       const result = await dialog.showOpenDialog(window, { title: 'Choose a project folder', properties: ['openDirectory'] });

@@ -203,6 +203,22 @@ export type WorkspaceCommand = {
   "id": string;
   "action": "reset-thread";
   "turnId": string;
+} | {
+  "version": 1;
+  "action": "dev";
+  "id": string;
+  "op": "start" | "status" | "show" | "stop" | "verify";
+  "expected"?: string;
+} | {
+  "version": 1;
+  "action": "github";
+  "id": string;
+  "op": "read" | "push" | "draft" | "comment" | "merge";
+  "repo"?: string;
+  "issue"?: number;
+  "branch"?: string;
+  "comment"?: string;
+  "stamp"?: string;
 };
 export type TurnCommand = Extract<WorkspaceCommand, {action: "send" | "reset-thread" | "interrupt" | "provider-capabilities"}>;
 export type CheckCommand = Extract<WorkspaceCommand, {action: "check-review" | "check-run" | "check-stop"}>;

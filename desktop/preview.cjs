@@ -33,7 +33,8 @@ async function captureElement(contents,x,y){
   if(png.length>2097152)throw Error('Select a smaller element.');
   return 'data:image/png;base64,'+png.toString('base64');
 }
-async function previewApp(BrowserWindow,bundle,probe=false,attach){
+async function previewApp(BrowserWindow,bundle,probe=false,attach,log=()=>{}){
+
   const access=grant(bundle);
   const preview=new BrowserWindow({title:'Rivytt app preview',show:!probe,width:1100,height:800,
     webPreferences:{partition:'rivytt-preview-'+randomUUID(),sandbox:true,contextIsolation:true,
@@ -47,6 +48,8 @@ async function previewApp(BrowserWindow,bundle,probe=false,attach){
   });
   try{
     preview.setMenuBarVisibility(false);
+    contents.on('console-message',event=>log('Browser '+(event.level||'message')));
+    contents.on('render-process-gone',()=>{if(!preview.isDestroyed())preview.destroy();});
     if(!probe&&attach)contents.on('context-menu',(_event,{x,y})=>{
       const {Menu,dialog}=require('electron');
       Menu.buildFromTemplate([{label:'Attach element to this task locally',click:async()=>{
@@ -54,7 +57,9 @@ async function previewApp(BrowserWindow,bundle,probe=false,attach){
           if(!access.allowed(contents.getURL()))throw Error('Preview expired.');
           const png=await captureElement(contents,x,y);
           if(!access.allowed(contents.getURL()))return;
-          attach(png);preview.setTitle('Attached locally · Open Browser in Rivytt');
+          const target=await contents.executeJavaScriptInIsolatedWorld(101,[{code:
+            '(()=>{const el=document.elementFromPoint('+x+','+y+')?.closest("button,input,a,select,[role=button]");return el?{tag:el.localName,index:[...document.querySelectorAll(el.localName)].indexOf(el)}:null})()'}]);
+          attach(png,target);preview.setTitle('Attached locally · Open Browser in Rivytt');
         }catch{if(!preview.isDestroyed())void dialog.showMessageBox(preview,{message:'Could not capture this element. Select a smaller visible element.'});}
       }}]).popup({window:preview});
     });
@@ -67,6 +72,7 @@ async function previewApp(BrowserWindow,bundle,probe=false,attach){
     contents.on('will-navigate',(event,url)=>{if(url!==access.url)event.preventDefault();});
     contents.on('will-redirect',event=>event.preventDefault());
     await preview.loadURL(access.url);
+    if(!probe)return preview;
     if(probe){
       const key='task-'+randomUUID();
       const check="document.querySelector('#tasks')?.textContent.includes("+JSON.stringify(key)+")===true";

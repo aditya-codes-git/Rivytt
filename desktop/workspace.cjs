@@ -11,6 +11,7 @@ module.exports = function workspace(services) {
   const reviewPages=require('./review-pages.cjs')();
   const effect=(row,action,run,key)=>services.core?services.core.effect(row.id,action,run,key):run();
   const captures=new Map();
+  const dev=require('./dev-session.cjs').development(services,captures);
   const reviews=new Map(), checks=new Map();
   const busy = new Set();
   const preparing = new Set();
@@ -244,6 +245,7 @@ module.exports = function workspace(services) {
       } finally { projectBusy.delete(row.project); busy.delete(row.id); }
     }
     if (action === 'snapshot') return runtime(row, '');
+    if(action==='dev')return dev(row,input);
     if(action==='preview-capture'||action==='preview-clear'){
       if(action==='preview-clear')captures.delete(row.id);
       return captures.get(row.id)??null;

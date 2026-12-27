@@ -26,6 +26,27 @@ export function LocalEditor({task,initial,repo,read,review,lock,close,sharing}:P
    const before=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=true;};
    window.addEventListener('beforeunload',before);return ()=>window.removeEventListener('beforeunload',before);
  },[locked]);
+ const snapshotKey=layoutKey+'-files';
+ useEffect(()=>{
+   if(buffers.length&&!busy)localStorage.setItem(snapshotKey,JSON.stringify({
+     files:buffers.map(({path,fileHash})=>({path,fileHash})),reference,active
+   }));
+ },[active,buffers,reference,busy,snapshotKey]);
+ async function restore(){
+   setBusy(true);setError('');
+   try{
+     const snapshot=JSON.parse(localStorage.getItem(snapshotKey)||'null');
+     if(!Array.isArray(snapshot?.files)||!snapshot.files.length||snapshot.files.length>8)throw Error('Invalid saved layout.');
+     const restored:BufferEntry[]=[];
+     for(const {path,fileHash} of snapshot.files){
+       if(!repo.files.includes(path))throw Error('File unavailable. Reopen individually.');
+       const current=await read(path);
+       if(current.path!==path||current.fileHash!==fileHash||current.text===undefined)throw Error('Files changed. Reopen individually.');
+       restored.push({path,fileHash,original:current.text,after:current.text});
+     }
+     setBuffers(restored);setReference(restored[snapshot.reference]?snapshot.reference:-1);setActive(restored[snapshot.active]?snapshot.active:0);
+   }catch(e){localStorage.removeItem(snapshotKey);setError((e as Error).message);}finally{setBusy(false);}
+ }
  async function open(path:string){
    if(busy||!path)return;
    const index=buffers.findIndex(b=>b.path===path);
@@ -42,11 +63,16 @@ export function LocalEditor({task,initial,repo,read,review,lock,close,sharing}:P
    try{await review(check,changed.map(({path,fileHash,after})=>({path,fileHash,after})));}
    catch(e){setError((e as Error).message);}finally{setBusy(false);}
  }
- return <div className="local-editor">
+ return <div className="local-editor" onKeyDown={e=>{
+   if(e.altKey&&buffers.length>1&&['ArrowLeft','ArrowRight'].includes(e.key)){
+     e.preventDefault();setActive(i=>(i+(e.key==='ArrowLeft'?-1:1)+buffers.length)%buffers.length);
+   }
+ }}>
   <p>Private edits · No AI calls. Your files stay unchanged until you apply a verified result.</p>
   {error&&<p role="alert">{error}</p>}
   {!current?<><h3>{initial.path} · L{initial.startLine}–{initial.endLine}</h3><pre tabIndex={0} aria-label="Local file contents">{initial.text}</pre>
    <button disabled={busy||!repo.files.includes(initial.path)} onClick={()=>void open(initial.path)}>Edit private copy</button>
+   {localStorage.getItem(snapshotKey)&&<button disabled={busy} onClick={()=>void restore()}>Restore panes</button>}
    <button disabled={busy} onClick={sharing}>Review sharing permissions</button></>:<>
    <div className="editor-tabs">{buffers.map((b,i)=><button key={b.path} aria-pressed={active===i} disabled={busy} onClick={()=>setActive(i)}>{b.path}{b.after!==b.original?' •':''}</button>)}
    <select aria-label="Open another file" disabled={busy||buffers.length>=8} value="" onChange={e=>void open(e.target.value)}><option value="">Open file…</option>{repo.files.map(p=><option key={p}>{p}</option>)}</select>
@@ -66,7 +92,7 @@ export function LocalEditor({task,initial,repo,read,review,lock,close,sharing}:P
     <button className="primary" disabled={busy||!check||!changed.length} onClick={()=>void submit()}>Review changes ({changed.length})</button>
     {changed.length>0&&<button disabled={busy} onClick={close}>Discard edits</button>}
    </div>
-   <p>Up to eight files, 8 KiB each. {repo.checks.length?'Check inputs must be self-contained.':'Add an independent Node test to prepare a review.'}</p>
+   <p>Alt + Left / Right switches files. Up to eight files, 8 KiB each. {repo.checks.length?'Check inputs must be self-contained.':'Add an independent Node test to prepare a review.'}</p>
   </>}
  </div>;
 }

@@ -34,7 +34,7 @@ export function TaskTerminal({id}:{id:string}){
        if(frame.closed){term.options.disableStdin=true;setSession({key,closed:true,error:frame.error});return;}
        term.options.disableStdin=false;
        timer=window.setTimeout(receive,frame.text?65:180);
-     }catch(e){if(active){fail(e);term.options.disableStdin=true;}}
+     }catch(e){if(active){fail(e);term.options.disableStdin=true;setSession({key,closed:true,error:'Connection lost. Reopen Terminal to check the session.'});}}
    };
    term.onData(data=>{
      if(new TextEncoder().encode(data).length>4096){setError('Paste up to 4 KiB at a time.');return;}
@@ -56,6 +56,7 @@ export function TaskTerminal({id}:{id:string}){
    <p>Temporary Linux shell · 10 minutes · No network. Changes stay inside Docker. Closing this panel keeps the shell running.</p>
    <button disabled={busy} onClick={()=>void toggle()}>{busy?'Connecting…':session?session.closed?'Clear terminal':'Stop terminal':'Start terminal'}</button>
    {(error||session?.error)&&<p role="alert">{error||session?.error}</p>}
+   {session&&<p role="status">{session.closed?'Shell ended · stored output only':'Connected to private shell'}</p>}
    {session&&<div className="terminal-host" ref={host}/>}
  </section>;
 }
