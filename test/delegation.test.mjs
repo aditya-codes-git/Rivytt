@@ -103,3 +103,28 @@ test('lead pairs one goal with disjoint local assignments and a pinned shared ga
  writeFileSync(gate,'changed');
  assert.throws(()=>validateExecutionContext(root,plan,grant,recipient),/changed/);
 });
+
+test('lead schedules two isolated slots and waits for both before a third proposal',{skip:process.env.RIVYTT_CHECK_DOCKER!=='1'},async()=>{
+ const repository=mkdtempSync(join(tmpdir(),'three-')),recipient={id:'a',generation:'one'};
+ const names=['price','tax','total'];
+ for(const [i,name] of names.entries()){
+   writeFileSync(join(repository,name+'.cjs'),'module.exports = 0;');
+   writeFileSync(join(repository,name+'.test.cjs'),"require('node:assert/strict').equal(require('./"+name+".cjs'),"+[8,2,10][i]+");");
+ }
+ writeFileSync(join(repository,'integration.test.cjs'),"require('node:assert/strict').equal(require('./price.cjs')+require('./tax.cjs'),require('./total.cjs'));");
+ const goal='Edit price\nEdit tax\nThen edit total';
+ const {leadPlan}=await import('../desktop/delegate.mjs');
+ const {selection,grant}=leadPlan(repository,goal,recipient);
+ const repo=projectRepository(repository),scope=parseScope(guidedScope(selection),repo);
+ const done=[],checks=[];
+ const result=await delegate({repository,goal,recipient,selection,executionGrant:grant,profile:{account:'A'},partner:{account:'B'}},repo,async(ctx,signal,profile)=>{
+   const path=ctx.sources[0].path,i=selection.writePaths.indexOf(path);
+   assert.equal(profile.account,i===1?'B':'A');
+   assert.equal(ctx.sources.length,1);
+   if(i===2)assert.deepEqual(done.sort(),[0,1]);
+   await new Promise(r=>setTimeout(r,10));done.push(i);
+   return {version:1,questions:[],tasks:[{goal:ctx.request,acceptance:['correct output'],dependsOn:[],readPaths:[path],checks:[selection.checks[i]],edits:[{path,after:'module.exports = '+[8,2,10][i]+';'}]}]};
+ },p=>compileDraft(repo,goal,scope,p,'delegated'),AbortSignal.timeout(90000),e=>{if(e.status==='exited')checks.push(e.candidate);});
+ assert.deepEqual(result.draft.plan.tasks[2].dependsOn,['worker-1','worker-2']);
+ assert.equal(checks.length,4);assert.equal(new Set(checks).size,1);
+});

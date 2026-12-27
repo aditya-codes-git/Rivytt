@@ -347,7 +347,7 @@ module.exports = function workspace(services) {
       let partner;
       if(input.mode==='split'){
         if(!recipient||row.importedScheduler||row.pendingGoal||input.proposal||process.env.RIVYTT_CHECK_DOCKER==='0')
-          throw Error('Choose a fresh project task with two independent changes and private execution.');
+          throw Error('Choose a fresh project task with 2 to 4 scoped changes and private execution.');
         const previous=row.executionGrant,revision=row.contextRevision;
         let selection=row.selection,grant=previous;
         if(!previous&&!row.draft&&!selection.writePaths.length&&!selection.readPaths.length&&!selection.checks.length&&!selection.newPaths.length&&!selection.allowDelete){
@@ -363,8 +363,8 @@ module.exports = function workspace(services) {
         if(!Object.hasOwn(profiles(),partnerId))throw Error('Select a connected second account.');
         partner=profiles()[partnerId];
         const other=recipientFor(partnerId,partner);
-        const detail=parts.map((part,i)=>(i?other.name:recipient.name)+' · '+(i?partnerId:input.profile)+'\n'+part.request+'\nEdit '+part.path+' · test '+part.check).join('\n\n');
-        if(!await services.confirm(profile.account===partner.account?'Run serially on one account?':'Delegate to two accounts?',detail+'\n\nAfter both workers finish, verify together in Docker: '+selection.checks.join(', ')+'\nOne request each. Share only the assigned instruction, source and check name. No host changes.'))return {...view(row),contextSuggestion:selection};
+        const detail=parts.map((part,i)=>'Task '+(i+1)+(part.after.length?' after '+part.after.map(j=>j+1).join(', '):'')+' · '+(i%2?other.name:recipient.name)+' · '+(i%2?partnerId:input.profile)+'\n'+part.request+'\nEdit '+part.path+' · test '+part.check).join('\n\n');
+        if(!await services.confirm(profile.account===partner.account?'Run serially on one account?':'Delegate to two accounts?',detail+'\n\nAfter all proposals, verify together in Docker: '+selection.checks.join(', ')+'\nOne request per task. Dependencies control order only. Share only the assigned instruction, source and check name. No host changes.'))return {...view(row),contextSuggestion:selection};
         if(row.executionGrant!==previous||revision!==row.contextRevision||profiles()[partnerId]!==partner||profiles()[input.profile]!==profile)throw Error('Recipients changed. Approve again.');
         if(!previous){row.selection=selection;row.executionGrant=grant;row.revision++;delete row.contextSuggestion;}
       }

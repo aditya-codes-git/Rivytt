@@ -5,13 +5,22 @@ import {createHash} from 'node:crypto';
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function goalsFor(goal){
  const lines=goal.split(/\r?\n/).map(g=>g.trim()).filter(Boolean);
- const goals=lines.length===1?lines[0].split(/\s+(?:and|then)\s+|;\s*/i).map(s=>s.trim()):lines;
- if(goals.length!==2||goals.some(g=>!g))throw Error('Describe two independent changes, separated by “and” or a new line.');
+ const clauses=lines.length===1?lines[0].split(/(\s+then\s+)|\s+and\s+|;\s*/i).filter(g=>g!==undefined):lines;
+ const goals=[];
+ let barrier=[],next=false;
+ for(const clause of clauses){
+   if(/^\s*then\s*$/i.test(clause)){next=true;continue;}
+   const request=clause.trim().replace(/^then\s+/i,'');
+   if(next||/^then\s+/i.test(clause))barrier=goals.map((_,i)=>i);
+   if(!request||(!goals.length&&/^then\s+/i.test(clause)))throw Error('Missing prerequisite or request.');
+   goals.push({request,after:barrier});next=false;
+ }
+ if(next||goals.length<2||goals.length>4)throw Error('Describe 2 to 4 changes, one per line. Start a line with “then” to wait for earlier proposals.');
  return goals;
 }
 export function leadPlan(repository,goal,recipient,excluded=[]){
  const goals=goalsFor(goal);
- const pairs=goals.map(g=>discoverRepair(repository,g,recipient,excluded));
+ const pairs=goals.map(g=>discoverRepair(repository,g.request,recipient,excluded));
  if(pairs.some(p=>!p))return null;
  const selection={readPaths:[],newPaths:[],allowDelete:false,
    writePaths:pairs.map(p=>p.selection.writePaths[0]),checks:pairs.map(p=>p.selection.checks[0])};
@@ -25,10 +34,11 @@ export function leadPlan(repository,goal,recipient,excluded=[]){
 export function splitInputs(selection,goal){
  const goals=goalsFor(goal);
  const {writePaths,checks}=selection;
- if(goals.length!==2||new Set(writePaths).size!==2||new Set(checks).size!==checks.length||![2,3].includes(checks.length)||
-    writePaths.length!==2||selection.readPaths.length||selection.newPaths.length||selection.allowDelete||
-    new Set([...writePaths,...checks]).size!==checks.length+2)throw Error('Select two existing writable files, two matching tests and optionally a third shared integration test. No other files or deletions.');
- return goals.map((request,i)=>({request,path:writePaths[i],check:checks[i]}));
+ const n=goals.length;
+ if(new Set(writePaths).size!==n||new Set(checks).size!==checks.length||![n,n+1].includes(checks.length)||
+    writePaths.length!==n||selection.readPaths.length||selection.newPaths.length||selection.allowDelete||
+    new Set([...writePaths,...checks]).size!==checks.length+n)throw Error('Select one existing file and matching test per change, plus at most one shared integration test. No other files or deletions.');
+ return goals.map(({request,after},i)=>({request,after,path:writePaths[i],check:checks[i]}));
 }
 export async function delegate(message,repo,ask,compile,signal,emit){
  if(message.localOnly||!message.partner||process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Delegation unavailable');
@@ -47,9 +57,9 @@ export async function delegate(message,repo,ask,compile,signal,emit){
    if(hash(snapshot())!==base)throw Error('Split inputs changed. Approve again.');
    validateExecutionContext(message.repository,message.selection,message.executionGrant,message.recipient);
  }
- async function work({request,path,check},i){
+ async function work({request,path,check,after},i){
    guard();
-   const profile=i?message.partner:message.profile;
+   const profile=i%2?message.partner:message.profile;
    const label='Worker '+(i+1);
    emit({stage:label+' · '+path});
    const context={request,scope:{readPaths:[path],writePaths:[path],checks:[check],finalChecks:[check],allowDelete:false,maxParallel:1},
@@ -62,22 +72,30 @@ export async function delegate(message,repo,ask,compile,signal,emit){
      task.checks?.length!==1||task.checks[0]!==check||task.dependsOn?.length!==0)
      throw Error('Worker exceeded its approved scope.');
    emit({stage:label+' · proposal received'});
-   return {...task,id:'worker-'+(i+1)};
+   return {...task,id:'worker-'+(i+1),dependsOn:after.map(j=>'worker-'+(j+1))};
  }
- let tasks;
- if(parallel){
-   const results=await Promise.allSettled(parts.map((p,i)=>work(p,i).catch(error=>{if(!abort.signal.aborted)abort.abort(error);throw error;})));
+ const tasks=new Array(parts.length).fill(null);
+ while(tasks.includes(null)){
+   guard();
+   const ready=parts.map((_,i)=>i).filter(i=>!tasks[i]&&parts[i].after.every(j=>tasks[j]));
+   if(!ready.length)throw Error('Invalid dependency graph.');
+   const wave=[ready[0]];
+   const other=ready.find(i=>i%2!==ready[0]%2);
+   if(parallel&&other!==undefined)wave.push(other);
+   await Promise.allSettled(wave.map(async i=>{
+     try{tasks[i]=await work(parts[i],i);}
+     catch(error){if(!abort.signal.aborted)abort.abort(error);}
+   }));
    stop.throwIfAborted();
-   tasks=results.map(r=>r.value);
- }else tasks=[await work(parts[0],0),await work(parts[1],1)];
+ }
  const draft=compile({version:1,questions:[],tasks});
- const files=original.slice(count).map((f,i)=>({...f,text:draft.plan.tasks[i].edits[0].after}));
+ const files=original.slice(count).map(f=>({...f,text:draft.plan.tasks.find(t=>t.edits[0].path===f.path).edits[0].after}));
  const candidate=hash(files.map(({path,text})=>[path,text]));
  for(const test of original.slice(0,count)){
    guard();
    const result=await runCandidate([test,...files],test.path,runtime,stop);
    emit({stage:'Integrated '+test.path,status:result.status,candidate,environment:runtime.environment});
-   if(result.status!=='exited')throw Error('Combined changes failed. Review both tasks.');
+   if(result.status!=='exited')throw Error('Combined changes failed. Review the tasks.');
  }
  guard();return {draft,base};
 }
