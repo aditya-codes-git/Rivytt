@@ -422,10 +422,12 @@ module.exports = function workspace(services) {
         }
         if(turn.cancelled||turns.get(row.id)!==turn)return;
         if(event.session&&['warm','reconstructed'].includes(event.session.continuity)&&typeof event.session.model==='string'){
+          if(pending?.delivery)pending.delivery.connection=event.session.continuity;
           row.turn.continuity=event.session.continuity;row.turn.model=event.session.model.slice(0,100);if(pending)pending.model=row.turn.model;notify(row.id);return;
         }
         if(typeof event.text==='string'&&pending&&event.text.length<=12000){
           turn.hadPartial=true;
+          if(pending.delivery&&event.text.length)pending.delivery.partial=true;
           pending.text=event.text;row.turn.output='live';row.turn.stage='Receiving provisional text';
           if(!turn.savedAt||Date.now()-turn.savedAt>300){conversations.save();turn.savedAt=Date.now();}notify(row.id);return;
         }
@@ -444,6 +446,7 @@ module.exports = function workspace(services) {
         user.recipientGeneration=recipient?.generation;user.contextKey=contextKey;
         if (row.title === 'New task') row.title = input.text.trim().slice(0, 100);
         pending = conversations.message(row, 'assistant', input.mode !== 'ask' ? 'Preparing a scoped plan…' : 'Thinking…');
+        if(input.mode==='ask')pending.delivery={question:user.id,connection:'unconfirmed',partial:false};
         pending.status = 'pending'; conversations.save();notify(row.id);
         pending.provider=input.proposal?'imported':profile?.provider||'codex';
         pending.accountName=row.turn.accountName;
@@ -464,6 +467,7 @@ module.exports = function workspace(services) {
           if(turn.cancelled)throw new Error('Request interrupted');
           row.providerBinding=result.session?{version:1,profile:input.profile,available:true,ephemeral:true,generation:createHash('sha256').update(JSON.stringify({account:profile.account,home:profile.home,credentials:profile.credentials,launcher:profile.launcher})).digest('hex'),...result.session}:undefined;
           if(result.session){row.turn.continuity=result.session.continuity;row.turn.model=result.session.model;}
+          pending.delivery.connection=result.session?.continuity==='warm'?'warm':result.session?'reconstructed':'independent';
           pending.model=row.turn.model;
           pending.text = result.answer; pending.kind = 'text';
         } else {

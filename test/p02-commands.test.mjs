@@ -35,6 +35,9 @@ test('asynchronous preparation admits one send and rejects changed reuse of a re
   const command = { version: 1, action: 'send', id: row.id, requestId: randomUUID(), mode: 'ask', text: 'Question', profile: 'one' };
   const result = await api(command); await api(command);
   assert.equal(result.messages[0].commandDigest, undefined);
+  const delivery={question:result.messages[0].id,connection:'independent',partial:false};
+  assert.deepEqual(result.messages.at(-1).delivery,delivery);
+  assert.deepEqual(new Conversations(conversations.file).get(row.id).messages.at(-1).delivery,delivery);
   assert.equal(dispatches, 1);
   await assert.rejects(api({ ...command, text: 'Changed body' }), /different command/);
   const reopened = workspace({ conversations: new Conversations(conversations.file), profiles: () => ({ one: { account: 'fixture' } }) });
@@ -86,4 +89,29 @@ test('disabling connected turns still runs the existing buffered CLI route', { t
   });
   assert.match(result.answer, /Validation/);
   assert.equal(result.session, undefined);
+});
+
+test('interrupted native reply keeps observed continuity without persisting a provider thread in its receipt', async () => {
+  const root=mkdtempSync(resolve('.desktop/s1-command-')), project=join(root,'project');mkdirSync(project);
+  const conversations=new Conversations(join(root,'history.json')),row=conversations.create(project);
+  const ready=Promise.withResolvers();
+  const api=workspace({conversations,profiles:()=>({one:{account:'fixture'}}),operation:async(input,options)=>{
+    assert.equal(input.action,'chat');
+    options.onProgress({session:{continuity:'warm',model:'fixture',threadId:'private'}});
+    options.onProgress({text:'Partial'});
+    ready.resolve();
+    await new Promise(resolve=>options.signal.addEventListener('abort',resolve,{once:true}));
+    options.onProgress({text:'Late response'});
+    throw Error('stopped');
+  }});
+  const requestId=randomUUID();
+  const pending=api({version:1,action:'send',id:row.id,mode:'ask',text:'Original',profile:'one',requestId});
+  await Promise.race([ready.promise,pending]);
+  await api({version:1,action:'interrupt',id:row.id,turnId:requestId});
+  const result=await pending;
+  const [question,reply]=result.messages;
+  assert.equal(reply.status,'interrupted');
+  assert.doesNotMatch(reply.text,/Late response/);
+  assert.deepEqual(reply.delivery,{question:question.id,connection:'warm',partial:true});
+  assert.deepEqual(new Conversations(conversations.file).get(row.id).messages.at(-1).delivery,reply.delivery);
 });
