@@ -6,7 +6,10 @@ const {dialog}=require('electron');
 const directory=fs.mkdtempSync(resolve('.desktop/s7-load-'));
 execFileSync('node',['test/p02-setup.mjs',directory],{windowsHide:true});
 const keyboard=process.argv.includes('--keyboard');
-if(keyboard)fs.writeFileSync(join(directory,'safe-project','sample.test.cjs'),"console.log('sample-passed')");
+if(keyboard){
+  fs.writeFileSync(join(directory,'safe-project','value.cjs'),'module.exports = 1;');
+  fs.writeFileSync(join(directory,'safe-project','sample.test.cjs'),"require('node:test')('sample-passed',()=>console.log('sample-passed'))");
+}
 const file=join(directory,'smoke-user-data','profiles.json');
 const {codex}=JSON.parse(fs.readFileSync(file));
 codex.launcher.args=[resolve('test/p02-provider.mjs'),keyboard?'hold-second':'ok'];
@@ -28,7 +31,8 @@ require.cache[harness].exports=async({window,setupSmoke,app,smokeFile})=>{
  const rows=[];
  let key;
  try{
-   dialog.showMessageBox=async(_,o)=>({response:o.message==='Start an isolated terminal?'?0:1});
+   dialog.showMessageBox=async(_,o)=>({response:o.message==='Start an isolated terminal?'||
+     (keyboard&&o.message==='Create this private run?')?0:1});
    await wait('document.querySelector(".project-group nav button:enabled")');
    if(keyboard){
      const press=async(keyCode,modifiers=[])=>{
@@ -62,6 +66,21 @@ require.cache[harness].exports=async({window,setupSmoke,app,smokeFile})=>{
      await wait('document.querySelector(".private-check button")?.textContent==="Approve and run"');
      await tab('.private-check button','Approve and run');await press('Space');
      await wait('document.querySelector(".private-check pre")?.textContent.includes("sample-passed")');
+     await press('1',['alt']);
+     await wait('document.activeElement.id==="composer"');
+     await tab('.inspector-tabs [role=tab]');
+     for(let i=0;i<10&&!await evaluate('document.activeElement.textContent==="Files"');i++)await press('Right');
+     await tab('.workspace-file-list button','value.cjs');await press('Space');
+     await tab('dialog button','Edit private copy');await press('Space');
+     await tab('.editor-panes textarea');await press('A',['control']);
+     await window.webContents.insertText('module.exports = 2;');
+     await tab('button','Review changes (1)');await press('Space');
+     await wait('document.querySelector(".plan-card")');
+     await tab('button','Approve plan & create run');await press('Space');
+     await wait('document.querySelector(".execution-card")');
+     await tab('button','Start work');await press('Space');
+     await wait('document.querySelector(".worker-row[data-state=passed]")');
+     if(fs.readFileSync(join(directory,'safe-project','value.cjs'),'utf8')!=='module.exports = 1;')throw Error('Original changed');
      fs.writeFileSync(smokeFile+'.png',(await window.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
      fs.writeFileSync(smokeFile,JSON.stringify({passed:true,keyboard:true}));
      app.exit(0);return;
@@ -89,7 +108,7 @@ require.cache[harness].exports=async({window,setupSmoke,app,smokeFile})=>{
    await term('term-stop',{key});
    app.exit(0);
  }catch(error){
-   console.error(error,await evaluate('document.body.innerText.slice(-380)'));if(key)await term('term-stop',{key}).catch(()=>{});app.exit(1);
+   console.error(error,await evaluate('document.querySelector(".notice")?.textContent||document.body.innerText.slice(0,750)'));if(key)await term('term-stop',{key}).catch(()=>{});app.exit(1);
  }
 };
 require('../desktop/main.cjs');

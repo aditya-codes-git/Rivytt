@@ -72,6 +72,33 @@ test('source approval cannot move to a different profile with the same account i
   await assert.rejects(api({ version: 1, action: 'send', id: row.id, requestId: randomUUID(), profile: 'two', mode: 'ask', text: 'Question' }), /Approve context/);
 });
 
+test('persistent host rejects only the overlapping trace and accepts immediate follow-ups', {timeout:15000}, async t => {
+  const root = mkdtempSync(resolve('.desktop/p02-handoff-'));
+  const child = fork(resolve('desktop/operation.mjs'), [], {execArgv:[], windowsHide:true, stdio:['ignore','ignore','ignore','ipc']});
+  t.after(() => { if(child.connected)child.disconnect(); child.kill(); });
+  const request = {action:'chat-capabilities',persistent:true,profile:{
+    home:root,credentials:'file',account:createHash('sha256').update('fixture@example.invalid').digest('hex'),
+    launcher:{executable:process.execPath,args:[resolve('test/p02-provider.mjs'),'ok','--slow-auth']}
+  }};
+  const replies = await new Promise((done,fail) => {
+    const seen = [];
+    child.on('error',fail);
+    child.on('message',msg => {
+      if(!msg.result && !msg.error)return;
+      seen.push(msg);
+      if(msg.error && msg.traceId!=='overlap')return fail(Error(msg.error));
+      if(seen.length===22)return done(seen);
+      if(msg.result)child.send({...request,traceId:'next-'+seen.length});
+    });
+    child.send({...request,traceId:'first'});
+    child.send({...request,traceId:'overlap'});
+  });
+  assert.equal(replies[0].traceId,'overlap');
+  assert.match(replies[0].error,/busy/);
+  assert.equal(replies[1].traceId,'first');
+  assert.equal(new Set(replies.map(r=>r.traceId)).size,replies.length);
+});
+
 test('disabling connected turns still runs the existing buffered CLI route', { timeout: 15000 }, async t => {
   const root = mkdtempSync(resolve('.desktop/p02-fallback-'));
   const child = fork(resolve('desktop/operation.mjs'), [], { execArgv: [], windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });

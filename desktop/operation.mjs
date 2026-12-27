@@ -39,7 +39,7 @@ function interact(bundle){
   });
 }
 let cancellation=new AbortController(),handling=false,currentTrace,native;
-const emit=value=>{if(process.connected)process.send({...value,traceId:currentTrace},()=>{});};
+const emit=(value,traceId=currentTrace)=>{if(process.connected)process.send({...value,traceId},()=>{});};
 let timingEnabled=false;
 channel('rivytt.timing').subscribe(({stage})=>{
   if(timingEnabled&&process.connected&&timingStages.has(stage))emit({timing:stage});
@@ -50,7 +50,7 @@ process.on('message', async message => {
   if(message?.control==='interaction'){if(interaction&&interaction.id===message.id)interaction.finish(message.ok);return;}
   if(message?.control==='cancel'){if(!message.traceId||message.traceId===currentTrace)cancellation.abort();interaction?.finish(false);return;}
   if(message?.control==='close'){cancellation.abort();await native?.close();if(process.connected){await new Promise(resolve=>process.send({retired:true,quarantined:native?.unresolved===true},()=>resolve()));process.disconnect();}return;}
-  if(handling){emit({error:'This provider host is busy'});return;}
+  if(handling){emit({error:'This provider host is busy'},message.traceId);return;}
   handling=true;cancellation=new AbortController();currentTrace=message.traceId;
   timingEnabled=message.timingEnabled===true;
   if(timingEnabled)emit({timing:'worker-ready'});
@@ -301,6 +301,9 @@ process.on('message', async message => {
     } else throw new Error('Unknown desktop operation');
     if(cancellation.signal.aborted)throw new Error('Request interrupted');
     if(message.action==='chat'&&message.contextManifest)validateContext(message.repository,message.contextManifest,message.recipient);
+    // A caller can dispatch its next turn before the IPC write callback runs.
+    // Release the persistent host in this same tick, before the next message.
+    if(message.persistent){emit({result});return;}
     await new Promise((resolve, reject) => process.send({ result,traceId:currentTrace }, error => error ? reject(error) : resolve()));
   } catch (error) {
     await native?.close();const quarantined=native?.unresolved===true||error.unresolved===true||error.evidence?.terminationConfirmed===false;native=undefined;
