@@ -33,6 +33,7 @@ export type WorkspaceCommand = {
   "version": 1;
   "id": string;
   "action": "context-index";
+  "inventory"?: boolean;
   "requestId": string;
   "query"?: string;
 } | {

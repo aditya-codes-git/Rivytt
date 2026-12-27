@@ -25,6 +25,7 @@ import { sourceControl } from './source-control.mjs';
 import { emptyProject, starterSeeds, starterScope, starterInstructions, validateStarterProposal } from './bootstrap.mjs';
 import { channel } from 'node:diagnostics_channel';
 import { CodexSessionHost } from '../src/planner/session-host.ts';
+import {workspaceMap} from './workspace-map.mjs';
 
 const timingStages=new Set(['auth-start','auth-ready','provider-start','provider-first-frame','provider-first-text','provider-complete','response-validated']);
 import {webSeeds,webBundle} from './node-web.mjs';
@@ -65,7 +66,7 @@ process.on('message', async message => {
     }else if(message.action==='context-index'){
       const index=contextIndex(message.repository,message.excluded),query=String(message.query||'').toLowerCase();
       const matching=index.files.filter(entry=>entry.path.toLowerCase().includes(query));
-      result={files:matching.slice(0,100),total:index.files.length,matching:matching.length,omitted:index.omitted,durationMs:index.durationMs,limits:index.limits};
+      result=message.inventory?workspaceMap(index):{files:matching.slice(0,100),total:index.files.length,matching:matching.length,omitted:index.omitted,durationMs:index.durationMs,limits:index.limits};
     }else if(message.action==='context-suggest')result=suggestRanges(message.repository,message.query,message.excluded);
     else if(message.action==='context-preview')result=previewRange(message.repository,message.range,message.excluded);
     else if(message.action==='context-approve')result=approveContext(message.repository,message.input,message.recipient,message.revision);

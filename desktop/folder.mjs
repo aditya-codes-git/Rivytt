@@ -45,7 +45,7 @@ export function discoverFolder(path) {
       catch { omitted++; continue; }
       if (!safeText(text)) { omitted++; continue; }
       bytes += data.length;
-      if (files.size >= 5000 || bytes > 64 * 1024 * 1024) throw new Error('Folder snapshot exceeds 5000 files or 64 MiB; choose a smaller project');
+      if (files.size >= 5000 || bytes > 64 * 1024 * 1024) throw Object.assign(new Error('Folder snapshot exceeds 5000 files or 64 MiB; choose a smaller project'),{code:'FOLDER_SNAPSHOT_LIMIT'});
       files.set(path, { path, oid: hash(data), mode: stat.mode & 0o777, bytes: data.length });
     }
   };

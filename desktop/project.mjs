@@ -7,11 +7,15 @@ import {createHash} from 'node:crypto';
 
 export function inspectProject(path) {
   const location=gitLocation(path);
+  let repo;
   if(!location.git||location.unborn){
     const index=contextIndex(location.root);
-    if(index.files.length>5000)return {root:index.root,base:'',branch:null,dirty:false,kind:'folder',git:location.git,unborn:location.unborn,files:index.files.slice(0,2000).map(entry=>entry.path),checks:[],total:index.files.length,empty:false,truncated:true,discussionOnly:true};
+    const browse=()=>({root:index.root,base:'',branch:null,dirty:false,kind:'folder',git:location.git,unborn:location.unborn,files:[],checks:[],total:index.files.length,empty:false,truncated:true,discussionOnly:true});
+    if(index.files.length>5000)return browse();
+    try{repo=projectRepository(path);}
+    catch(error){if(error.code==='FOLDER_SNAPSHOT_LIMIT')return browse();throw error;}
   }
-  const repo = projectRepository(path);
+  else repo=projectRepository(path);
   const checks = [...repo.files.keys()].filter(file => /(?:\.(?:test|spec)\.[cm]?js$|(?:^|\/)(?:check|test)[^/]*\.[cm]?js$)/i.test(file));
   const files = [...repo.files.keys()].filter(file => !checks.includes(file)).slice(0, 2000);
   return { root: repo.root, base: repo.base, branch: repo.branch, dirty: repo.dirty, kind: repo.kind, git: repo.git, unborn: repo.unborn,

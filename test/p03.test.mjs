@@ -85,11 +85,13 @@ test('revocation fences an active turn and leaves no provider authority in the p
  assert.equal(row.messages.at(-1).text,'Context revoked. Response discarded.');assert.equal(row.contextGrant,undefined);
  await assert.rejects(handler({action:'send',id:row.id,profile:'fixture',requestId:randomUUID(),mode:'ask',text:'Try again'}),/approve/);
 });
-test('10k-file discovery remains metadata-first and exposes bounded search omissions',()=>{
+test('10k-file discovery remains metadata-first and exposes bounded search omissions',async()=>{
  const root=mkdtempSync(resolve('.desktop/p03/scale-'));
  for(let i=0;i<10000;i++)writeFileSync(join(root,'file-'+String(i).padStart(5,'0')+'.js'),'export const value=1;\n');
  const start=performance.now(),index=contextIndex(root),totalMs=performance.now()-start;
  assert.equal(index.files.length,10000);const suggested=suggestRanges(root,'unmatchedword');assert.ok(suggested.unsearched>=9936);assert.ok(suggested.searchedBytes<=8388608);
  assert.equal(inspectProject(root).discussionOnly,true);
+ const {workspaceMap}=await import('../desktop/workspace-map.mjs');
+ assert.ok(workspaceMap(index).paths.includes('file-09999.js'));
  writeFileSync(resolve('.desktop/p03/discovery.json'),JSON.stringify({files:10000,metadataMs:totalMs,indexMs:index.durationMs,searchedBytes:suggested.searchedBytes,unsearched:suggested.unsearched,targetMs:1000,metTarget:totalMs<1000},null,2));
 });
