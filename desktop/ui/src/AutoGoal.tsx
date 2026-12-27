@@ -24,8 +24,8 @@ export function AutoGoal({id,text,pin,refresh,disabled,notify}:{id:string;text:s
  },[id,refresh]);
  return <div className="auto-goal">
    <div role="status">{goal?<><strong>{goal.intent==='ask'?'Question':goal.intent==='plan'?'Plan':goal.intent==='change'?'Change':'Needs you'}</strong>
-     {goal.account&&' · '+goal.account} · {goal.reason||goal.constraint}
-     {!!goal.checks?.length&&' '+goal.checks.join(', ')}</>:'Auto · Describe the outcome. Review before sharing.'}</div>
+     {goal.account&&' · '+goal.account} · {goal.reason||goal.criterion}
+     {!!goal.checks?.length&&' '+goal.checks.slice(0,2).join(', ')}</>:'Auto · Describe the outcome. Review before sharing.'}</div>
    <details><summary>Goal history & permissions</summary>
      <p>Auto uses an eligible account unless you pin one. Project approval lasts up to five requests or one hour. Each new scope needs approval.</p>
      <button type="button" disabled={disabled} onClick={()=>void goalCall<number>({version:1,action:'goal-revoke',id}).then(()=>notify('Saved Auto approval cleared for this project.'),()=>notify('Could not revoke approval.'))}>Revoke project approval</button>
