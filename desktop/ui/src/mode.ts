@@ -1,5 +1,6 @@
 export function suggestedMode(text:string,empty:boolean){
  if(empty){
+   if(/\bexpenses?\b/i.test(text))return {id:'node',name:'Expense tracker · UI + API'} as const;
    if(/\b(endpoint|json api|http server)\b/i.test(text))return {id:'http',name:'Node JSON endpoint'} as const;
    if(/\b(task list|todo list|to-do list)\b/i.test(text))return {id:'vite',name:'Vite task list'} as const;
    return null;

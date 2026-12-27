@@ -6,7 +6,16 @@ for(const name of ['CODEX_HOME','OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KE
 let input='';for await(const chunk of process.stdin)input+=chunk;
 const count=(existsSync(state)?Number(readFileSync(state,'utf8')):0)+1;writeFileSync(state,String(count));
 console.log(JSON.stringify({event:'init',init:{permission_mode:'strict'}}));
-if(process.argv.includes('--split')){
+if(process.argv.includes('--node')||process.argv.includes('--node-filter')){
+ const filter=process.argv.includes('--node-filter');
+ if(!input.includes('api.cjs')||!input.includes('ui.cjs')||input.includes('PRIVATE_CANARY'))throw Error('Unexpected scope');
+ const task={id:'app',goal:'Track expenses',acceptance:['List matches expense limits'],dependsOn:[],checks:['checks/web.test.cjs'],
+  readPaths:filter?['ui.cjs','api.cjs']:[],edits:[
+   {path:'ui.cjs',after:"module.exports={title:'Travel expenses',minimum:"+filter+"};"},
+   {path:'api.cjs',after:filter?'module.exports=(rows,min)=>rows.filter(row=>row.cents'+(count===1?'>':'>=')+'min);':'module.exports=rows=>rows;'}
+  ]};
+ console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify({version:1,questions:[],tasks:[task]})}}));
+}else if(process.argv.includes('--split')){
  const second=process.argv.includes('--other'),base=second?'parser':'label',path=base+'.cjs';
  if(input.includes(second?'label.cjs':'parser.cjs')||!input.includes(path))throw Error('Recipient isolation failed');
  const task={id:base,goal:'Edit '+base,acceptance:['Correct value'],dependsOn:[],readPaths:[path],checks:[base+'.test.cjs'],edits:[{path,after:'module.exports = '+(second?3:2)+';\n'}]};

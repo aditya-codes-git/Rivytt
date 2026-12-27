@@ -2,9 +2,10 @@ import {mkdtempSync,mkdirSync,writeFileSync} from 'node:fs';
 import {resolve,join} from 'node:path';
 import {createHash} from 'node:crypto';
 import Conversations from '../desktop/conversations.cjs';
-const directory=mkdtempSync(resolve('.desktop/date-ui-')),data=join(directory,'smoke-user-data'),project=join(directory,'calendar');
-mkdirSync(data);mkdirSync(project);
-const kind=process.argv[2]||'date';
+const kind=process.argv[2]||'date', prior=process.argv[3];
+if(kind==='node-filter'&&!/^date-ui-[\w-]+$/.test(prior||''))throw Error('Expected a disposable Node fixture.');
+const directory=mkdtempSync(resolve('.desktop/date-ui-')),data=join(directory,'smoke-user-data'),project=join(kind==='node-filter'?resolve('.desktop',prior):directory,'calendar');
+mkdirSync(data);if(kind!=='node-filter')mkdirSync(project);
 if(kind==='split'){
  writeFileSync(join(project,'integration.test.cjs'),"require('node:assert/strict').equal(require('./label.cjs')+require('./parser.cjs'),5);");
  for(const [i,path] of ['label','parser'].entries()){
