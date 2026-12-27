@@ -74,3 +74,30 @@ test('failed upstream never shared, cancellation stops downstream, integration f
  const retry=fixture(partner,regression.events.at(-1).checkpoint);
  await retry.run();assert.deepEqual(retry.calls,[['ui','B']]);
 });
+
+test('declined handoff and a changed recipient during review spend nothing',async()=>{
+ const {default:Conversations}=await import('../desktop/conversations.cjs');
+ const {default:workspace}=await import('../desktop/workspace.cjs');
+ const {mkdtempSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');
+ const {join}=await import('node:path');
+ const root=mkdtempSync(join(tmpdir(),'lead-consent-'));
+ const conversations=new Conversations(join(root,'history.json')),row=conversations.create(root);
+ const profiles={one:profile,two:partner};
+ let prompts=0;
+ const call=workspace({conversations,profiles:()=>profiles,operation:async m=>{
+   assert.equal(m.action,'lead-plan');
+   return {selection,grant:{...executionGrant,recipient:m.recipient}};
+ },confirm:async(title,detail)=>{
+   assert.match(detail,/Also share verified output of contract/);
+   if(++prompts===1)return false;
+   profiles.two={account:'replacement'};
+   return true;
+ }});
+ const send=()=>call({version:1,action:'send',mode:'split',id:row.id,profile:'one',partner:'two',requestId:crypto.randomUUID(),text:goal});
+ await send();
+ await assert.rejects(send(),/Recipients changed/);
+ assert.equal(prompts,2);
+ assert.equal(row.messages.length,0);
+ assert.equal(row.leadCheckpoint,undefined);
+});
