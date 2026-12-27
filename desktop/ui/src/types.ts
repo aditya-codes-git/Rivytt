@@ -1,6 +1,6 @@
 export type Profile = { id: string; name: string; plan: string; provider?:'codex'|'antigravity';verifiedAt?: number;session?:'rivytt'|'external'|'google' };
 export type ProviderCapabilities={version:number;transport:string;continuity:string;versionLabel:string;models:{id:string;name:string;efforts:string[]}[];reason?:string};
-export type ContextRange={id:string;path:string;startLine:number;endLine:number;fileHash:string;rangeHash:string;bytes:number;reason:string;text?:string};
+export type ContextRange={totalLines?:number;fileBytes?:number;id:string;path:string;startLine:number;endLine:number;fileHash:string;rangeHash:string;bytes:number;reason:string;text?:string};
 export type Selection = { readPaths: string[]; writePaths: string[]; newPaths: string[]; checks: string[]; allowDelete?: boolean };
 export type Edit = { path: string; before: string | null; after: string | null };
 export type Task = { id: string; goal?: string; dependsOn: string[]; checks?: string[]; edits?: Edit[] };

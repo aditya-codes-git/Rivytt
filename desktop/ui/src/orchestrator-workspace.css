@@ -226,3 +226,7 @@ details[open]>summary::before{transform:translateY(-65%) rotate(135deg)}
 .source-control details fieldset :is(input,textarea,button),.scope-summary fieldset :is(input,button){max-width:100%;min-width:0;white-space:normal}
 .source-control details fieldset label,.scope-summary fieldset label{display:grid;gap:4px}
 .scope-summary fieldset pre{max-height:9rem;overflow:auto;white-space:pre-wrap}
+.inventory-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 0 8px;font-size:13px}
+.inventory-heading strong,.workspace-file-list .summary-file span{overflow-wrap:anywhere;min-width:0}
+.inventory-heading button{flex:none;font-size:11px}
+.task-files select{display:block;width:100%;min-width:0;max-width:100%;margin-top:6px;font-size:12px}

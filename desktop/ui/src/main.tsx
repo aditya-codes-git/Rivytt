@@ -480,6 +480,7 @@ function App() {
     {filePreview&&conversation&&repo&&<Modal title="Local file preview" busy={editorLocked} onClose={()=>setFilePreview(null)}>
       <LocalEditor key={conversation.id} task={conversation.id} initial={filePreview} repo={repo} lock={setEditorLocked} close={()=>setFilePreview(null)}
         sharing={()=>{setFilePreview(null);openPanel('Context');}}
+        readPage={startLine=>contextCall<ContextRange>({action:'context-preview',version:1,id:conversation.id,requestId:crypto.randomUUID(),range:{path:filePreview.path,startLine}})}
         read={path=>contextCall<ContextRange>({action:'context-preview',version:1,id:conversation.id,requestId:crypto.randomUUID(),range:{path,wholeFile:true}})}
         review={async(check,edits)=>{
           const result=await contextCall<Conversation>({action:'local-draft',version:1,id:conversation.id,revision:conversation.revision,check,edits});

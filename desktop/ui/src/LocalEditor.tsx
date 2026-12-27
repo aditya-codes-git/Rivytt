@@ -3,9 +3,19 @@ import type {ContextRange,Conversation,Repository} from './types';
 
 type BufferEntry={path:string;fileHash:string;original:string;after:string};
 type Props={task:string;initial:ContextRange;repo:Repository;read:(path:string)=>Promise<ContextRange>;
+  readPage:(start:number)=>Promise<ContextRange>;
   review:(check:string,edits:Pick<BufferEntry,'path'|'after'|'fileHash'>[])=>Promise<Conversation>;
   lock:(locked:boolean)=>void;close:()=>void;sharing:()=>void};
-export function LocalEditor({task,initial,repo,read,review,lock,close,sharing}:Props){
+export function LocalEditor({task,initial,repo,read,readPage,review,lock,close,sharing}:Props){
+ const [page,setPage]=useState(initial);
+ async function goTo(start:number){
+   setBusy(true);setError('');
+   try{
+     const next=await readPage(start);
+     if(next.fileHash!==initial.fileHash||next.path!==initial.path)throw Error('File changed. Close this preview and open it again.');
+     setPage(next);
+   }catch(e){setError((e as Error).message);}finally{setBusy(false);}
+ }
  const [buffers,setBuffers]=useState<BufferEntry[]>([]),[active,setActive]=useState(0);
  const layoutKey='rivytt-editor-layout:'+task;
  const [ratio,setRatio]=useState(()=>Math.max(20,Math.min(80,Number(localStorage.getItem(layoutKey))||50)));
@@ -54,6 +64,7 @@ export function LocalEditor({task,initial,repo,read,review,lock,close,sharing}:P
    setBusy(true);setError('');
    try{
      const value=await read(path);
+     if(path===initial.path&&value.fileHash!==initial.fileHash)throw Error('File changed. Close this preview and open it again.');
      if(value.text===undefined||value.path!==path)throw Error('Unable to read full file.');
      setActive(buffers.length);setBuffers([...buffers,{path,fileHash:value.fileHash,original:value.text,after:value.text}]);
    }catch(e){setError((e as Error).message);}finally{setBusy(false);}
@@ -70,8 +81,15 @@ export function LocalEditor({task,initial,repo,read,review,lock,close,sharing}:P
  }}>
   <p>Private edits · No AI calls. Your files stay unchanged until you apply a verified result.</p>
   {error&&<p role="alert">{error}</p>}
-  {!current?<><h3>{initial.path} · L{initial.startLine}–{initial.endLine}</h3><pre tabIndex={0} aria-label="Local file contents">{initial.text}</pre>
-   <button disabled={busy||!repo.files.includes(initial.path)} onClick={()=>void open(initial.path)}>Edit private copy</button>
+  {!current?<><h3>{initial.path} · L{page.startLine}–{page.endLine}{initial.totalLines?' of '+initial.totalLines:''}</h3>
+   <pre key={page.startLine} tabIndex={0} aria-label="Local file contents">{page.text}</pre>
+   {!!initial.totalLines&&initial.totalLines>initial.endLine&&<div>
+     <button disabled={busy||page.startLine===1} onClick={()=>void goTo(Math.max(1,page.startLine-40))}>Previous lines</button>
+     <button disabled={busy||page.endLine>=initial.totalLines} onClick={()=>void goTo(page.endLine+1)}>Next lines</button>
+   </div>}
+   {(initial.fileBytes??0)>8192?<p>Preview only. Private edits support files up to 8 KiB.</p>:repo.files.includes(initial.path)&&!repo.discussionOnly
+     ? <button disabled={busy} onClick={()=>void open(initial.path)}>Edit private copy</button>
+     : <p>Preview only. This path is outside the editable snapshot. You can review it for discussion.</p>}
    {localStorage.getItem(snapshotKey)&&<button disabled={busy} onClick={()=>void restore()}>Restore panes</button>}
    <button disabled={busy} onClick={sharing}>Review sharing permissions</button></>:<>
    <div className="editor-tabs">{buffers.map((b,i)=><button key={b.path} aria-pressed={active===i} disabled={busy} onClick={()=>setActive(i)}>{b.path}{b.after!==b.original?' •':''}</button>)}
