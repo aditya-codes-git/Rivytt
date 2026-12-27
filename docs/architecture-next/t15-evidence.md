@@ -1,6 +1,6 @@
 # T1.5 · One composer and durable goals
 
-Internal.16 is an unsigned Windows candidate installed alongside prior builds. Existing shortcuts are unchanged. The model is separate from the packaged CPU runtime. The end-to-end speech quality gate is open.
+Internal.16 is an unsigned Windows candidate installed alongside prior builds. Existing shortcuts are unchanged. The model is separate from the packaged CPU runtime. The synthetic English speech gate passed after explicit model consent.
 
 ## Desktop walkthrough
 
@@ -18,6 +18,10 @@ Internal.16 is an unsigned Windows candidate installed alongside prior builds. E
 - Typecheck, UI build, generated command check, packaged workbench, 125%, 150% and 200% regressions passed. Vite still warns about chunk size. Full Auto interaction was replayed in source Electron. Packaged regressions used the existing workbench and scale harnesses.
 - Local evidence under .desktop includes t15-reg.log, t15-goal-check.log, t15-goal-ujyqh4, t15-mic-aFU5Qo, t15-demo.log and t15-release.txt. Keep user profiles, recordings and model files outside Git.
 
-## Open gate
+## Completed speech trial
 
-No separate model-download consent was recorded during this run. After opt-in installation, point RIVYTT_MODEL_DIR at the directory containing whisper-tiny.en.bin and run Electron with test/t15-voice.cjs --glossary. The trial generates speech in memory using Windows synthesis and checks six terms, including the negation. Model provenance and SHA-256 are pinned to the [English tiny model](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-tiny.en.bin). Verify actual speech accuracy and the complete dictated demo before closing the phase. No microphone recording from the user is required for the synthetic trial.
+Installed the [Whisper tiny.en model](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-tiny.en.bin) in the local Rivytt user data folder after approval. Verified 77,704,715 bytes against SHA-256 921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f. No weights are committed.
+
+The first standalone trial returned an empty transcript and another stalled. A subsequent trial passed all six glossary terms. Two consecutive source Electron replays then used the verified model and an in-memory Windows synthetic voice through the real recorder and composer. Both transcribed “Explain how the expense filter works in the project. Do not edit any files.” exactly. Both allowed editing before Send, routed a read-only request, a plan and a browser change through the offline peer, and restored three receipts after reload. See .desktop/t15-goal-lsJn29 and .desktop/t15-goal-wzgySe. No personal microphone or cloud transcription. This small trial does not establish accuracy across speakers or rule out focus-related cancellation.
+
+Replay with RIVYTT_MODEL_DIR pointing to the local model folder and Electron running test/t15-voice.cjs --glossary or test/t15-desktop.cjs --speech.

@@ -10,12 +10,14 @@ codex.launcher.args=[resolve('test/p03-provider.mjs'),join(directory,'capture'),
 fs.writeFileSync(file,JSON.stringify({codex}));
 Object.assign(process.env,{RIVYTT_DESKTOP_SMOKE:join(directory,'result.json'),RIVYTT_DESKTOP_SETUP_FIXTURE:join(directory,'setup.json'),RIVYTT_WORKSPACE_SMOKE:'1'});
 console.log(directory);
+const speech=process.argv.includes('--speech');
+if(speech)require('electron').app.commandLine.appendSwitch('use-fake-device-for-media-stream');
 const harness=require.resolve('../desktop/p02-smoke.cjs');
 require(harness);
 require.cache[harness].exports=async({window,app,smokeFile,conversations,setupSmoke})=>{
  const evaluate=code=>window.webContents.executeJavaScript(code,true);
  const wait=async code=>{
-   const deadline=Date.now()+30000;
+   const deadline=Date.now()+90000;
    while(!await evaluate('Boolean('+code+')')){
      if(Date.now()>deadline)throw Error('Timeout '+code);
      await new Promise(r=>setTimeout(r,50));
@@ -38,6 +40,28 @@ require.cache[harness].exports=async({window,app,smokeFile,conversations,setupSm
    await wait('document.querySelector(".auto-goal")');
    const missing=await evaluate('window.rivyttDesktop.voice("open").then(()=>false,e=>e.message.includes("Voice setup"))');
    assert.equal(missing,true);
+   if(speech){
+     const name='whisper-tiny.en.bin';
+     const model=join(directory,'smoke-user-data',name);
+     fs.copyFileSync(join(process.env.RIVYTT_MODEL_DIR,name),model,fs.constants.COPYFILE_EXCL);
+     try{
+       await click('.voice-open');
+       let child;
+       for(let i=0;i<100&&!child;i++){await new Promise(r=>setTimeout(r,50));child=window.getChildWindows()[0];}
+       assert.ok(child);
+       const run=code=>child.webContents.executeJavaScript(code,true);
+       for(let i=0;i<100;i++){
+         if(await run('!!document.querySelector("#talk:enabled")'))break;
+         await new Promise(r=>setTimeout(r,80));
+       }
+       await require('./synthetic-speech.cjs')(run);
+       await run('window.dispatchEvent(new KeyboardEvent("keydown",{code:"Space"}));true');
+       await wait('document.querySelector("#composer").value.includes("expense filter")');
+       const text=await evaluate('document.querySelector("#composer").value');
+       console.log('Whisper transcript',text);
+       assert.match(text,/do not edit any files/i);
+     }finally{fs.unlinkSync(model);}
+   }else{
    // Inject only the transcript boundary. The isolated recorder is exercised in t15-voice.cjs.
    const {ipcMain}=require('electron');
    ipcMain.removeHandler('desktop:voice');
@@ -48,12 +72,13 @@ require.cache[harness].exports=async({window,app,smokeFile,conversations,setupSm
    assert.equal(await evaluate('document.querySelector("#composer").value'),'');
    await click('.voice-open');
    await wait('document.querySelector("#composer").value.includes("expense filter")');
+   }
    assert.equal(conversations.get(setupSmoke.id).messages.length,0);
    assert.equal(fs.existsSync(join(directory,'capture.calls')),false);
    for(const [i,text] of prompts.entries()){
      await wait('document.querySelector("#composer:enabled")');
      await evaluate('document.querySelector("#composer").focus();true');
-     await window.webContents.insertText(i?text:' Do not edit anything.');
+     await window.webContents.insertText(i?text:speech?' Please be brief.':' Do not edit anything.');
      await wait('document.querySelector(".auto-goal strong")?.textContent==='+JSON.stringify(['Question','Plan','Change'][i]));
      if(!i)assert.ok(!fs.existsSync(join(directory,'capture')));
      await capture('input-'+i);

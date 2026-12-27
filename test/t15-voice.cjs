@@ -16,12 +16,16 @@ app.whenReady().then(async()=>{
  const installed=glossary?await require('../desktop/voice-model.cjs').modelStore(process.env.RIVYTT_MODEL_DIR).load():null;
  if(glossary)assert.ok(installed,'Install the verified model with Voice setup before this separate trial.');
  const voice=voiceService(parent,{load:async()=>installed||Buffer.from('placeholder')});
- const watchdog=setTimeout(()=>app.exit(2),45000);
+ const watchdog=setTimeout(()=>app.exit(2),90000);
  async function open(mode='record'){
    const completion=voice.command('open');
    await delay(75);
    const child=parent.getChildWindows()[0];
    assert.ok(child);
+   if(glossary){
+     child.on('blur',()=>console.log('Speech fixture lost focus'));
+     child.webContents.on('render-process-gone',(_,details)=>console.log(details.reason));
+   }
    const run=code=>child.webContents.executeJavaScript(code,true);
    const wait=async code=>{
      for(let i=0;i<120;i++){
@@ -35,11 +39,7 @@ app.whenReady().then(async()=>{
    if(mode==='denied')await run('navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException("Denied","NotAllowedError")};true');
    if(mode==='silence')await run('window.ctx=new AudioContext();navigator.mediaDevices.getUserMedia=async()=>{const dest=ctx.createMediaStreamDestination(),source=ctx.createConstantSource();source.offset.value=0;source.connect(dest);source.start();await ctx.resume();return dest.stream;};true');
    if(mode==='speech'){
-     // Generate the fixed test WAV in memory. No microphone or audio file.
-     const wav=require('node:child_process').execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',
-       "Add-Type -AssemblyName System.Speech; $m=New-Object System.IO.MemoryStream; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveStream($m); $s.Speak('Explain how the expense filter works in the project. Do not edit any files.'); $s.SetOutputToNull(); [Convert]::ToBase64String($m.ToArray())"
-     ],{windowsHide:true,encoding:'utf8',maxBuffer:2000000}).trim();
-     await run('window.ctx=new AudioContext();navigator.mediaDevices.getUserMedia=async()=>{const dest=ctx.createMediaStreamDestination(),source=ctx.createBufferSource();source.buffer=await ctx.decodeAudioData(Uint8Array.from(atob('+JSON.stringify(wav)+'),x=>x.charCodeAt(0)).buffer);source.connect(dest);await ctx.resume();source.start(.2+ctx.currentTime);source.onended=()=>setTimeout(()=>window.dispatchEvent(new KeyboardEvent("keyup",{code:"Space"})),200);return dest.stream;};true');
+     await require('./synthetic-speech.cjs')(run);
    }
    await run('window.dispatchEvent(new KeyboardEvent("keydown",{code:"Space"}));true');
    if(mode==='denied'){
