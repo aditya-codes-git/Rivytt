@@ -4,7 +4,7 @@
 
 **Start here** for the [goal-driven architecture](target-architecture.md), [T1–T9 implementation sequence](t1-t9.md) and [interview demo](goal-demo.md). These supersede earlier product defaults. Keep the existing safety and release gates.
 
-**Current baseline** is internal.15 at d8a3748. [T1 evidence](t1-t9.md#t1-evidence--internal15) covers working-file navigation. Today the user still selects a mode and account. Dictation, Auto and end-to-end autonomous delivery are design targets. The original 0.6.0 review below is historical.
+**Current baseline** is [internal.16](t15-evidence.md). Auto is opt-in. [T1 evidence](t1-t9.md#t1-evidence--internal15) covers working-file navigation. The microphone needs a separate local model installation. End-to-end autonomous delivery remains a design target. The original 0.6.0 review below is historical.
 
 ## Foundations and prior decisions
 

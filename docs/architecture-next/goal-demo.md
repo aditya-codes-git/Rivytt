@@ -1,6 +1,6 @@
 # Interview demo · Can Rivytt prove it fixed the right bug?
 
-**Status.** This is the acceptance scenario for the [revised architecture](target-architecture.md). Internal.15 supports individual parts. The complete spoken walkthrough is a target for [T1.5 through T5a](t1-t9.md). Demonstrate only what the installed build can perform.
+**Status.** This is the acceptance scenario for the [revised architecture](target-architecture.md). [Internal.16](t15-evidence.md) supports opt-in Auto intake and private proposals. The complete spoken walkthrough is a target for [T1.5 through T5a](t1-t9.md). Demonstrate only what the installed build can perform.
 
 ## The pitch
 
