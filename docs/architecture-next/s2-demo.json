@@ -1,0 +1,136 @@
+[
+  {
+    "fixture": "date-ui-CHICW7",
+    "requestCount": 1,
+    "elapsedMs": 13275,
+    "events": [
+      {
+        "stage": "Searched 0 approved files",
+        "status": null,
+        "elapsedMs": 2113,
+        "requests": 0,
+        "candidate": null,
+        "checkHash": null
+      },
+      {
+        "stage": "Request 1 of 3",
+        "status": null,
+        "elapsedMs": 2525,
+        "requests": 1,
+        "candidate": null,
+        "checkHash": null
+      },
+      {
+        "stage": "Browser assets and loopback API",
+        "status": "exited",
+        "elapsedMs": 7963,
+        "requests": 1,
+        "candidate": null,
+        "checkHash": null
+      },
+      {
+        "stage": "Candidate 1",
+        "status": "exited",
+        "elapsedMs": 8263,
+        "requests": 1,
+        "candidate": "45c2cb250b0bf2affd597e8ec51b7f50a6178879ec235e9fed0df07911f1af56",
+        "checkHash": null
+      },
+      {
+        "stage": "Browser assets and loopback API",
+        "status": "exited",
+        "elapsedMs": 13034,
+        "requests": 1,
+        "candidate": null,
+        "checkHash": null
+      },
+      {
+        "stage": "Fresh check",
+        "status": "exited",
+        "elapsedMs": 13275,
+        "requests": 1,
+        "candidate": "45c2cb250b0bf2affd597e8ec51b7f50a6178879ec235e9fed0df07911f1af56",
+        "checkHash": null
+      }
+    ]
+  },
+  {
+    "fixture": "date-ui-tjJR4j",
+    "requestCount": 2,
+    "elapsedMs": 17372,
+    "events": [
+      {
+        "stage": "Searched 2 approved files",
+        "status": null,
+        "elapsedMs": 2217,
+        "requests": 0,
+        "candidate": null,
+        "checkHash": null
+      },
+      {
+        "stage": "Baseline",
+        "status": "failed",
+        "elapsedMs": 4261,
+        "requests": 0,
+        "candidate": "45c2cb250b0bf2affd597e8ec51b7f50a6178879ec235e9fed0df07911f1af56",
+        "checkHash": "df878313ecd89dddf613843afeef34c6a7d01100fde2e8f35b71c1596b5e4573"
+      },
+      {
+        "stage": "Request 1 of 3",
+        "status": null,
+        "elapsedMs": 4478,
+        "requests": 1,
+        "candidate": null,
+        "checkHash": null
+      },
+      {
+        "stage": "Candidate 1",
+        "status": "failed",
+        "elapsedMs": 7402,
+        "requests": 1,
+        "candidate": "f9b3a90475ec7a599b7950d2632d98de0be0acdd9d4e3673d015164f5e915b82",
+        "checkHash": "df878313ecd89dddf613843afeef34c6a7d01100fde2e8f35b71c1596b5e4573"
+      },
+      {
+        "stage": "Request 2 of 3",
+        "status": null,
+        "elapsedMs": 7637,
+        "requests": 2,
+        "candidate": null,
+        "checkHash": null
+      },
+      {
+        "stage": "Browser assets and loopback API",
+        "status": "exited",
+        "elapsedMs": 12850,
+        "requests": 2,
+        "candidate": null,
+        "checkHash": null
+      },
+      {
+        "stage": "Candidate 2",
+        "status": "exited",
+        "elapsedMs": 12854,
+        "requests": 2,
+        "candidate": "09732b74b89a0c12f1d925096fcc57ed06b594d093d7bc18e2c25c27a3403154",
+        "checkHash": "df878313ecd89dddf613843afeef34c6a7d01100fde2e8f35b71c1596b5e4573"
+      },
+      {
+        "stage": "Browser assets and loopback API",
+        "status": "exited",
+        "elapsedMs": 17368,
+        "requests": 2,
+        "candidate": null,
+        "checkHash": null
+      },
+      {
+        "stage": "Fresh check",
+        "status": "exited",
+        "elapsedMs": 17372,
+        "requests": 2,
+        "candidate": "09732b74b89a0c12f1d925096fcc57ed06b594d093d7bc18e2c25c27a3403154",
+        "checkHash": "df878313ecd89dddf613843afeef34c6a7d01100fde2e8f35b71c1596b5e4573"
+      }
+    ]
+  }
+]
