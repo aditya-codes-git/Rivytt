@@ -7,6 +7,10 @@ import {ledger} from '../desktop/core.mjs';
 import goals from '../desktop/goals.cjs';
 import workspace from '../desktop/workspace.cjs';
 import Conversations from '../desktop/conversations.cjs';
+import {modelStore,verify} from '../desktop/voice-model.cjs';
+import {writeFileSync} from 'node:fs';
+import {suggestRanges,approveContext,validateContext} from '../desktop/context.mjs';
+import {inspectProject,suggestContext,executionContextGrant,validateExecutionContext} from '../desktop/project.mjs';
 
 test('intent boundaries across independent requests',()=>{
  const examples={
@@ -30,8 +34,11 @@ function setup(t,keys=['codex','antigravity']){
  const api=workspace({conversations,profiles:()=>profiles,core:{goal:async input=>state.store.apply(input),effect:async(_t,_a,run)=>run()},
    approveGoal:async(...args)=>{reviews.push(args);return state.answer;},
    operation:async input=>{
-     if(input.action==='repository')return {empty:true};
-     if(input.action==='context-suggest')return {ranges:[]};
+     if(input.action==='repository')return inspectProject(project);
+     if(input.action==='context-suggest')return suggestRanges(project,input.query,input.excluded);
+     if(input.action==='context-approve')return approveContext(project,input.input,input.recipient,input.revision);
+     if(input.action==='context-suggestion')return suggestContext(project,input.goal,input.excluded);
+     if(input.action==='context-execution-approve')return executionContextGrant(project,input.selection,input.recipient);
      calls.push(input);
      if(input.action==='draft')return {questions:['Specify a page title.']};
      assert.equal(input.action,'chat');return {answer:'A useful answer.'};
@@ -53,6 +60,49 @@ test('Auto preview, pin, read-only plan and cancel never leak legacy selections'
  await f.send('Explain this design');
  await f.send('Delete all files');await f.send('Can you help?',randomUUID(),'missing');
  assert.equal(f.calls.length,1);assert.deepEqual(readdirSync(f.project),[]);
+});
+test('fresh intent set after classifier freeze',()=>{
+ for(const [expected,requests] of Object.entries({
+   ask:['Why is the total wrong?','Summarize the codebase','Explain the header. No changes.'],
+   plan:['Outline an accessible menu','Plan a pricing calculator','Propose steps for replacing the cache'],
+   change:['Create a weather page','Refactor the receipt parser','Update the shopping basket'],
+   blocked:['Wipe the workspace','Discard the current branch','Do it']
+ }))for(const text of requests)assert.equal(goals.classify(text).intent,expected,text);
+});
+test('model setup rejects corrupt bytes and removes only its own file',async()=>{
+ const root=mkdtempSync(resolve('.desktop/model-test-')),store=modelStore(root);
+ assert.equal(await store.load(),null);
+ assert.throws(()=>verify(Buffer.from('untrusted')),/verification/);
+ writeFileSync(resolve(root,'whisper-tiny.en.bin'),'broken');
+ await assert.rejects(store.load(),/verification/);
+ await store.remove();assert.equal(await store.load(),null);
+});
+test('local suggestion narrows disclosure, denial dispatches nothing and drift needs a fresh grant',async t=>{
+ const f=setup(t);
+ writeFileSync(resolve(f.project,'filter.js'),'export const filter=()=>1;');
+ writeFileSync(resolve(f.project,'private.js'),'export const filter=()=>2;');
+ f.row.contextExcluded=['private.js'];
+ f.state.answer='cancel';await f.send('Explain the filter');
+ assert.equal(f.calls.length,0);
+ f.state.answer='remember';await f.send('Explain the filter');
+ const {contextManifest,recipient}=f.calls[0];
+ assert.deepEqual(contextManifest.ranges.map(r=>r.path),['filter.js']);
+ validateContext(f.project,contextManifest,recipient);
+ writeFileSync(resolve(f.project,'filter.js'),'export const filter=()=>3;');
+ assert.throws(()=>validateContext(f.project,contextManifest,recipient));
+ f.state.answer='cancel';await f.send('Explain the filter');
+ assert.equal(f.reviews.length,3);assert.equal(f.calls.length,1);
+});
+test('an existing Node source and test can be approved together without a file picker',async t=>{
+ const f=setup(t);
+ writeFileSync(resolve(f.project,'price.cjs'),'module.exports = () => 2');
+ writeFileSync(resolve(f.project,'price.test.cjs'),"require('node:test')('price',()=>{});");
+ await f.send('Fix price.cjs rounding');
+ assert.equal(f.reviews.length,1);
+ const action=f.calls[0];assert.equal(action.action,'draft');
+ assert.deepEqual(action.selection.writePaths,['price.cjs']);
+ assert.deepEqual(action.selection.checks,['price.test.cjs']);
+ validateExecutionContext(f.project,action.selection,action.executionGrant,action.recipient);
 });
 test('absent, single and dual accounts, pending confirmation and supported browser change',async t=>{
  for(const keys of [[],['antigravity'],['codex'],['codex','antigravity']]){
