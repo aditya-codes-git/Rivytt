@@ -61,7 +61,7 @@ export function parseScope(value: unknown, repo: Repository): Scope {
     if (existing.has(pathKey(path)) && existing.get(pathKey(path)) !== path) throw new InvalidInput(`Write path aliases committed spelling: ${path}`);
     if (repo.files.has(path) && !readPaths.includes(path)) throw new InvalidInput(`Existing write path requires explicit read approval: ${path}`);
   }
-  for (const check of [...checks, ...finalChecks, ...contractChecks]) if (!/\.(?:mjs|cjs|js)$/.test(check)) throw new InvalidInput(`Unsupported Node check: ${check}`);
+  for (const check of [...checks, ...finalChecks, ...contractChecks]) if (!/(?:\.(?:mjs|cjs|js)|^test_\w+\.py|^[A-Za-z]\w*_test\.go)$/.test(check)) throw new InvalidInput(`Unsupported check: ${check}`);
   return { readPaths, writePaths, checks, finalChecks, protectedPaths, maxParallel, allowDelete: data.allowDelete === true, ...(quality && { quality }) };
 }
 

@@ -141,6 +141,9 @@ process.on('message', async message => {
     } else if(message.action==='node-discovery'){
       const {nodePlan}=await import('./node-recipe.mjs');
       result=nodePlan(message.repository,message.goal,message.recipient,message.excluded,message.selection);
+    } else if(message.action==='prepare-wheel'){
+      const {prepareWheel}=await import('./runtime-adapters.mjs');
+      result=await prepareWheel(cancellation.signal);
     } else if(message.action==='agent-discovery'){
       const {discoverAgent}=await import('./project.mjs');
       result=discoverAgent(message.repository,message.goal,message.recipient,message.excluded);

@@ -1,3 +1,4 @@
+import {runtimeFor,python,dependency,cachedWheel} from './runtime-adapters.mjs';
 import {posix} from 'node:path';
 import { projectRepository } from './folder.mjs';
 import { emptyProject } from './bootstrap.mjs';
@@ -16,7 +17,7 @@ export function inspectProject(path) {
     catch(error){if(error.code==='FOLDER_SNAPSHOT_LIMIT')return browse();throw error;}
   }
   else repo=projectRepository(path);
-  const checks = [...repo.files.keys()].filter(file => /(?:\.(?:test|spec)\.[cm]?js$|(?:^|\/)(?:check|test)[^/]*\.[cm]?js$)/i.test(file));
+  const checks = [...repo.files.keys()].filter(file => runtimeFor(file)||/(?:\.(?:test|spec)\.[cm]?js$|(?:^|\/)(?:check|test)[^/]*\.[cm]?js$)/i.test(file));
   const files = [...repo.files.keys()].filter(file => !checks.includes(file)).slice(0, 2000);
   return { root: repo.root, base: repo.base, branch: repo.branch, dirty: repo.dirty, kind: repo.kind, git: repo.git, unborn: repo.unborn,
     files, checks: checks.slice(0, 80), omitted: repo.overview.omitted,
@@ -135,10 +136,26 @@ export function discoverAgent(project,goal,recipient,excluded=[]){
   const info=inspectProject(project);
   if(info.empty||info.dirty||info.truncated||info.discussionOnly)return null;
   const words=new Set(goal.toLowerCase().match(/[a-z0-9_-]+/g)||[]);
-  const checks=info.checks.filter(p=>/\.(test|spec)\.[cm]?js$/.test(p));
-  const matches=checks.filter(p=>checks.length===1||words.has(posix.basename(p).split('.')[0].toLowerCase()));
+  const checks=info.checks.filter(p=>runtimeFor(p)||/\.(test|spec)\.[cm]?js$/.test(p));
+  const matches=checks.filter(p=>checks.length===1||words.has(posix.basename(p).split('.')[0].toLowerCase().replace(/^test_|_test$/g,'')));
   if(matches.length!==1)return null;
   const check=matches[0],[test]=checkSnapshot(project,[],check,excluded);
+  const adapter=runtimeFor(check);
+  if(adapter){
+    const py=adapter===python;
+    const writes=info.files.filter(name=>py?/^[A-Za-z]\w*\.py$/.test(name):/^[A-Za-z]\w*\.go$/.test(name));
+    if(!writes.length||writes.length>4||!(py?/\bunittest\b/:/func\s+Test/).test(test.text))return null;
+    if(py&&info.files.some(f=>['pyproject.toml','Pipfile','poetry.lock','uv.lock'].includes(f)))
+      throw Error('Only standard library or reviewed requirements.txt projects are supported.');
+    if(!py&&info.files.includes('go.sum'))throw Error('Go repair supports standard-library packages only.');
+    const reads=py&&info.files.includes('requirements.txt')?['requirements.txt']:[];
+    const inputs=checkSnapshot(project,[...reads,...writes],check,excluded);
+    if(test.fileHash!==inputs[0].fileHash)throw Error('Test changed during discovery.');
+    const wheel=dependency(inputs);
+    const selection={readPaths:reads,writePaths:writes,checks:[check],newPaths:[],allowDelete:false};
+    return {selection,runtime:py?'Python':'Go',prepare:wheel&&!cachedWheel(),
+      grant:{...executionContextGrant(project,selection,recipient),inferredCheckHash:test.fileHash}};
+  }
   if(!/['"]node:test['"]/.test(test.text))return null;
   const writes=new Set();
   for(const [,specifier] of test.text.matchAll(/(?:\brequire\s*\(\s*|\bfrom\s+|\bimport\s*)['"]([^'"]+)['"]/g)){

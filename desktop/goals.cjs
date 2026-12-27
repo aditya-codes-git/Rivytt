@@ -41,13 +41,13 @@ function resolveGoal(row,input,profiles,recipientFor){
   if(edit&&(row.run||row.pendingGoal))return block('Finish the current run or clarification in manual mode, or start a new task.');
   if(edit&&row.selection.allowDelete)return block('Clear deletion permission before using Auto.');
   if(edit&&grant&&(!row.selection.checks.length||!(row.selection.writePaths.length||row.selection.newPaths.length)))
-    return block('Approve editable files and an independent Node check in Context.');
+    return block('Approve editable files and an independent check in Context.');
   const mode=edit?(grant?'plan':'build'):'ask';
   const paths=edit?[...(row.selection.readPaths||[]),...row.selection.writePaths,...row.selection.newPaths,...row.selection.checks]:
     [...new Set(grant?.ranges.map(r=>r.path)||[])];
   const scope=hash([policyVersion,row.project,profile,recipient.generation,mode,grant||null,edit?row.selection:null,row.contextExcluded||[],row.contextRevision||0,row.threadEpoch||'']);
   return {...result,profile,account:recipient.name,mode,scope,paths,recipient,
-    checks:edit?(grant?row.selection.checks:isRepair(input.text)?['Find a matching Node test and verify twice.']:['Browser starter structure and syntax']):[],
+    checks:edit?(grant?row.selection.checks:isRepair(input.text)?['Find a matching test and verify twice.']:['Browser starter structure and syntax']):[],
     constraint:edit?'Private proposal only. Apply separately.':'Read only. No tools or file changes.'};
 }
 
@@ -76,7 +76,7 @@ function goalLedger(db){
     }catch(error){db.exec('ROLLBACK');throw error;}
   };
 }
-function coordinator({core,profiles,approveGoal,operation},recipientFor){
+function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor){
   const active=new Set(),epochs=new Map();
   const resolve=(row,input)=>resolveGoal(row,input,profiles(),recipientFor);
   return async (row,input,dispatch)=>{
@@ -107,19 +107,19 @@ function coordinator({core,profiles,approveGoal,operation},recipientFor){
              /\b(database|backend|server|api|react|vite|next\.?js|python|postgres|payment|native|mobile|full[- ]?stack|auth\w*)\b/i.test(input.text))
             brief.reason='Specify a standalone browser app or choose a supported manual starter.';
         }else if(info.discussionOnly||info.dirty||!info.checks?.length){
-          brief.reason='Use a clean snapshot with a Node check or review the project in manual mode.';
+          brief.reason='Use a clean snapshot with an independent check or review the project in manual mode.';
         }else if(isRepair(input.text)){
           const match=await operation({action:'agent-discovery',repository,goal:input.text,recipient,excluded});
           if(row.executionGrant&&hash(row.selection)!==hash(match?.selection||null)){
             brief.reason='The detected repair differs from your selection. Review in Fix failing test or start a new task.';
           }else if(!match){
-            brief.reason='No unique Node test with direct source imports. Review the files in Plan change.';
+            brief.reason='No unique supported Node, Python or Go test. Review the files in Plan change.';
           }else{
             goal.agent=true;goal.proposed=match;
             goal.mode=brief.mode='plan';
-            brief.paths=match.selection.writePaths;
+            brief.paths=[...match.selection.readPaths,...match.selection.writePaths];
             brief.checks=match.selection.checks;
-            brief.criterion='Reproduce the failure and pass the frozen test twice. Review remaining requirements manually.';
+            brief.criterion=(match.runtime||'Node')+' · Reproduce the failure and pass the frozen test twice. Review remaining requirements manually.';
             scope=goal.scope=hash([base,'agent-v1',match.grant]);
           }
         }else{
@@ -170,6 +170,13 @@ function coordinator({core,profiles,approveGoal,operation},recipientFor){
       if(brief.reason)return brief;
       let state='uncertain';
       try{
+        if(goal.proposed?.prepare){
+          if(!await confirm('Download the pinned six 1.17.0 Python wheel?', 'Fetch 11,050 bytes from files.pythonhosted.org. No project data is uploaded. SHA-256 verification is required. Tests stay offline.')){
+            state='blocked';return {reason:'Dependency download declined. No model request made.'};
+          }
+          check();
+          await operation({action:'prepare-wheel'});
+        }
         if(goal.ranges)goal.manifest=await operation({action:'context-approve',repository,input:{ranges:goal.ranges,excluded},recipient,revision:(row.contextRevision||0)+1});
         check();
         const conversation=await dispatch({action:'send',version:1,id:task,requestId:id,profile:goal.profile,

@@ -39,7 +39,7 @@ export async function reconcileLeases(cli,image){
     const result=await cli(['container','inspect',id]);
     if(result.code!==0)throw Error('Private check identity unavailable.');
     const [info]=JSON.parse(result.output);
-    if(info.Id!==id||info.Name!=='/'+name||info.Config?.Labels?.['rivytt.lease']!==name||info.Config.Image!==image)
+    if(info.Id!==id||info.Name!=='/'+name||info.Config?.Labels?.['rivytt.lease']!==name||![].concat(image).includes(info.Config.Image))
       throw Error('Private check ownership mismatch. No container removed.');
     const removed=await cli(['rm','-f',id]);
     if(removed.code!==0||removed.output.trim()!==id)throw Error('Previous check cleanup unconfirmed.');

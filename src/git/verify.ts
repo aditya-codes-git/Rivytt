@@ -19,17 +19,24 @@ type BaselineCases = { coverage: string[]; failureDetails: string[] };
 
 export function qualityCheck(git: Git, commit: string, cwd: string, id: string, checks: string[], baseline?: BaselineCases) {
   const files = git.files(commit);
+  const check = checks[0]!;
+  const python = /^test_\w+\.py$/.test(check);
+  const isolated = checks.length === 1 && (python || /^[A-Za-z]\w*_test\.go$/.test(check));
   for (const path of checks) {
-    if (!files.has(path) || /[\[\]{}]/.test(path) || !/\.(?:mjs|cjs|js)$/.test(path)) {
-      throw new InvalidInput(`Missing or unsupported Node check: ${path}`);
+    if (!files.has(path) || /[\[\]{}]/.test(path) || (!isolated && !/\.(?:mjs|cjs|js)$/.test(path))) {
+      throw new InvalidInput(`Missing or unsupported check: ${path}`);
     }
   }
   git.assertSnapshot(commit, cwd);
-  const args = [runner, ...checks.map(path => `./${path}`)];
+  const args = isolated ? [fileURLToPath(new URL('../../desktop/runtime-check.mjs', import.meta.url)), check,
+    ...[...files.keys()].filter(name => python ? (name === 'requirements.txt' || (/^[A-Za-z]\w*\.py$/.test(name) && !name.startsWith('test_')))
+      : /^[A-Za-z]\w*\.go$/.test(name) && !name.endsWith('_test.go'))] : [runner, ...checks.map(path => `./${path}`)];
   const startedAt = new Date().toISOString();
   const started = performance.now();
-  const result = spawnSync(process.execPath, args, { cwd, timeout: 18_000, maxBuffer: 128 * 1024, encoding: 'utf8',
+  const result = spawnSync(process.execPath, args, { cwd, timeout: isolated ? 75_000 : 18_000, maxBuffer: 128 * 1024, encoding: 'utf8',
     killSignal: 'SIGKILL', shell: false, windowsHide: true, env: { SystemRoot: process.env.SystemRoot,
+      ...(isolated && { TEMP: process.env.TEMP, TMP: process.env.TMP, ProgramFiles: process.env.ProgramFiles, LOCALAPPDATA: process.env.LOCALAPPDATA,
+        RIVYTT_CHECK_LEASES: process.env.RIVYTT_CHECK_LEASES, RIVYTT_CHECK_DOCKER: process.env.RIVYTT_CHECK_DOCKER }),
       WINDIR: process.env.WINDIR, LC_ALL: 'C', NODE_DISABLE_COMPILE_CACHE: '1' } });
   git.assertSnapshot(commit, cwd);
   let output: CheckOutput | undefined;
@@ -51,8 +58,8 @@ export function qualityCheck(git: Git, commit: string, cwd: string, id: string, 
       : counts.skipped + counts.todo > 0 && !failures.length ? 'skipped' as const
         : result.status === 0 && counts.passed === real.length ? 'passed' as const : 'failed' as const;
   return { id, commit, cwd, checks, command: [process.execPath, ...args], node: process.version,
-    git: git.text(['--version']), environment: { platform: process.platform, arch: process.arch, locale: 'C', testIsolation: 'process',
-      childPermissions: ['fs.read:worktree'] }, startedAt, durationMs: Math.round(performance.now() - started),
+    git: git.text(['--version']), environment: { platform: process.platform, arch: process.arch, locale: 'C', testIsolation: isolated ? 'offline Docker' : 'process',
+      childPermissions: isolated ? ['selected files', 'private scratch'] : ['fs.read:worktree'] }, startedAt, durationMs: Math.round(performance.now() - started),
     exitCode: result.status, signal: result.signal, error: (result.error as NodeJS.ErrnoException | undefined)?.code,
     tests: real.length, ...counts, status, verdict: status === 'passed' ? 'passed' as const : 'failed' as const,
     coverage, sameCoverage, covered, failures, failureDetails, preExisting: failureDetails.filter(item => baselineFailures.has(item)),

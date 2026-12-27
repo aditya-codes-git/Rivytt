@@ -73,8 +73,8 @@ export function submitGit(stateInput: string, ownerInput: string, plan: GitPlan,
   const baseFiles = git.files(base);
   const draftChecks = plan.quality ? draft?.scope.checks ?? [] : [];
   for (const check of [...plan.finalChecks, ...plan.tasks.flatMap(task => task.checks), ...(plan.quality?.contractChecks ?? []), ...draftChecks]) {
-    if (!baseFiles.has(check) || /[\[\]{}]/.test(check) || !/\.(?:mjs|cjs|js)$/.test(check)) {
-      throw new InvalidInput(`Check must be a tracked Node test at the original base: ${check}`);
+    if (!baseFiles.has(check) || /[\[\]{}]/.test(check) || !/(?:\.(?:mjs|cjs|js)|^test_\w+\.py|^[A-Za-z]\w*_test\.go)$/.test(check)) {
+      throw new InvalidInput(`Check must be a tracked supported test at the original base: ${check}`);
     }
   }
   const baseline = join(state, 'baseline-tree');

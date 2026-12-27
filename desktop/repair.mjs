@@ -1,3 +1,4 @@
+import {runtimeFor} from './runtime-adapters.mjs';
 import {webBundle,webSeeds} from './node-web.mjs';
 import {createHash} from 'node:crypto';
 import {checkSnapshot,contextIndex} from './context.mjs';
@@ -26,7 +27,7 @@ export async function repair({message,repo,scope,context,ask,progress,signal,rec
   }
   if(!recipient||executionGrant?.recipient.id!==recipient.id||scope.checks.length!==1||
      scope.allowDelete||scope.readPaths.includes(scope.checks[0]))
-    throw Error('Choose one independent Node test and existing files only. Disable deletion.');
+    throw Error('Choose one independent test and existing files only. Disable deletion.');
   if(process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Private checks are disabled.');
   const check=scope.checks[0],events=[],seen=new Set(),failures=new Set();
   const snapshot=()=>{
@@ -45,11 +46,11 @@ export async function repair({message,repo,scope,context,ask,progress,signal,rec
     signal.throwIfAborted();
     if(hash(snapshot())!==base)throw Error('Working inputs changed. Review again.');
   }
-  const runtime=await diagnose(signal);
+  const runtime=await diagnose(signal,runtimeFor(check));
   function record(stage,details={}){
     const event={stage:agent?stage+' · '+(3-requests)+' calls left · '+Math.max(0,Math.ceil(210-(performance.now()-startedAt)/1000))+'s left':stage,at:Date.now(),requests,elapsedMs:Math.round(performance.now()-startedAt),...details};events.push(event);progress(event);
   }
-  let baselineCounts,observation;
+  let baselineCounts,baselineCases,observation;
   async function verify(files,stage){
     guard();
     const candidate=hash(files.map(f=>[f.path,f.text]));
@@ -59,6 +60,11 @@ export async function repair({message,repo,scope,context,ask,progress,signal,rec
       ()=>runCandidate(inputs,check,runtime,signal,agent),
       r=>({candidate,checkHash:original[0].fileHash,environment:runtime.environment,status:r.status,counts:r.counts}));
     if(agent){
+      if(result.cases){
+        const ids=hash(result.cases.map(r=>r[0]).sort());
+        baselineCases??=ids;
+        if(ids!==baselineCases)throw Error('Independent test identities changed.');
+      }
       baselineCounts??=result.counts;
       if(result.counts.tests!==baselineCounts.tests)throw Error('Independent test count changed.');
       observation={tests:result.counts.tests,failed:result.counts.fail};

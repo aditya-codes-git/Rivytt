@@ -1,3 +1,4 @@
+import {runtimeFor} from './runtime-adapters.mjs';
 import {readdirSync,lstatSync,realpathSync,openSync,fstatSync,readSync,closeSync} from 'node:fs';
 import {resolve,join,relative,isAbsolute} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
@@ -142,8 +143,8 @@ export function citationSource(project,manifest,id,excluded=[]){
 
 export function checkSnapshot(project,paths,check,excluded=[]){
   const names=[check,...paths];
-  if(!/\.(test|spec)\.[cm]?js$/i.test(check)||new Set(names).size!==names.length||names.length>25)
-    throw Error('Choose one Node test and up to 24 distinct inputs');
+  if((!runtimeFor(check)&&!/\.(test|spec)\.[cm]?js$/i.test(check))||new Set(names).size!==names.length||names.length>25)
+    throw Error('Choose one supported test and up to 24 distinct inputs');
   const index=contextIndex(project,excluded);
   let total=0;
   return names.map(path=>{

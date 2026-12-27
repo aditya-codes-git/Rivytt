@@ -1,3 +1,5 @@
+import {userInfo} from 'node:os';
+import {go,python,runtimeFor,runtimeInput,runtimeResult} from './runtime-adapters.mjs';
 import {recordLease,reconcileLeases} from './check-leases.mjs';
 import {spawn} from 'node:child_process';
 import {createHash,randomUUID} from 'node:crypto';
@@ -14,7 +16,7 @@ const profile={image,executable,user:'1000:1000',network:'none',memory:268435456
 const endpoint='npipe:////./pipe/dockerDesktopLinuxEngine';
 const missing='Restricted mode. Start Docker Desktop in Linux mode and install the pinned image with docker pull '+image;
 function cli(args,{signal,stdin='',limit=131072,timeout=5000}={}){
-  const {SystemRoot,LOCALAPPDATA,ProgramFiles,TEMP}=process.env;
+  const {SystemRoot,LOCALAPPDATA=join(userInfo().homedir,'AppData','Local'),ProgramFiles='C:\\Program Files',TEMP}=process.env;
   const binary=[ProgramFiles&&join(ProgramFiles,'Docker','Docker'),LOCALAPPDATA&&join(LOCALAPPDATA,'Programs','DockerDesktop')]
     .filter(Boolean).map(root=>join(root,'resources','bin','docker.exe')).find(path=>existsSync(path));
   if(!binary||process.platform!=='win32')throw Error(missing);
@@ -47,16 +49,17 @@ async function query(args,signal){
   return output.trim();
 }
 const toolsMount='rw,exec,nosuid,nodev,size=128m,uid=1000,gid=1000,mode=0700';
-export function verifyContainer(info,id,configId,vite=false){
+export function verifyContainer(info,id,configId,vite=false,adapter){
+  const memory=adapter?.memory?adapter.memory*1048576:profile.memory;
   const h=info.HostConfig,c=info.Config;
   if(info.Id!==id||info.Image!==configId||info.State.Status!=='created'||c.User!==profile.user||
-     c.Entrypoint?.[0]!==executable||!h.ReadonlyRootfs||h.Privileged||h.NetworkMode!=='none'||
+     c.Entrypoint?.[0]!==(adapter?.executable||executable)||!h.ReadonlyRootfs||h.Privileged||h.NetworkMode!=='none'||
      h.IpcMode!=='private'||h.PidMode||h.Binds?.length||h.Devices?.length||h.DeviceRequests?.length||
      info.Mounts?.some(m=>m.Type!=='tmpfs'||(m.Destination!=='/work'&&(!vite||m.Destination!=='/tools')))||
-     Object.keys(h.Tmpfs||{}).length!==(vite?2:1)||(vite&&h.Tmpfs['/tools']!==toolsMount)||h.Tmpfs['/work']!==profile.scratch||
+     Object.keys(h.Tmpfs||{}).length!==(vite?2:1)||(vite&&h.Tmpfs['/tools']!==toolsMount)||h.Tmpfs['/work']!==(adapter?.scratch||profile.scratch)||
      h.CapAdd?.length||!h.CapDrop?.includes('ALL')||!h.SecurityOpt?.some(x=>/^no-new-privileges(?::true)?$/.test(x))||
-     h.Memory!==profile.memory||h.MemorySwap!==profile.memory||h.PidsLimit!==profile.pids||
-     h.NanoCpus!==profile.cpus||h.LogConfig?.Type!=='none'||h.RestartPolicy?.Name!=='no')
+     h.Memory!==memory||h.MemorySwap!==memory||h.PidsLimit!==profile.pids||
+     h.NanoCpus!==(adapter===go?2000000000:profile.cpus)||h.LogConfig?.Type!=='none'||h.RestartPolicy?.Name!=='no')
     throw Error('Container isolation could not be verified');
 }
 // Only this fixed supervisor appears in container metadata. Project bytes travel over stdin.
@@ -154,22 +157,25 @@ async function supervisor(){
     env:{PATH:'/usr/local/bin'},stdio:['ignore','inherit','inherit']});
   child.on('exit',code=>process.exit(code===0?0:1));
 }
-async function container(payload,configId,signal,onCreated,terminal){
+async function container(payload,configId,signal,onCreated,terminal,adapter){
+  const memory=(adapter?.memory||256)+'m';
+  const stdin=adapter?runtimeInput(payload.files,payload.check):JSON.stringify(payload);
   const name='rivytt-'+randomUUID();
   signal.throwIfAborted();
   const release=recordLease(name);
   const id=await query(['create','--name',name,'--label','rivytt.lease='+name,'--pull=never','-i',...(terminal?['-t']:[]),'--network=none','--read-only',
     '--cap-drop=ALL','--security-opt=no-new-privileges','--ipc=private','--user',profile.user,
-    '--memory=256m','--memory-swap=256m','--pids-limit=32','--cpus=1','--log-driver=none',
+    '--memory='+memory,'--memory-swap='+memory,'--pids-limit=32',adapter===go?'--cpus=2':'--cpus=1','--log-driver=none',
     ...(payload.archives?['--tmpfs','/tools:'+toolsMount]:[]),
-    '--tmpfs','/work:'+profile.scratch,'--workdir=/work','--entrypoint',executable,image,
-    '-e',terminal?"process.execve('/usr/bin/timeout',['timeout','-k','1','600','/bin/sh','-i'],{HOME:'/work',TERM:'xterm-256color',PATH:'/usr/local/bin:/usr/bin:/bin'})":'('+supervisor.toString()+')().catch(()=>process.exit(1))'],signal);
+    '--tmpfs','/work:'+(adapter?.scratch||profile.scratch),'--workdir=/work','--entrypoint',adapter?.executable||executable,adapter?.image||image,
+    ...(adapter?.args||[
+    '-e',terminal?"process.execve('/usr/bin/timeout',['timeout','-k','1','600','/bin/sh','-i'],{HOME:'/work',TERM:'xterm-256color',PATH:'/usr/local/bin:/usr/bin:/bin'})":'('+supervisor.toString()+')().catch(()=>process.exit(1))'])],signal);
   if(!/^[a-f0-9]{64}$/.test(id))throw Error('Invalid container identity');
   try{
     onCreated?.(id);
     const info=JSON.parse(await query(['container','inspect',id],signal))[0];
     if(info.Name!=='/'+name||info.Config?.Labels?.['rivytt.lease']!==name)throw Error('Private check ownership changed.');
-    verifyContainer(info,id,configId,!!payload.archives);
+    verifyContainer(info,id,configId,!!payload.archives,adapter);
     if(terminal){
       if(!info.Config.Tty||!info.Config.OpenStdin)throw Error('Interactive isolation unavailable.');
       await query(['start',id],signal);
@@ -180,8 +186,9 @@ async function container(payload,configId,signal,onCreated,terminal){
         if(prepared.code!==0)throw Error('Unable to copy terminal inputs.');
       });
     }
-    const result=await cli(['start','-ai',id],{stdin:JSON.stringify(payload),signal,timeout:35000,limit:profile.output});
+    const result=await cli(['start','-ai',id],{stdin,signal,timeout:adapter===go?45000:35000,limit:profile.output});
     const state=JSON.parse(await query(['inspect','--format','{{json .State}}',id],signal));
+    if(adapter&&state.ExitCode===2)throw Error('Independent check failed to load. Check imports, dependencies and denied capabilities.');
     if(state.Status!=='exited'||state.OOMKilled||state.Error||state.ExitCode!==result.code||![0,1].includes(result.code))
       throw Error('Check exceeded limits or stopped unexpectedly');
     return {status:result.code===0?'exited':'failed',output:redact(result.output.replace(/[\x00-\x08\x0b-\x1f\x7f]/g,''))};
@@ -197,18 +204,22 @@ export async function boundaryTest(signal,onCreated){
 }
 let recovery;
 export function recoverLeases(){
-  if(!recovery)recovery=reconcileLeases(cli,image).finally(()=>{recovery=undefined;});
+  if(!recovery)recovery=reconcileLeases(cli,[image,python.image,go.image]).finally(()=>{recovery=undefined;});
   return recovery;
 }
-export async function diagnose(signal){
+export async function diagnose(signal,adapter){
+  if(adapter&&adapter!==python&&adapter!==go)throw Error('Unsupported runtime.');
+  const pinned=adapter?.image||image;
   const engine=JSON.parse(await query(['info','--format','{{json .}}'],signal));
   if(engine.OSType!=='linux'||!engine.SecurityOptions?.some(x=>x.includes('seccomp'))||
      !engine.MemoryLimit||!engine.PidsLimit||!(engine.CpuCfsQuota||engine.CPUCfsQuota||engine.CPUQuota))throw Error('Linux resource controls or seccomp unavailable');
   await recoverLeases();
-  const local=JSON.parse(await query(['image','inspect',image],signal))[0];
+  const inspected=await cli(['image','inspect',pinned],{signal});
+  if(inspected.code!==0)throw Error('Missing pinned runtime. Run docker pull '+pinned);
+  const local=JSON.parse(inspected.output)[0];
   if(local.Os!=='linux'||local.Architecture!=='amd64'||!/^sha256:[a-f0-9]{64}$/.test(local.Id)||
-    !local.RepoDigests.some(d=>d.endsWith('@'+image.split('@')[1])))throw Error(missing);
-  return {configId:local.Id,environment:hash([profile,engine.ID,engine.ServerVersion,local.Id,supervisor.toString()])};
+    !local.RepoDigests.some(d=>d.endsWith('@'+pinned.split('@')[1])))throw Error(missing);
+  return {configId:local.Id,environment:hash([profile,...(adapter?[adapter]:[]),engine.ID,engine.ServerVersion,local.Id,supervisor.toString()])};
 }
 // Probe the same image and launch path before presenting the approval button.
 async function probe(configId,signal){
@@ -262,9 +273,11 @@ export async function runCandidate(files,check,runtime,signal,countTests=false){
     throw Error('Candidate exceeds private check limits.');
   if(files.some(file=>Buffer.byteLength(file.text)>8192)||files[0]?.path!==check)
     throw Error('Invalid candidate inputs.');
-  const current=await diagnose(signal);
+  const adapter=runtimeFor(check);
+  const current=await diagnose(signal,adapter);
   if(current.environment!==runtime.environment)throw Error('Check environment changed.');
-  const result=await container({files,check,countTests},current.configId,signal);
+  const result=await container({files,check,countTests},current.configId,signal,undefined,undefined,adapter);
+  if(adapter)return runtimeResult(result,check);
   return countTests?counted(result,check):result;
 }
 
