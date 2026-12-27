@@ -45,3 +45,26 @@ test('workspace needs consent and Core reattaches a task without passing arbitra
  await call({...cmd,action:'term-stop',key});
  assert.deepEqual(readdirSync(join(root,'check-leases')),[]);
 });
+
+test('sustained terminal output bounds replay and keeps control responsive',{skip:process.env.RIVYTT_CHECK_DOCKER!=='1',timeout:40000},async t=>{
+ const service=terminals(),task='load';t.after(()=>service.close());
+ const cmd=(action,args)=>service.command({task,action,...args});
+ const {key}=await cmd('term-open');
+ const start=performance.now();
+ await cmd('term-write',{key,data:"node -e 'let i=0;const tick=setInterval(()=>{console.log(String(i++).padEnd(4000));if(i===180)clearInterval(tick)},20)'\r"});
+ let latest,max=0;
+ for(let i=0;i<150;i++){
+   await delay(50);
+   const read=performance.now();
+   latest=await cmd('term-read',{key,cursor:0});
+   assert.equal((await cmd('term-status')).key,key);
+   max=Math.max(max,performance.now()-read);
+   assert.ok(latest.text.length<=65536);
+   if(latest.cursor>=720000)break;
+ }
+ assert.ok(latest.cursor>=720000&&latest.reset);
+ assert.ok(max<100);
+ console.log('terminal characters, elapsed ms, worst local read/status ms',latest.cursor,Math.round(performance.now()-start),Math.ceil(max));
+ await cmd('term-stop',{key});
+ assert.equal(await cmd('term-status'),null);
+});
