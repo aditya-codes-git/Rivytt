@@ -71,6 +71,10 @@
         "type": "string",
         "minLength": 1,
         "maxLength": 128
+      },
+      "correction": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       }
     }
   },
@@ -745,6 +749,19 @@
       "text": {
         "type": "string",
         "maxLength": 4096
+      },
+      "turnId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "profile": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "contextRevision": {
+        "type": "integer",
+        "minimum": 0
       }
     }
   },
@@ -1049,6 +1066,33 @@
       "revision": {
         "type": "integer",
         "minimum": 0
+      }
+    }
+  },
+  "reset-thread": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "action",
+      "id",
+      "turnId"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "action": {
+        "const": "reset-thread"
+      },
+      "turnId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       }
     }
   }

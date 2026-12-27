@@ -12,6 +12,7 @@ export type WorkspaceCommand = {
   "effort"?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh";
   "proposal"?: Record<string, unknown>;
   "partner"?: string;
+  "correction"?: string;
 } | {
   "version": 1;
   "id": string;
@@ -139,6 +140,9 @@ export type WorkspaceCommand = {
   "change": "add" | "edit" | "cancel" | "up" | "down";
   "item"?: string;
   "text"?: string;
+  "turnId"?: string;
+  "profile"?: string;
+  "contextRevision"?: number;
 } | {
   "version": 1;
   "id": string;
@@ -194,8 +198,13 @@ export type WorkspaceCommand = {
   "requestId": string;
   "action": "review-draft";
   "revision": number;
+} | {
+  "version": 1;
+  "id": string;
+  "action": "reset-thread";
+  "turnId": string;
 };
-export type TurnCommand = Extract<WorkspaceCommand, {action: "send" | "interrupt" | "provider-capabilities"}>;
+export type TurnCommand = Extract<WorkspaceCommand, {action: "send" | "reset-thread" | "interrupt" | "provider-capabilities"}>;
 export type CheckCommand = Extract<WorkspaceCommand, {action: "check-review" | "check-run" | "check-stop"}>;
 export type QueueCommand = Extract<WorkspaceCommand, {action: "queue" | "fork"}>;
 export type ContextCommand = Exclude<WorkspaceCommand, TurnCommand | CheckCommand | QueueCommand>;

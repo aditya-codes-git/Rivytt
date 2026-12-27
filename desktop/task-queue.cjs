@@ -1,5 +1,5 @@
 const {randomUUID}=require('node:crypto');
-module.exports=function changeQueue(store,row,input,active){
+module.exports=function changeQueue(store,row,input,active,origin){
   if(row.importedScheduler||input.version!==1)throw Error('Open a project task to manage its queue.');
   if(input.action==='fork'){
     const checkpoint=row.messages.at(-1);
@@ -26,7 +26,7 @@ module.exports=function changeQueue(store,row,input,active){
     if(typeof input.text!=='string'||!input.text.trim()||input.text.length>4096)throw Error('Enter a message up to 4096 characters.');
     if(input.change==='add'){
       if(next.length>=12)throw Error('Queue holds up to 12 follow-ups.');
-      next.push({id:randomUUID(),text:input.text.trim()});
+      next.push({id:randomUUID(),text:input.text.trim(),...(origin?{origin}:{})});
     }else next[index]={...next[index],text:input.text.trim()};
   }else if(input.change==='cancel')next.splice(index,1);
   else if(input.change==='up'&&index>0)[next[index-1],next[index]]=[next[index],next[index-1]];

@@ -20,6 +20,11 @@ test('native host negotiates real controls, streams before completion and reuses
   stages.push({kind:'cold',totalMs:finished,firstTextMs:updates[0].ms});
   const warm=performance.now();const second=await peer.reply({...context,messages:[{role:'user',text:'Related question'}]},{signal:new AbortController().signal,model:'fixture-model',effort:'low',update:()=>{}});
   assert.equal(first.session.threadId,second.session.threadId);assert.equal(second.session.continuity,'warm');stages.push({kind:'warm',totalMs:performance.now()-warm});
+  const revised=await peer.reply(context,{signal:new AbortController().signal,model:'fixture-model',effort:'high',update:()=>{}});
+  assert.equal(revised.session.continuity,'reconstructed');
+  assert.notEqual(revised.session.threadId,second.session.threadId);
+  const reset=await peer.reply({...context,historyPolicyKey:'new scope'},{signal:new AbortController().signal,model:'fixture-model',effort:'high',update:()=>{}});
+  assert.notEqual(reset.session.threadId,revised.session.threadId);
   await assert.rejects(peer.reply(context,{signal:new AbortController().signal,model:'missing',update:()=>{}}),/unavailable/);
   await assert.rejects(peer.reply(context,{signal:new AbortController().signal,model:'fixture-model',effort:'xhigh',update:()=>{}}),/unavailable/);
   writeFileSync(resolve('.desktop/p02/replay-timing.json'),JSON.stringify({provider:'fake',stages},null,2));

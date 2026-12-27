@@ -30,6 +30,15 @@ module.exports = function workspace(services) {
     });
     serial = next.catch(() => {}); return next;
   };
+  const chatKey=row=>(row.contextGrant?.hash||'none:'+String(row.contextRevision||0))+(row.threadEpoch?'#'+row.threadEpoch:'');
+  function checkCorrection(row,origin){
+    const profile=profiles()[origin.profile];
+    const question=row.messages.find(m=>m.role==='user'&&m.requestId===origin.turnId);
+    if(!profile||!Object.hasOwn(profiles(),origin.profile)||row.turn?.id!==origin.turnId||row.turn.profile!==origin.profile||
+       origin.contextRevision!==(row.contextRevision||0)||question?.contextKey!==chatKey(row)||
+       question.recipientGeneration!==recipientFor(origin.profile,profile).generation)
+      throw Error('This correction belongs to a different turn, account or context. Review it locally.');
+  }
   const view = row => {
     let folderApplication;
     const file = row.folderRun && join(row.folderRun, 'folder-apply.json');
@@ -68,7 +77,14 @@ module.exports = function workspace(services) {
     }
     const row = conversations.get(input.id);
     if(action==='queue'||action==='fork'){
-      const changed=require('./task-queue.cjs')(conversations,row,input,busy.has(row.id)||preparing.has(row.id));
+      let origin;
+      if(action==='queue'&&input.change==='add'&&(input.turnId||turns.has(row.id)&&row.messages.at(-1)?.delivery)){
+        if(!turns.has(row.id)||row.turn?.status!=='waiting'||!row.messages.at(-1)?.delivery||row.messages.at(-1).status!=='pending')
+          throw Error('This turn is no longer accepting corrections. Reopen the queue.');
+        origin={turnId:input.turnId,profile:input.profile,contextRevision:input.contextRevision,accountName:row.turn.accountName};
+        checkCorrection(row,origin);
+      }
+      const changed=require('./task-queue.cjs')(conversations,row,input,busy.has(row.id)||preparing.has(row.id),origin);
       notify(changed.id);return view(changed);
     }
     if(action==='recovery')return services.core?.inspect(row.id)??[];
@@ -136,7 +152,7 @@ module.exports = function workspace(services) {
     }
     if(action==='context-state'){
       const profile=profiles()[input.profile];const recipient=profile?recipientFor(input.profile,profile):{id:'',generation:'',name:'Choose an account'};
-      const packet=historyPacket(row,recipient,row.contextGrant?.hash||'none:'+String(row.contextRevision||0));
+      const packet=historyPacket(row,recipient,chatKey(row));
       return {conversation:view(row),history:packet.budget,recipient:{id:recipient.id,name:recipient.name},approved:Boolean(row.contextGrant?.recipient.id===recipient.id&&row.contextGrant?.recipient.generation===recipient.generation)};
     }
     if(['context-index','context-suggest','context-preview','context-citation'].includes(action)){
@@ -250,6 +266,13 @@ module.exports = function workspace(services) {
     }
     if (action === 'gate') return runtime(row, '/gate');
     if (busy.has(row.id) || preparing.has(row.id) || projectBusy.has(row.project)) throw new Error('This project is still preparing a response or Source Control action');
+    if(action==='reset-thread'){
+      if(row.importedScheduler||row.turn?.id!==input.turnId)throw Error('The current thread changed. Refresh before resetting.');
+      const prior={turn:row.turn,threadEpoch:row.threadEpoch,providerBinding:row.providerBinding};
+      row.threadEpoch=randomUUID();delete row.turn;delete row.providerBinding;
+      try{conversations.save();}catch(error){Object.assign(row,prior);throw error;}
+      services.retireContext?.(row.id);notify(row.id);return view(row);
+    }
     if(action==='review-draft'){
       const draft=row.draft,profile=profiles()[input.profile],revision=row.contextRevision;
       if(row.importedScheduler||row.run||!draft?.plan||row.revision!==input.revision||!profile||
@@ -327,7 +350,7 @@ module.exports = function workspace(services) {
       if(input.effort!==undefined&&(typeof input.effort!=='string'||!/^(none|minimal|low|medium|high|xhigh)$/.test(input.effort)))throw new Error('Invalid effort selection');
       if (!['ask','plan','build','repair','vite','http','split'].includes(input.mode) || typeof input.text !== 'string' || !input.text.trim() || input.text.length > 4096
         || !/^[0-9a-f-]{36}$/.test(input.requestId)) throw new Error('Enter a request up to 4096 characters');
-      const commandDigest = createHash('sha256').update(JSON.stringify([input.mode,input.text.trim(),input.profile,input.model,input.effort,input.native,...(input.mode==='split'?[input.partner]:[])])).digest('hex');
+      const commandDigest = createHash('sha256').update(JSON.stringify([input.mode,input.text.trim(),input.profile,input.model,input.effort,input.native,...(input.correction?[input.correction]:[]),...(input.mode==='split'?[input.partner]:[])])).digest('hex');
       const prior = row.messages.find(message => message.requestId === input.requestId);
       if (prior) {
         if (prior.commandDigest && prior.commandDigest !== commandDigest) throw new Error('Request ID was already used for a different command');
@@ -336,6 +359,12 @@ module.exports = function workspace(services) {
       preparing.add(row.id);
       try {
       if (input.mode !== 'ask' && row.run) throw new Error('Start a new task to prepare another executable plan');
+      const correction=input.correction&&row.queue?.find(item=>item.id===input.correction);
+      if(input.correction){
+        if(!correction?.origin||input.requestId!==input.correction||input.mode!=='ask'||input.text!==correction.text||input.profile!==correction.origin.profile)
+          throw Error('Review the queued correction and its recipient again.');
+        checkCorrection(row,correction.origin);
+      }
       const template=['vite','http'].includes(input.mode)?input.mode:undefined;
       if (input.mode === 'build'||template) {
         const info = await operation({ action: 'repository', repository: row.project });
@@ -440,17 +469,19 @@ module.exports = function workspace(services) {
         if(turn.cancelled)throw new Error('Request interrupted');
         if (row.importedScheduler && execution?.localOnly) throw new Error('This run is local-only. Cloud conversation is disabled for its context.');
         row.draft = input.mode !== 'ask' ? undefined : row.draft;
+        if(row.messages.length>998)throw Error('Start a new conversation to continue this project');
         const user=conversations.message(row, 'user', input.text.trim(), 'text', input.requestId);
-        const contextKey=partner?'split:'+input.requestId:input.mode==='ask'?(row.contextGrant?.hash||'none:'+String(row.contextRevision||0)):'execution:'+createHash('sha256').update(JSON.stringify(row.executionGrant||'none')).digest('hex');
+        if(correction){row.queue=row.queue.filter(item=>item!==correction);row.queueRevision++;}
+        const contextKey=partner?'split:'+input.requestId:input.mode==='ask'?chatKey(row):'execution:'+createHash('sha256').update(JSON.stringify(row.executionGrant||'none')).digest('hex');
         user.commandDigest=commandDigest;
-        user.recipientGeneration=recipient?.generation;user.contextKey=contextKey;
+        user.recipientId=recipient?.id;user.recipientGeneration=recipient?.generation;user.contextKey=contextKey;
         if (row.title === 'New task') row.title = input.text.trim().slice(0, 100);
         pending = conversations.message(row, 'assistant', input.mode !== 'ask' ? 'Preparing a scoped plan…' : 'Thinking…');
         if(input.mode==='ask')pending.delivery={question:user.id,connection:'unconfirmed',partial:false};
         pending.status = 'pending'; conversations.save();notify(row.id);
         pending.provider=input.proposal?'imported':profile?.provider||'codex';
         pending.accountName=row.turn.accountName;
-        pending.recipientGeneration=recipient?.generation;pending.contextKey=contextKey;
+        pending.recipientId=recipient?.id;pending.recipientGeneration=recipient?.generation;pending.contextKey=contextKey;
         const dispatch=request=>effect(row,request.action,()=>{
           if(turn.cancelled||turns.get(row.id)!==turn)throw Error('Request interrupted before dispatch');
           if(recipient&&(!profiles()[input.profile]||recipientFor(input.profile,profiles()[input.profile]).generation!==recipient.generation))
@@ -461,10 +492,14 @@ module.exports = function workspace(services) {
         if (input.mode === 'ask') {
           const packet=historyPacket(row,recipient,contextKey,user.id);pending.contextReceipt=row.contextGrant;
           const result = await dispatch({ action: 'chat',sessionId:row.id,model:input.model,effort:input.effort,native:input.native!==false, traceId:input.requestId, repository: row.importedScheduler ? undefined : row.project,
-            name: row.name, messages:packet.messages,historyBudget:packet.budget, selection:row.contextRequired?{readPaths:[],writePaths:[]}:row.selection,profile,contextManifest:row.contextGrant,recipient,contextGeneration:contextKey,
+            name: row.name, messages:packet.messages,historyBudget:packet.budget, selection:row.contextRequired?{readPaths:[],writePaths:[]}:row.selection,profile,contextManifest:row.contextGrant,recipient,contextGeneration:createHash('sha256').update(JSON.stringify([input.profile,contextKey])).digest('hex'),
             brief: { currentPlan: [] },
             execution });
           if(turn.cancelled)throw new Error('Request interrupted');
+          if(!profiles()[input.profile]||recipientFor(input.profile,profiles()[input.profile]).generation!==recipient.generation){
+            services.retireContext?.(row.id);
+            throw Error('Account changed during the turn. Response discarded.');
+          }
           row.providerBinding=result.session?{version:1,profile:input.profile,available:true,ephemeral:true,generation:createHash('sha256').update(JSON.stringify({account:profile.account,home:profile.home,credentials:profile.credentials,launcher:profile.launcher})).digest('hex'),...result.session}:undefined;
           if(result.session){row.turn.continuity=result.session.continuity;row.turn.model=result.session.model;}
           pending.delivery.connection=result.session?.continuity==='warm'?'warm':result.session?'reconstructed':'independent';
