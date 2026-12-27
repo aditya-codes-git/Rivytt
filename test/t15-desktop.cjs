@@ -6,7 +6,10 @@ const directory=fs.mkdtempSync(resolve('.desktop/t15-goal-'));
 execFileSync('node',['test/p02-setup.mjs',directory],{windowsHide:true});
 const file=join(directory,'smoke-user-data','profiles.json');
 const {codex}=JSON.parse(fs.readFileSync(file));
-codex.launcher.args=[resolve('test/p03-provider.mjs'),join(directory,'capture'),'--auto-demo'];
+const repair=process.argv.includes('--repair');
+const fixture=require('./t2-fixture.cjs');
+const unchanged=repair&&fixture.setup(join(directory,'safe-project'));
+codex.launcher.args=[resolve('test/p03-provider.mjs'),join(directory,'capture'),repair?'--t2-demo':'--auto-demo'];
 fs.writeFileSync(file,JSON.stringify({codex}));
 Object.assign(process.env,{RIVYTT_DESKTOP_SMOKE:join(directory,'result.json'),RIVYTT_DESKTOP_SETUP_FIXTURE:join(directory,'setup.json'),RIVYTT_WORKSPACE_SMOKE:'1'});
 console.log(directory);
@@ -38,6 +41,34 @@ require.cache[harness].exports=async({window,app,smokeFile,conversations,setupSm
    await click('.project-group nav button:enabled');await wait('document.querySelector("#mode:enabled")');
    await evaluate('(()=>{const m=document.querySelector("#mode");m.value="auto";m.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
    await wait('document.querySelector(".auto-goal")');
+   if(repair){
+     await evaluate('document.querySelector("#composer").focus();true');
+     await window.webContents.insertText(fixture.goal);
+     await wait('document.querySelector(".auto-goal strong")?.textContent==="Change"');
+     await click('.send-button');
+     await wait('document.querySelector(".auto-goal article")');
+     await wait('document.querySelector("#composer:enabled")');
+     const row=conversations.get(setupSmoke.id);
+     assert.equal(reviews,1);
+     unchanged();
+     assert.equal(row.draft?.plan?.tasks[0].edits.length,2,row.messages.at(-1)?.text);
+     assert.doesNotMatch(fs.readFileSync(join(directory,'capture'),'utf8'),/381|127|node:assert/);
+     await capture('verified');
+     await evaluate('document.querySelector(".auto-goal summary").click();true');
+     await wait('document.querySelectorAll(".auto-goal article li").length===6');
+     await evaluate('document.querySelector(".auto-goal article li:last-child").scrollIntoView({block:"nearest"});true');
+     await capture('steps');
+     await click('#main-tab-Changes');
+     await wait('document.querySelector("#main-panel-Changes:not([hidden])")');
+     const diff=await evaluate('document.querySelector("#main-panel-Changes").innerText');
+     for(const file of ['subtotal.cjs','discount.cjs'])assert.ok(diff.includes(file),diff);
+     await evaluate('document.querySelectorAll("#main-panel-Changes details:not([open]) > summary").forEach(s=>s.click());true');
+     await wait('document.querySelector("#main-panel-Changes").innerText.includes("Math.max")');
+     await new Promise(r=>setTimeout(r,300));
+     await capture('diff');
+     unchanged();
+     app.exit(0);return;
+   }
    const missing=await evaluate('window.rivyttDesktop.voice("open").then(()=>false,e=>e.message.includes("Voice setup"))');
    assert.equal(missing,true);
    if(speech){
