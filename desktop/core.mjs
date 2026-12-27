@@ -36,6 +36,10 @@ if(process.send&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const store=ledger(process.argv[2]),running=new Map();
  const send=msg=>{if(process.connected)process.send(msg,()=>{});};
  process.env.RIVYTT_CHECK_LEASES=join(process.argv[2],'check-leases');
+ // A terminated Core cannot tear down its own leases. Reconcile before the next user command.
+ if(process.env.RIVYTT_CHECK_DOCKER!=='0'){
+   void import('./isolated-check.mjs').then(m=>m.recoverLeases()).catch(()=>{}); // diagnose retries and fails closed
+ }
  const terminal=terminals();
  const broker=operations(process.argv[2],host=>send({host}));
  process.on('message',input=>{

@@ -7,8 +7,8 @@ module.exports=async({window,smokeFile,app,dialog,kind,id})=>{
     throw Error('Missing '+code);
   };
   try{
-    if(kind==='workbench'){
-      const report=await require('./workbench-smoke.cjs')({window,dialog,wait,evaluate,id,smokeFile});
+    if(kind==='workbench'||kind==='visual'){
+      const report=await require(kind==='visual'?'./visual-smoke.cjs':'./workbench-smoke.cjs')({window,dialog,wait,evaluate,id,smokeFile});
       writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,...report}));app.exit(0);return;
     }
     const mode=kind==='lead'?'split':kind==='date'?'repair':kind==='node-filter'?'node':kind;

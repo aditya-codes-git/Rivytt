@@ -14,3 +14,22 @@ test('offline previews isolate sessions, content, methods, navigation and expiry
   clock=900000;assert.equal(get(a.url).status,403);
   b.revoke();assert.equal(b.allowed(b.url),false);
 });
+
+test('private API bounds requests, rejects redirect-like routes and revokes outstanding replies',async()=>{
+ const bundle={'index.html':'page','styles.css':'','app.js':''};
+ let called=0;
+ const session=grant(bundle,Date.now,async(path,body)=>{
+   called++;
+   assert.equal(path,'/api/demo');assert.equal(body,'{}');
+   return '{"ok":true}';
+ });
+ const request=(path,body)=>new Request(new URL(path,session.url),{method:'POST',headers:{'content-type':'application/json'},body});
+ for(const [url,body] of [['/api/demo?x=1','{}'],['/api/../app.js','{}'],['/api/demo','x'.repeat(8193)]]){
+   assert.equal((await session.respond(request(url,body))).status,403);
+ }
+ assert.equal(called,0);
+ const response=await session.respond(request('/api/demo','{}'));
+ assert.deepEqual(await response.json(),{ok:true});assert.equal(called,1);
+ session.revoke();
+ assert.equal((await session.respond(request('/api/demo','{}'))).status,403);
+});

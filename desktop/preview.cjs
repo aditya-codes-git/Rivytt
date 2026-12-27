@@ -21,7 +21,19 @@ function grant(bundle,now=Date.now,api){
   async function respondApi(request){
     try{
       if(!['GET','POST'].includes(request.method))throw Error();
-      const body=request.method==='POST'?await request.text():undefined;
+      let body;
+      if(request.method==='POST'){
+        const reader=request.body?.getReader();
+        if(!reader)throw Error();
+        const chunks=[];let size=0;
+        for(;;){
+          const {done,value}=await reader.read();
+          if(done)break;
+          if((size+=value.byteLength)>8192){void reader.cancel().catch(()=>{});throw Error();}
+          chunks.push(value);
+        }
+        body=Buffer.concat(chunks).toString();
+      }
       if(body!==undefined&&(Buffer.byteLength(body)>8192||!request.headers.get('content-type')?.startsWith('application/json')))throw Error();
       const result=await api(request.url.slice(origin.length),body);
       if(!allowed(request.url)||typeof result!=='string'||Buffer.byteLength(result)>32768)throw Error();

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SourceStatus } from './types';
 
 import {GitHub} from './GitHub';
-type Props = {issue?:number;route:(text:string)=>void; id?:string;disabled:boolean;onBusy:(busy:boolean)=>void;onChanged:()=>Promise<void> };
+type Props = {issue?:number;route:(text:string,owner?:string)=>void; id?:string;disabled:boolean;onBusy:(busy:boolean)=>void;onChanged:()=>Promise<void> };
 export function SourceControl({issue,route,id,disabled,onBusy,onChanged}:Props) {
   const [status,setStatus]=useState<SourceStatus>(),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false),[refreshing,setRefreshing]=useState(false),[message,setMessage]=useState(''),[branch,setBranch]=useState('');

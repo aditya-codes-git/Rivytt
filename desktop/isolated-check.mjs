@@ -194,11 +194,16 @@ export async function boundaryTest(signal,onCreated){
   const {configId}=await diagnose(signal);
   return container({boundary:true},configId,signal,onCreated);
 }
+let recovery;
+export function recoverLeases(){
+  if(!recovery)recovery=reconcileLeases(cli,image).finally(()=>{recovery=undefined;});
+  return recovery;
+}
 export async function diagnose(signal){
   const engine=JSON.parse(await query(['info','--format','{{json .}}'],signal));
   if(engine.OSType!=='linux'||!engine.SecurityOptions?.some(x=>x.includes('seccomp'))||
      !engine.MemoryLimit||!engine.PidsLimit||!(engine.CpuCfsQuota||engine.CPUCfsQuota||engine.CPUQuota))throw Error('Linux resource controls or seccomp unavailable');
-  await reconcileLeases(cli,image);
+  await recoverLeases();
   const local=JSON.parse(await query(['image','inspect',image],signal))[0];
   if(local.Os!=='linux'||local.Architecture!=='amd64'||!/^sha256:[a-f0-9]{64}$/.test(local.Id)||
     !local.RepoDigests.some(d=>d.endsWith('@'+image.split('@')[1])))throw Error(missing);

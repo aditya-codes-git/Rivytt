@@ -56,3 +56,13 @@ test('uncertain write and duplicate delivery cannot repeat an effect',async()=>{
   await assert.rejects(run('merge',stamp),/duplicate/);assert.equal(state.writes,1);
  }
 });
+
+test('PR feedback stays bound to the worker responsible for this revision',async()=>{
+ const {row,run}=fixture();
+ row.turn.profile='first';
+ const view=await run();
+ row.githubLink={...view};row.turn={profile:'next',accountName:'Later chat'};
+ assert.equal((await run()).ownerProfile,'first');
+ row.githubLink.head='c'.repeat(40);
+ assert.equal((await run()).ownerProfile,'next');
+});

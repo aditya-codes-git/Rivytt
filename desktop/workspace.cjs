@@ -261,7 +261,7 @@ module.exports = function workspace(services) {
       projectBusy.add(row.project);
       try{
         const result=await github(row,input);
-        row.githubLink={repo:result.repo,branch:result.branch,issue:result.issue,head:result.head,owner:result.owner,
+        row.githubLink={repo:result.repo,branch:result.branch,issue:result.issue,head:result.head,owner:result.owner,ownerProfile:result.ownerProfile,
           attention:result.state!=='merged'&&(result.checks==='failed'||result.blocked||!!result.review)};
         conversations.save();notify(row.id);
         return result;
@@ -269,7 +269,7 @@ module.exports = function workspace(services) {
     }
     if(action==='dev'&&input.op==='fix'){
       const profile=Object.hasOwn(profiles(),input.profile)?profiles()[input.profile]:undefined;
-      if(!profile||!input.requestId||!services.core||!row.project||row.run||row.draft||row.pendingGoal||row.localOnly||
+      if(process.env.RIVYTT_LOCAL_ONLY==='1'||process.env.RIVYTT_CHECK_DOCKER==='0'||!profile||!input.requestId||!services.core||!row.project||row.run||row.draft||row.pendingGoal||row.localOnly||
         row.importedScheduler||busy.has(row.id)||preparing.has(row.id)||projectBusy.has(row.project))
         throw Error('Choose a connected account and a fresh local task first.');
       const recipient=recipientFor(input.profile,profile),revision=row.revision,scope=row.contextRevision;
@@ -296,7 +296,7 @@ module.exports = function workspace(services) {
     }
     if(action==='dev')return dev(row,input);
     if(action==='preview-capture'||action==='preview-clear'){
-      if(action==='preview-clear')captures.delete(row.id);
+      if(action==='preview-clear')await dev(row,{op:'clear'});
       return captures.get(row.id)??null;
     }
     if (action === 'preview-app') {

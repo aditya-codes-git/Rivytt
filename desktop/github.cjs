@@ -41,11 +41,14 @@ function github(services,api=cli){
        const runs=checks?.check_runs||[];
        const failed=runs.some(r=>['failure','timed_out','cancelled','action_required'].includes(r.conclusion))||['failure','error'].includes(combined?.state);
        const green=!!head&&!failed&&(runs.length||combined?.total_count)&&runs.length===checks.total_count&&runs.every(r=>['success','skipped','neutral'].includes(r.conclusion))&&(!combined.total_count||combined.state==='success');
-       const owner=row.turn?.accountName||'Unassigned';
+       const link=row.githubLink;
+       const prior=link?.repo===repo&&link.branch===branch&&link.issue===issue&&link.head===head&&link.ownerProfile;
+       const ownerProfile=prior?link.ownerProfile:row.turn?.profile;
+       const owner=prior?link.owner:row.turn?.accountName||'Unassigned';
        const remote=status.remotes?.find(r=>r.name==='origin')?.push;
        const bound=remote==='https://github.com/'+repo+'.git'&&status.branch===branch&&!!status.head&&!status.files.length;
        const replyTo=comments.at(-1)?.in_reply_to_id||comments.at(-1)?.id;
-       const view={replyTo,repo,branch,issue,title:clean(ticket.title),body:clean(ticket.body),account:account.login,owner,head,local:status.head,
+       const view={replyTo,repo,branch,issue,ownerProfile,title:clean(ticket.title),body:clean(ticket.body),account:account.login,owner,head,local:status.head,
          base:meta.default_branch,private:meta.private,pr:pr?.number,state:pr?.merged?'merged':pr?.draft?'draft':pr?.state,
          checks:failed?'failed':green?'passed':'pending',review:clean(comments.at(-1)?.body||reviews.at(-1)?.body),
          blocked:reviews.some(r=>r.state==='CHANGES_REQUESTED'&&r.commit_id===head),bound};
@@ -68,6 +71,7 @@ function github(services,api=cli){
      if(['push','merge'].includes(op)){
        await services.requireCheck(row,first.status);
        if((await local()).token!==first.status.token)throw Error('HEAD changed during checks.');
+       if((await read()).view.stamp!==v.stamp)throw Error('Remote changed during verification. Refresh and review.');
      }
      const key=hash([op,v.stamp,op==='comment'?comment:null]);
      await services.core.effect(row.id,'github-'+op,async()=>{

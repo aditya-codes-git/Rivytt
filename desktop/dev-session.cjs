@@ -18,13 +18,14 @@ function development(services,captures){
    const id=row.id;
    if(!row.project||row.importedScheduler)throw Error('Choose a local project.');
    const current=sessions.get(id);
-   if(pending.has(id))throw Error('Preview operation in progress.');
+   if(pending.has(id)&&op!=='status')throw Error('Preview operation in progress.');
    const view=()=>{
      const session=sessions.get(id);
      return {ready:!!session,live:!!session?.live,serving:session?.ready??!!session,
        logs:[...(session?.logs||[]),...(session?.output?[session.output]:[])],target:session?.target};
    };
    if(op==='status')return view();
+   if(op==='clear'){if(current)current.target=undefined;captures.delete(id);return view();}
    if(op==='fix'){
      if(!current?.target||!fix||current.live&&!current.ready)throw Error('Select a control in a ready preview.');
      pending.add(id);
@@ -35,6 +36,7 @@ function development(services,captures){
      return view();
    }
    if(op==='show'){current?.window.show();current?.window.focus();return view();}
+   if(!current&&new Set([...sessions.keys(),...pending]).size>=2)throw Error('Stop an existing preview first.');
    pending.add(id);
    try{
      if(op==='live'){
@@ -49,8 +51,9 @@ function development(services,captures){
          const {text}=previewRange(row.project,{path,wholeFile:true},row.contextExcluded);
          return {path,text};
        });
-       const entry=await require('./live-preview.cjs').startLive(services,row,files,(png,target)=>{
-         if(sessions.get(id)!==entry)return;
+       let entry;
+       entry=await require('./live-preview.cjs').startLive(services,row,files,(png,target)=>{
+         if(!entry||sessions.get(id)!==entry)return;
          entry.target=target;captures.set(id,png);services.onChange?.(id);
        },()=>{captures.delete(id);services.onChange?.(id);});
        sessions.set(id,entry);

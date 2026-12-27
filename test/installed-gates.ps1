@@ -15,7 +15,7 @@ foreach($case in $Cases){
       if(!$previousNode){throw 'Run node and node-filter together'}
       $qa=node test/date-setup.mjs node-filter $previousNode
     }
-    '^(date|lead|split|vite|http|workbench|node)$' { $qa=node test/date-setup.mjs $case }
+    '^(date|visual|lead|split|vite|http|workbench|node)$' { $qa=node test/date-setup.mjs $case }
     default { throw 'Unknown fixture' }
   }
   if($LASTEXITCODE){throw 'Setup failed'}

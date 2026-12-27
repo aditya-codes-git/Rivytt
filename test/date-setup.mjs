@@ -6,6 +6,14 @@ const kind=process.argv[2]||'date', prior=process.argv[3];
 if(kind==='node-filter'&&!/^date-ui-[\w-]+$/.test(prior||''))throw Error('Expected a disposable Node fixture.');
 const directory=mkdtempSync(resolve('.desktop/date-ui-')),data=join(directory,'smoke-user-data'),project=join(kind==='node-filter'?resolve('.desktop',prior):directory,'calendar');
 mkdirSync(data);if(kind!=='node-filter')mkdirSync(project);
+if(kind==='visual'){
+ const files={'index.html':'<link rel="stylesheet" href="./styles.css"><button>Go</button><script src="./app.js"></script>',
+  'styles.css':'button{font-size:24px}', 'app.js':"document.querySelector('button').onclick=()=>{};",
+  'app.test.cjs':"require('node:test')('click',()=>{const b={};require('node:vm').runInNewContext(require('node:fs').readFileSync('app.js','utf8'),{document:{querySelector:()=>b}});b.onclick({target:b});require('node:assert/strict').equal(b.textContent,'Updated')});",
+  'server.cjs':"const fs=require('node:fs');require('node:http').createServer((req,res)=>{if(req.url==='/api/health')return res.end(JSON.stringify({ok:true}));res.end(fs.readFileSync(req.url==='/'?'index.html':req.url.slice(1)))}).listen(+process.env.PORT,'127.0.0.1')",
+  'private.txt':'NO_SHARE'};
+ for(const [path,text] of Object.entries(files))writeFileSync(join(project,path),text);
+}
 if(kind==='lead'){
  const tests={currency:"m==='USD'",contract:"m==='cents'",api:"m(20).cents===2000",ui:"typeof m({cents:2000})==='string'"};
  for(const [name,condition] of Object.entries(tests)){
