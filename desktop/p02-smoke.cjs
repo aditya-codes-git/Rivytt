@@ -63,6 +63,17 @@ module.exports=async({window,smokeFile,setupSmoke,conversations,app,chatHosts})=
   await fill('First Google fixture question');await wait('!document.querySelector("#composer").disabled');assert.equal(conversations.get(setupSmoke.id).messages.at(-1).text,'Google fixture answer.');
   await fill('Second Google fixture question');await wait('Number(document.querySelector(".working-note")?.textContent.includes("Provider is responding"))===1');await capture('google-buffered');
   assert.equal(conversations.get(setupSmoke.id).turn.output,'buffered');const stopStarted=performance.now();await click('Stop response');await wait('!document.querySelector("#composer").disabled');shutdownSamples.push(performance.now()-stopStarted);assert.equal(conversations.get(setupSmoke.id).messages.at(-1).status,'interrupted');
+  await wait('[...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Edit question"&&!b.disabled)');
+  const deliveries=await evaluate('[...document.querySelectorAll(".reply-delivery")].map(p=>p.textContent.trim())');
+  assert.ok(deliveries.includes('Independent request · Final reply only'));
+  if(!setupSmoke.googleOnly)assert.ok(deliveries.includes('Continued thread · Live text received'));
+  const beforeEdit=conversations.get(setupSmoke.id).messages.length;
+  await click('Edit question');
+  await wait('document.activeElement.id==="composer"&&document.querySelector("#composer").value==="Second Google fixture question"');
+  assert.equal(await evaluate('document.querySelector("#mode").value'),'ask');
+  assert.ok(await evaluate('[...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Edit question"&&b.disabled)'));
+  assert.equal(conversations.get(setupSmoke.id).messages.length,beforeEdit);
+  phases.push('observed-delivery-and-manual-revision');
   await capture('interrupted');phases.push('google-only-buffered-disabled-controls-stop-history');
   window.setSize(620,850);await new Promise(r=>setTimeout(r,200));assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true);await capture('narrow-dark');await audit('narrow-dark');
   await evaluate('document.documentElement.dataset.theme="light";document.documentElement.dataset.effects="off";true');await capture('narrow-light');await audit('narrow-light');
