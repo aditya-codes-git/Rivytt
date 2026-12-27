@@ -60,11 +60,11 @@ export function ProjectFiles({conversation,repo,recipient,disabled,onOpen}:Props
      </label>}
      <p className="summary-caption">{repo.discussionOnly?'Browse and discuss only. Open a smaller folder for changes.':
        repo.empty?'Describe a new app in Chat to start.':
-       !repo.checks.length?'Browse and discuss files. Verified changes need an independent Node check.':
+       !repo.checks.length?'Browse and discuss files. Add a Node, Python or Go test for Auto repairs.':
        'File filters only affect browsing. Choose execution scope in Context.'}</p>
      <label htmlFor="workspace-file-search">Find a file<input id="workspace-file-search" type="search" value={query}
        onChange={e=>{setQuery(e.target.value);setLimit(100);}} placeholder="Name or path…"/></label>
-     <p className="summary-caption" role="status">{matches.length} {matches.length===1?'file':'files'} · {available} Node {available===1?'check':'checks'} · {inventory.omitted} excluded</p>
+     <p className="summary-caption" role="status">{matches.length} {matches.length===1?'file':'files'} · {available} {available===1?'check':'checks'} · {inventory.omitted} excluded</p>
      <div className="workspace-file-list" role="region" aria-label="Local project files" tabIndex={0}>
        {matches.slice(0,limit).map(path=><button className="summary-file" type="button" disabled={disabled} key={path} title={path} onClick={()=>onOpen(path)}>
          <span>{path}</span>{checks.has(path)&&<small>Check</small>}{approved.has(path)&&<small>Approved</small>}

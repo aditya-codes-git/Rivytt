@@ -207,6 +207,13 @@ export function recoverLeases(){
   if(!recovery)recovery=reconcileLeases(cli,[image,python.image,go.image]).finally(()=>{recovery=undefined;});
   return recovery;
 }
+export function verifyRuntime(inspected,pinned){
+  const local=inspected.code===0?JSON.parse(inspected.output)[0]:null;
+  if(local?.Os!=='linux'||local.Architecture!=='amd64'||!/^sha256:[a-f0-9]{64}$/.test(local.Id)||
+    !local.RepoDigests?.some(d=>d.endsWith('@'+pinned.split('@')[1])))
+    throw Error('Missing pinned runtime. Run docker pull '+pinned);
+  return local;
+}
 export async function diagnose(signal,adapter){
   if(adapter&&adapter!==python&&adapter!==go)throw Error('Unsupported runtime.');
   const pinned=adapter?.image||image;
@@ -215,10 +222,7 @@ export async function diagnose(signal,adapter){
      !engine.MemoryLimit||!engine.PidsLimit||!(engine.CpuCfsQuota||engine.CPUCfsQuota||engine.CPUQuota))throw Error('Linux resource controls or seccomp unavailable');
   await recoverLeases();
   const inspected=await cli(['image','inspect',pinned],{signal});
-  if(inspected.code!==0)throw Error('Missing pinned runtime. Run docker pull '+pinned);
-  const local=JSON.parse(inspected.output)[0];
-  if(local.Os!=='linux'||local.Architecture!=='amd64'||!/^sha256:[a-f0-9]{64}$/.test(local.Id)||
-    !local.RepoDigests.some(d=>d.endsWith('@'+pinned.split('@')[1])))throw Error(missing);
+  const local=verifyRuntime(inspected,pinned);
   return {configId:local.Id,environment:hash([profile,...(adapter?[adapter]:[]),engine.ID,engine.ServerVersion,local.Id,supervisor.toString()])};
 }
 // Probe the same image and launch path before presenting the approval button.
@@ -237,6 +241,7 @@ async function probe(configId,signal){
   if(result.status!=='exited'||result.output.trim()!=='isolated')throw Error('Restricted mode. Isolation probe failed.');
 }
 export async function isolatedCheck(message,signal){
+  if(runtimeFor(message.check))throw Error('Use Auto for Python or Go checks.');
   const start=performance.now();
   if(process.env.RIVYTT_CHECK_DOCKER==='0')
     throw Error('Restricted mode. Private checks require a qualified Docker Desktop Linux runtime. Enable private checks and restart Rivytt to review access.');

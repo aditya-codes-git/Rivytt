@@ -28,6 +28,7 @@ export function AutoGoal({id,text,pin,refresh,disabled,notify}:{id:string;text:s
      {goal.account&&' · '+goal.account} · {goal.reason||goal.criterion}
      {!!goal.checks?.length&&' '+goal.checks.slice(0,2).join(', ')}</>:'Auto · Describe the outcome. Review before sharing.'}</div>
    <details><summary>Goal history & permissions</summary>
+     <p>For repairs, Auto looks for a Node test, a Python test_*.py suite or a Go *_test.go file. Python and Go support small, single-folder projects. Tests run offline in Docker.</p>
      <p>Auto uses an eligible account unless you pin one. Project approval lasts up to five requests or one hour. Each new scope needs approval.</p>
      <button type="button" disabled={disabled} onClick={()=>void goalCall<number>({version:1,action:'goal-revoke',id}).then(()=>notify('Saved Auto approval cleared for this project.'),()=>notify('Could not revoke approval.'))}>Revoke project approval</button>
      {!history.length&&<p>No goals submitted yet.</p>}

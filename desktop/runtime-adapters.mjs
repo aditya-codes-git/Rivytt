@@ -44,7 +44,7 @@ export async function prepareWheel(signal,root=tmpdir()){
 
 export const python={
  image:'python@sha256:2250ab58be81eeb3fc8bf1aed26c0cf3f3067a82646d2d769e032613e7432d7f',executable:'/usr/local/bin/python3',
- args:['-I','-B','-S','-c',`import sys, json, unittest, io, base64
+ args:['-I','-B','-S','-c',`import sys, json, unittest, base64
 data=json.load(sys.stdin)
 for f in data['files']:
     with open(f['path'],'x') as out: out.write(f['text'])

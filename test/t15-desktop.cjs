@@ -7,9 +7,10 @@ execFileSync('node',['test/p02-setup.mjs',directory],{windowsHide:true});
 const file=join(directory,'smoke-user-data','profiles.json');
 const {codex}=JSON.parse(fs.readFileSync(file));
 const repair=process.argv.includes('--repair');
-const fixture=require('./t2-fixture.cjs');
+const language=process.argv.find(a=>['python','go'].includes(a));
+const fixture=language?require('./t2b-fixture.cjs')(language,language==='python'):require('./t2-fixture.cjs');
 const unchanged=repair&&fixture.setup(join(directory,'safe-project'));
-codex.launcher.args=[resolve('test/p03-provider.mjs'),join(directory,'capture'),repair?'--t2-demo':'--auto-demo'];
+codex.launcher.args=[resolve('test/p03-provider.mjs'),join(directory,'capture'),language?'--'+language:repair?'--t2-demo':'--auto-demo'];
 fs.writeFileSync(file,JSON.stringify({codex}));
 Object.assign(process.env,{RIVYTT_DESKTOP_SMOKE:join(directory,'result.json'),RIVYTT_DESKTOP_SETUP_FIXTURE:join(directory,'setup.json'),RIVYTT_WORKSPACE_SMOKE:'1'});
 console.log(directory);
@@ -20,7 +21,7 @@ require(harness);
 require.cache[harness].exports=async({window,app,smokeFile,conversations,setupSmoke})=>{
  const evaluate=code=>window.webContents.executeJavaScript(code,true);
  const wait=async code=>{
-   const deadline=Date.now()+90000;
+   const deadline=Date.now()+(language?235000:90000);
    while(!await evaluate('Boolean('+code+')')){
      if(Date.now()>deadline)throw Error('Timeout '+code);
      await new Promise(r=>setTimeout(r,50));
@@ -52,7 +53,7 @@ require.cache[harness].exports=async({window,app,smokeFile,conversations,setupSm
      assert.equal(reviews,1);
      unchanged();
      assert.equal(row.draft?.plan?.tasks[0].edits.length,2,row.messages.at(-1)?.text);
-     assert.doesNotMatch(fs.readFileSync(join(directory,'capture'),'utf8'),/381|127|node:assert/);
+     assert.doesNotMatch(fs.readFileSync(join(directory,'capture'),'utf8'),/\b381\b|\b127\b|node:assert|TestQuantity|test_quantity/);
      await capture('verified');
      await evaluate('document.querySelector(".auto-goal summary").click();true');
      await wait('document.querySelectorAll(".auto-goal article li").length===6');
@@ -61,9 +62,9 @@ require.cache[harness].exports=async({window,app,smokeFile,conversations,setupSm
      await click('#main-tab-Changes');
      await wait('document.querySelector("#main-panel-Changes:not([hidden])")');
      const diff=await evaluate('document.querySelector("#main-panel-Changes").innerText');
-     for(const file of ['subtotal.cjs','discount.cjs'])assert.ok(diff.includes(file),diff);
+     for(const file of fixture.proposal.tasks[0].readPaths)assert.ok(diff.includes(file),diff);
      await evaluate('document.querySelectorAll("#main-panel-Changes details:not([open]) > summary").forEach(s=>s.click());true');
-     await wait('document.querySelector("#main-panel-Changes").innerText.includes("Math.max")');
+     await wait('document.querySelector("#main-panel-Changes").innerText.includes(" - amount")||document.querySelector("#main-panel-Changes").innerText.includes("Math.max")');
      await new Promise(r=>setTimeout(r,300));
      await capture('diff');
      unchanged();

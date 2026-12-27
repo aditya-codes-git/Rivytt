@@ -32,9 +32,15 @@ function setup(t,keys=['codex','antigravity']){
  const state={answer:'once',store:ledger(dir)};
  t.after(()=>state.store.close());
  const api=workspace({conversations,profiles:()=>profiles,core:{goal:async input=>state.store.apply(input),effect:async(_t,_a,run)=>run()},
+   confirm:async()=>{state.downloads=(state.downloads||0)+1;return state.download===true;},
    approveGoal:async(...args)=>{reviews.push(args);return state.answer;},
    operation:async input=>{
-     if(input.action==='agent-discovery')return discoverAgent(project,input.goal,input.recipient,input.excluded);
+     if(input.action==='agent-discovery'){
+       const match=discoverAgent(project,input.goal,input.recipient,input.excluded);
+       if(match&&state.cold)match.prepare=true;
+       return match;
+     }
+     if(input.action==='prepare-wheel'){state.prepared=true;return true;}
      if(input.action==='repository')return inspectProject(project);
      if(input.action==='context-suggest')return suggestRanges(project,input.query,input.excluded);
      if(input.action==='context-approve')return approveContext(project,input.input,input.recipient,input.revision);
@@ -142,4 +148,22 @@ test('changed identity during approval, simultaneous sends and unknown completio
  f.state.store.apply({op:'goal-reserve',task:f.row.id,id:'prior',digest:'digest',decision:'once',summary:{}});
  f.state.store.close();f.state.store=ledger(f.dir);
  assert.equal((await f.cmd('goal-history'))[0].state,'uncertain');
+});
+
+test('Auto never saves a wheel download grant or contacts a worker after download refusal',async t=>{
+ const f=setup(t,['codex']);
+ const fixture=(await import('./t2b-fixture.cjs')).default('python',true);
+ const unchanged=fixture.setup(f.project);
+ f.state.cold=true;
+ f.state.answer='remember';
+ assert.match((await f.send(fixture.goal)).reason,/declined/);
+ assert.match((await f.send(fixture.goal)).reason,/declined/);
+ assert.equal(f.state.downloads,2);
+ assert.equal(f.state.prepared,undefined);
+ assert.equal(f.calls.length,0);
+ f.state.download=true;
+ await f.send(fixture.goal);
+ assert.equal(f.state.prepared,true);
+ assert.equal(f.calls.length,1);
+ unchanged();
 });

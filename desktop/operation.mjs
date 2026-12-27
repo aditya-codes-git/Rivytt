@@ -1,3 +1,4 @@
+import {runtimeFor} from './runtime-adapters.mjs';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
@@ -233,6 +234,8 @@ process.on('message', async message => {
         ...(info.kind==='folder'&&{folderDirectory:directory})};
     } else if (message.action === 'draft') {
       if(!message.proposal&&!message.bootstrap&&message.selection)validateExecutionContext(message.repository,message.selection,message.executionGrant,message.recipient);
+      if(message.selection?.checks?.some(path=>runtimeFor(path))&&!message.agentTask)
+        throw Error('Choose Auto and describe a fix to verify Python or Go changes privately.');
       const directory = join(message.projects, randomUUID());
       mkdirSync(directory, { recursive: true });
       const folder = projectRepository(message.repository).kind === 'folder';
