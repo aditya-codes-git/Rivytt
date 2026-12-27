@@ -1,12 +1,12 @@
 # Rivytt · next architecture
 
-**Build a desktop workspace where one account can finish a real change.** A person describes the outcome, watches the agent work, interrupts when needed and reviews a tested result. Add a second worker only when the work can be split safely.
+**Say or type the outcome once. Rivytt manages the work and shows the proof.** One account is sufficient. A second worker earns its place only when a safe split improves delivery.
 
-Retain Electron, React, Node, official sign-ins, local routing, scheduling, private workspaces, checks, recovery and manual Git. Introduce a local supervisor, capability-aware provider hosts, scoped tools and an inspect–edit–test–repair loop. Begin with readable replies and measured latency. The critical proof is P05, where a failing test changes what the agent does next.
+**Start here** for the [goal-driven architecture](target-architecture.md), [T1–T9 implementation sequence](t1-t9.md) and [interview demo](goal-demo.md). These supersede earlier product defaults. Keep the existing safety and release gates.
 
-This is a proposal based on static review of Rivytt 0.6.0 and pinned upstream sources. Nothing here certifies security, performance, provider entitlement or production readiness.
+**Current baseline** is internal.15 at d8a3748. [T1 evidence](t1-t9.md#t1-evidence--internal15) covers working-file navigation. Today the user still selects a mode and account. Dictation, Auto and end-to-end autonomous delivery are design targets. The original 0.6.0 review below is historical.
 
-## Reading order
+## Foundations and prior decisions
 
 1. [Evidence and 39 feature groups](research-and-feature-matrix.md) records current behavior, upstream mechanisms, gaps and deferrals.
 2. [Architecture](target-architecture.md) defines seven contracts, lifecycle ownership and failure handling.
@@ -20,7 +20,7 @@ This is a proposal based on static review of Rivytt 0.6.0 and pinned upstream so
 |---|---|---|
 |Connect|Separate ChatGPT and Google choices with provider logo, account label, status and one next action.|Check connection, supported methods, local models, profile management. Never require a second account.|
 |Open|Recent projects, Open folder or Create project. Empty folders offer eligible templates. No Git prompt unless requested.|Branch, folder snapshot, environment readiness and unsupported dependencies.|
-|Describe|One composer with Ask or Build, selected identity and a concise scope summary. Remember the choice per thread.|Model and effort only when available. Preview proposed files, exclusions, limits and duration before sharing.|
+|Describe|One composer with Auto, microphone and Send. Show the current project and trust boundary.|Override task type, account, model or effort. Inspect recipients, scope and budget before sharing.|
 |Observe|Readable streaming Markdown where supported. A compact activity line names the current action and elapsed time. Stop stays reachable.|Expand actions for command, output, changed paths, checks, worker or dependency graph. No hidden reasoning display.|
 |Intervene|Needs you shows the affected task, recipient, requested action, consequence and allow or deny controls.|Edit scope, inspect evidence, queue a message, resume a checkpoint or cancel. No ambiguous approval buttons.|
 |Use|Show result, check counts, changed files and Preview. Review diff before Apply. Keep commit and push separate.|Terminal, browser, test artifacts, source control, backup and restore.|
@@ -31,6 +31,6 @@ Keep neutral black and charcoal surfaces, crisp light text, restrained semantic 
 
 Empty state offers one next action. Loading names the actual stage. A blocked task explains who must act and why. Errors preserve drafts and show the last confirmed action. Interrupted text remains marked incomplete. Completed work separates generated, checked, reviewed and applied states. Show unknowns explicitly.
 
-## Delivery decision
+## Historical P-series delivery decision
 
 P01–03 make conversation and sharing understandable. P04–06 deliver constrained tools, verified repairs and new apps. P07–09 add recovery, optional delegation and public distribution proof. P10–13 extend delivery, plugins, scheduling and paired execution only after demand and safety checks. The first supported release targets Windows 11 x64 and selected JS/TS workflows. No universal project or provider promise.

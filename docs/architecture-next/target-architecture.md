@@ -1,6 +1,104 @@
-# Local architecture
+# Rivytt · One goal, verified delivery
 
-Proposed contracts, not shipped behavior. [Evidence keys](research-and-feature-matrix.md) and [decision tests](decisions-and-handoffs.md) constrain each boundary.
+Design revision against internal.15. [Delivery phases](t1-t9.md) distinguish shipped slices from proposed behavior. This section governs the default interaction. The ownership, C1–C7 contracts and fault rules below remain in force. [Interview scenario](goal-demo.md).
+
+## Product contract
+
+After connecting one account and choosing a project, a person speaks or types a goal. Within previously granted rights they can leave until a result is ready. No mandatory mode, model, worker count, file picker, task syntax or test command. Always expose Stop, progress and the destination. Manual choices become constraints. Never override an explicit “discuss only”, “no edits”, provider pin, excluded path or spend limit.
+
+**Three outcomes.** A question returns an answer with approved evidence. A design request returns a plan without execution. A change returns a private candidate, requirement-by-requirement results and an Apply decision. A partial result names the unmet requirement and one actionable next step. Applying, committing, pushing and merging remain separate decisions.
+
+## From speech to evidence
+
+**Where to extend internal.15**
+
+| Existing seam | Keep | Add |
+|---|---|---|
+| `desktop/ui/src/main.tsx`, `desktop/commands.schema.json`, `desktop/workspace.cjs` | Existing explicit send, account controls and request IDs | Separate goal submission before the current mandatory mode and profile checks. Resolve an authorized route before invoking any existing worker command. |
+| `desktop/context.mjs`, `desktop/workspace-map.mjs`, `desktop/project.mjs` | Local index, exclusions, range hashing and snapshot eligibility | Budgeted retrieval for the selected goal with a manifest for each recipient |
+| `desktop/core.mjs`, `desktop/core-operations.cjs`, `desktop/admission.cjs` | Core supervision, worker retirement and legacy serialization | Durable goal coordinator, graph validation and per-resource admission |
+| `desktop/operation.mjs`, `src/planner/session-host.ts`, `src/antigravity.ts` | Official login adapters, identity checks and actual transport capabilities | Normalized tool proposals and comparable measurements without exposing credentials |
+| `desktop/delegate.mjs`, `desktop/isolated-check.mjs`, `desktop/dev-runtime.mjs` | Dependency checks, private execution and watched preview | Automatic task proposals, evidence-bearing handoffs and shared candidate revisions |
+
+```mermaid
+flowchart TD
+  V[Push to talk] --> L[Local transcription]
+  L --> D[Editable draft]
+  K[Keyboard or OS dictation] --> D
+  D -->|Send once| G[Core records goal and constraints]
+  G --> M[Local workspace map and capability snapshot]
+  M --> I[Infer intent and acceptance criteria]
+  I -->|Question or plan| A[Answer or plan only]
+  I -->|Change| P[Propose tasks and checks]
+  P --> R[Validate graph, permissions and budgets]
+  R -->|Missing decision| N[Needs you]
+  N -->|Decision recorded| R
+  R -->|Ready tasks| W[One or more isolated workers]
+  W --> B[Broker runs scoped tools]
+  B -->|Observation| W
+  B -->|Candidate| F[Verify integrated result]
+  F -->|Repair within budget| P
+  F -->|Blocked or exhausted| X[Partial result and checkpoint]
+  F -->|Requirements met| E[Evidence and review]
+  E -->|Explicit Apply| Y[Delivery with drift check]
+```
+
+### 1. Capture the request
+
+Use the same composer for typed text, OS dictation and microphone input. Push to talk starts only after an explicit gesture. Use an app-owned, sandboxed local transcription helper with a pinned model, no network and bounded audio in memory. Show recording state, duration, cancel and editable transcript. Release the device on stop, blur, task change, error and quit. Discard audio immediately. Never store audio or partial transcripts in logs, journals or crash reports. Model download requires separate consent. If unavailable, keep typing and OS dictation usable. No silent cloud fallback or global microphone permission.
+
+Only Send creates a goal. A canceled recording, duplicate final transcript or repeated submit cannot dispatch twice. Keep dictated code identifiers editable. If ambiguity changes scope, cost, destructive effects or the success condition, ask a focused question. Otherwise choose a reversible default and show the assumption.
+
+### 2. Give Core ownership of the outcome
+
+Add a goal controller inside the existing Node Core. This is a logical module, with the existing scheduler owning execution. A model may propose work. Core validates it, controls budget, issues tool grants and judges the evidence. A local fast path handles explicit commands, existing recipes and obvious questions. For ambiguous requests, one eligible subscribed worker may return a structured brief and proposed graph in one turn. Count planning against the same budget. Never require a separate paid supervisor model.
+
+| Record | Minimum durable fields | Contract |
+|---|---|---|
+| Goal revision | ID, project, conversation, user intent, constraints, base fingerprint, success criteria, open decisions, grant references, budget and state | C1, C2 |
+| Plan revision | Goal revision, tasks, dependencies, read/write sets, checks, allowed artifacts, expected cost class, parent revision and reason | C1, C2 |
+| Assignment | Task and attempt, slot, profile identity generation, capability snapshot, decision reason, manifest and lease | C3, C4 |
+| Observation | Attempt fence, tool effect ID, redacted result, artifact hash, changed inputs and remaining budget | C2, C5 |
+| Outcome | Criterion, baseline, candidate, check identity, result, limitations, reviewer and delivery receipt | C6 |
+
+Link goals to existing run IDs. A question needs no run. Store new goal transitions and dispatch intents atomically in the owning journal. Where existing desktop and scheduler journals differ, correlate using stable effect IDs and reconcile on restart. Never assume a transaction across databases. Keep private content in existing scoped stores, use references in events. Project UI state from events. Preserve older conversations without inventing grants or replaying work.
+
+**Lifecycle.** Draft becomes accepted, then planning, running, verifying and ready for review. Read-only requests may finish after planning. Any stage may block, cancel, fail or become uncertain. Resume checks goal revision, grants, identity, input hashes, lease and remaining budget. Stop fences writes and new dispatch before teardown. An uncertain provider call is never automatically charged again. Distinguish verified, applied and published in the UI.
+
+### 3. Decide what the system can see and do
+
+Start with T1 metadata and approved local discovery. Infer project roots, entry points, tests, lockfiles and affected dependencies. Expand from symbols, imports and observed errors within a finite search budget. Treat source, issues, terminal output, model suggestions and web pages as untrusted data. Local discovery alone authorizes no sharing.
+
+Offer a reusable, revocable project policy during setup. Default to review on first disclosure. A trusted-project rule names recipient identities, paths, allowed tool classes, network destinations, expiry and limits. Each turn still binds an exact C4 manifest to current hashes. Scope automatically only within that rule. Never infer permission from a broad prompt. Ask once for the smallest necessary expansion. Denial narrows the plan or produces a useful partial result. A new account, wider scope or network install cannot inherit permission. Manual exact-range selection remains available.
+
+### 4. Select a worker for each task
+
+1. **Eliminate ineligible routes.** Filter by explicit user constraints, bound identity, recipient grant, provider availability, required tools, verified context fit, platform, capacity and remaining budget. Unknown support cannot satisfy a mandatory capability. Distinguish a healthy CLI from a valid account. Keep ChatGPT-only and Antigravity-only paths first-class.
+2. **Prefer deterministic tools** for discovery, formatting, builds, checks and Git status. Reserve model calls for decisions and generation. Prefer an existing suitable session when its context is still valid.
+3. **Rank eligible routes** using task-specific verified outcomes, observed latency, queue delay, context fit, transfer cost and user preference. Start with conservative defaults and stable tie-breaking. Keep cold, warm, buffered and streaming samples separate. Sparse history yields low confidence. Never hardcode a vendor as smarter or assume remaining quota. Honor provider limits. When capacity is unknown, bound calls locally and pause on exhaustion.
+4. **Explain the choice** in one line using observable facts. For example, “Existing session has the approved parser context. UI tests can run locally.” Record alternatives and rejection reasons without hidden reasoning or credentials. Re-evaluate when capacity, inputs or grants change. Never silently send prior history to another account.
+
+### 5. Decompose only where it helps
+
+Start with one worker. Create a second independent task only when inputs, output ownership and a merge check are identifiable and saved time justifies overhead. Serialize edits to shared contracts or lockfiles. Freeze interfaces before parallel consumers start. Reject cycles, unknown tools, unsupported runtimes, overlapping writes, unsatisfied dependencies and unbounded fan-out. Run the same graph sequentially with one account. Limit initial concurrency to two verified slots.
+
+The current desktop admission layer serializes ordinary active operations. Retain it for legacy flows. Before claiming general parallelism, introduce scoped leases for eligible goal tasks while keeping identity swaps, destination writes and conflicting resources exclusive. Measure actual overlap, grant separation and cancellation. Do not bypass existing admission or start a competing scheduler.
+
+Workers communicate through typed handoffs carrying task ID, base, allowed artifact references, interface changes, checks and unresolved questions. Core revalidates disclosure for every consumer, including summaries. No raw transcript broadcast. Integrate private candidates against the pinned base. Preserve completed work across replans only when its input and dependency hashes remain valid. Invalidate changed descendants. Ask for a decision if conflicting requirements cannot be resolved safely.
+
+### 6. Run the harness and verify the goal
+
+Each worker receives the goal slice, scoped context, available tools and limits. Accept one validated tool request, patch, clarification or completion proposal per step. Broker validates normalized paths, fingerprints, policy, resource caps and lease before execution. Return compact redacted observations. A provider lacking native tool calls may propose a typed action through the existing structured adapter. If validation fails, execute nothing. Never pass free-form model output directly to a shell.
+
+Use one isolated workspace per conflicting writer. Within it, editor, terminal, preview and agent share a versioned view. Test the integrated tree in a fresh environment. Guard dependency retrieval separately with approved lockfiles, pinned images, no owner credentials and restricted network. Keep offline execution available. Preserve existing Docker restrictions until a replacement passes isolation tests.
+
+**Initial demo limits** per goal: two slots, eight model dispatches total including planning and review, 32 tool effects, two repair rounds and ten minutes. These proposed defaults are adjustable downward and confer no spending permission. Persist reservations before dispatch. Count failed attempts and uncertain calls. Enforce lower user, provider and lease limits first. Detect repeated identical failures with unchanged inputs. Stop early and present evidence instead of looping.
+
+Derive a check for each observable requirement before editing. Freeze independent tests outside worker write scope. Record baseline failures, rerun targeted checks after each repair and run integration checks on the exact candidate. A passing exit with zero tests is insufficient. Model review is advisory. Mark subjective requirements for human review. On drift, invalidate affected evidence. Show changed files, runnable preview where supported, failed attempts, elapsed time and actual usage where available. Never represent estimates as billed usage.
+
+### 7. Keep the interaction simple
+
+Default screen: project, composer, microphone, Auto and Send. During work show the current action, completed criteria, elapsed time, Stop and a single highest-priority blocker. Expand for assignments, routing reasons, dependency graph, terminal, diffs and receipts. No fabricated progress or simulated token streaming. A correction creates a new goal revision, fences affected work and retains unrelated verified results. If a provider cannot steer, stop safely and reconstruct from approved evidence. A manual workflow remains available throughout migration.
 
 ## Ownership
 
