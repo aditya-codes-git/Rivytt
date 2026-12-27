@@ -32,7 +32,7 @@ function setup(t,keys=['codex','antigravity']){
  const state={answer:'once',store:ledger(dir)};
  t.after(()=>state.store.close());
  const api=workspace({conversations,profiles:()=>profiles,core:{goal:async input=>state.store.apply(input),effect:async(_t,_a,run)=>run()},
-   confirm:async()=>{state.downloads=(state.downloads||0)+1;return state.download===true;},
+   confirm:async(title,detail)=>{if(state.reviewGraph)return state.reviewGraph(title,detail);state.downloads=(state.downloads||0)+1;return state.download===true;},
    approveGoal:async(...args)=>{reviews.push(args);return state.answer;},
    operation:async input=>{
      if(input.action==='auto-graph')return (await import('../desktop/auto-graph.mjs')).discoverGraph(project,input.goal,input.recipient,input.excluded);
@@ -166,5 +166,26 @@ test('Auto never saves a wheel download grant or contacts a worker after downloa
  await f.send(fixture.goal);
  assert.equal(f.state.prepared,true);
  assert.equal(f.calls.length,1);
+ unchanged();
+});
+
+test('Auto shows cross-account handoffs and stops if a recipient or its capacity changes in review',async t=>{
+ const f=setup(t);
+ const fixture=(await import('./t3-fixture.cjs')).default;
+ const unchanged=fixture.setup(f.project);
+ f.profiles.codex.capabilities={roles:['ui']};
+ f.profiles.antigravity.capabilities={roles:['service']};
+ const goal=fixture.goal.replace(' and ',' then ');
+ f.state.reviewGraph=(title,detail)=>{
+   assert.match(detail,/Receive verified edits from ui.cjs/);
+   assert.match(detail,/antigravity/);
+   return false;
+ };
+ assert.match((await f.send(goal)).reason,/Canceled/);
+ f.state.reviewGraph=()=>{f.profiles.antigravity.account='new';return true;};
+ await assert.rejects(f.send(goal),/Worker changed/);
+ f.state.reviewGraph=()=>{f.profiles.antigravity.capabilities.remainingCalls=0;return true;};
+ await assert.rejects(f.send(goal),/Worker changed/);
+ assert.equal(f.calls.length,0);
  unchanged();
 });

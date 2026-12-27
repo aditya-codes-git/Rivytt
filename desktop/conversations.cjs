@@ -43,9 +43,11 @@ module.exports = class Conversations {
     row.messages.push(message); row.updatedAt = Date.now(); this.save(); return message;
   }
   public(row) {
-    const { project, draft, run, pendingSubmission, folderRun, providerBinding,contextGrant,executionGrant,leadCheckpoint,routeHistory, ...view } = row;
+    const { project, draft, run, pendingSubmission, folderRun, providerBinding,contextGrant,executionGrant,leadCheckpoint,routeHistory,graphNames, ...view } = row;
     const messages=row.messages.map(({contextReceipt,recipientId,recipientGeneration,contextKey,commandDigest,...message})=>({...message,...(contextReceipt?{sources:contextReceipt.ranges.map(({id,path,startLine,endLine})=>({id,path,startLine,endLine}))}:{})}));
-    return { ...view,...(leadCheckpoint&&{leadResume:{auto:leadCheckpoint.auto,goal:leadCheckpoint.goal,verified:leadCheckpoint.slots.filter(Boolean).length,total:leadCheckpoint.parts.length}}),messages, hasRun: Boolean(run), plan: draft ? { base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions } : undefined };
+    return { ...view,...(leadCheckpoint&&{leadResume:{auto:leadCheckpoint.auto,...(leadCheckpoint.auto&&{tasks:leadCheckpoint.parts.map((part,i)=>({
+      path:part.path,check:part.check,after:part.after.map(j=>leadCheckpoint.parts[j].path),
+      name:leadCheckpoint.slots[i]?.name||graphNames?.[i],verified:!!leadCheckpoint.slots[i]}))}),goal:leadCheckpoint.goal,verified:leadCheckpoint.slots.filter(Boolean).length,total:leadCheckpoint.parts.length}}),messages, hasRun: Boolean(run), plan: draft ? { base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions } : undefined };
   }
   list() { return this.rows.map(row => ({ id: row.id, title: row.title, name: row.name, projectPath:row.project,projectKey:createHash('sha256').update(row.project||row.id).digest('hex').slice(0,20),blocker:row.githubLink?.attention?'GitHub':row.leadCheckpoint&&!row.draft?'Resume split':row.lastCheck&&['failed','unconfirmed'].includes(row.lastCheck.status)?'Checks':
     row.pendingGoal?'Question':row.draft?.plan&&!row.run?'Review plan':row.turn?.status==='interrupted'?'Recovery':undefined,

@@ -10,6 +10,21 @@ type SummaryProps={conversation:Conversation|null;run:Run|null;repo:Repository|n
 export function TaskSummary({conversation,run,repo,profile,status,...actions}:SummaryProps){
  const files=plannedFiles(conversation),checks=latestChecks(run),sources=[...new Set(conversation?.context&&profile&&conversation.context.recipient.id===profile.id?conversation.context.ranges.map(range=>range.path):[])];
  if(!conversation)return <section className="task-summary"><h2>Your workspace</h2><p>Open a project and start a task. Its source, progress and review evidence will appear here.</p></section>;
+ const tasks=conversation.leadResume?.tasks;
+ if(tasks&&!run)return <section className="task-summary">
+  <h2>{conversation.title}</h2>
+  <span className="summary-status" role="status">{conversation.leadResume?.verified}/{tasks.length} tasks verified</span>
+  <section aria-label="Auto assignments">
+    <h3>Private assignments</h3>
+    {tasks.map(task=><div key={task.path}>
+      <div className="summary-check"><span className={task.verified?'verified':'check-other'}><Glyph kind={task.verified?'check':'activity'}/></span>
+       <span>{task.path}</span><small>{task.verified?'Verified':conversation.busy?'Pending':'Paused'}</small></div>
+      <p className="summary-caption">{task.name} · {task.check}{task.after.length?' · Requires '+task.after.join(', '):''}</p>
+    </div>)}
+  </section>
+  <section><h3>Integration</h3><p className="summary-caption">{conversation.plan?.plan?'Combined checks passed. Review both the changes and the evidence before delivery.':conversation.busy?'Waiting for independent checks.':'Review the goal and send again. Verified work will be rechecked locally.'}</p>
+  {conversation.plan?.plan&&<button type="button" onClick={actions.onChanges}>Review changes</button>}</section>
+ </section>;
  return <section className="task-summary">
   <h2>{conversation.title}</h2><span className={'summary-status '+(run?.git?.published?'verified':'')} role="status">{status}</span>
   <dl className="summary-metadata"><div><dt>Provider</dt><dd>{profile?<><img src={'./providers/'+(profile.provider==='antigravity'?'google':'openai')+'.svg'} alt=""/>{profile.provider==='antigravity'?'Antigravity':'Codex'}</>:'Choose an account'}</dd></div><div><dt>Account</dt><dd>{profile?.name||'Not selected'}</dd></div><div><dt>Workspace</dt><dd>{run?(conversation.folderMode?'Private folder snapshot':'Private Git worktree'):'No execution started'}</dd></div>{repo?.branch&&<div><dt>Branch</dt><dd title={repo.branch}>{repo.branch}</dd></div>}{conversation.turn&&conversation.turn.accountName!==profile?.name&&<div><dt>Last response</dt><dd>{conversation.turn.accountName}</dd></div>}</dl>

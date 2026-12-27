@@ -3,7 +3,7 @@ import type {WorkspaceCommand} from './turn-command.generated';
 import type {Conversation} from './types';
 type Goal={intent:string;criterion:string;account?:string;constraint?:string;reason?:string;checks?:string[];paths?:string[]};
 type Step={n:number;kind:string;started:number;finished?:number;outcome:{status:string;counts?:{tests:number;pass:number}}};
-type Receipt=Goal&{revision:number;objective:string;state:string;steps?:Step[]};
+type Receipt=Goal&{revision:number;objective:string;state:string;assignments?:string[];steps?:Step[]};
 export const goalCall=<T,>(command:Extract<WorkspaceCommand,{action:'goal-submit'|'goal-preview'|'goal-history'|'goal-revoke'}>)=>window.rivyttDesktop.workspace(command) as Promise<T>;
 export type Submission={conversation?:Conversation;profile?:string;reason?:string};
 
@@ -34,6 +34,7 @@ export function AutoGoal({id,text,pin,refresh,disabled,notify}:{id:string;text:s
      {!history.length&&<p>No goals submitted yet.</p>}
      {history.map(item=><article key={item.revision}><strong>#{item.revision} · {item.intent} · {item.state}</strong>
        <p>{item.objective}</p><p>{item.account} {item.reason||item.criterion}</p>
+       {item.assignments?.map((line,i)=><p key={i} style={{whiteSpace:"pre-line"}}>{line}</p>)}
        {!!item.steps?.length&&<ol aria-label="Private repair history">{item.steps.map(({n,kind,started,finished,outcome})=>
          <li key={n}>{kind==='apply'?'Prepare private edits':kind} · {outcome.counts?outcome.counts.pass+'/'+outcome.counts.tests+' passed':outcome.status}
            {finished!==undefined&&' · '+(finished-started)+' ms'}</li>)}</ol>}

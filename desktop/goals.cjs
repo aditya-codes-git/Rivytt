@@ -96,14 +96,15 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
     active.add(task);
     const id=input.requestId,digest=hash([input.text,input.pin]);
     const check=()=>{
-      if(goal.graph?.route.owners.some((key,i)=>goal.graph.workers[i]!==profiles()[key]||goal.graph.identities[i]!==recipientFor(key,profiles()[key]).generation))throw Error('Worker changed. Review the assignments again.');
+      if(goal.graph?.route.owners.some((key,i)=>!profiles()[key]||goal.graph.identities[i]!==recipientFor(key,profiles()[key]).generation||goal.graph.capabilities[i]!==hash([profiles()[key].capabilities,profiles()[key].available])))throw Error('Worker changed. Review the assignments again.');
       if(epochs.get(project)!==epoch||resolve(row,input).scope!==base)throw Error('Goal scope changed. Review again.');
     };
     try{
       const repository=row.project,excluded=row.contextExcluded||[];
       if(!brief.reason&&brief.intent==='change'&&!row.leadCheckpoint?.auto&&row.leadCheckpoint)
         brief.reason='Resume the manual split before using Auto, or start a new task.';
-      if(!brief.reason&&brief.intent==='change'&&(row.leadCheckpoint?.auto||/\b(?:and|then|both|ui|frontend|service|backend|api|checkout)\b|[;\n]/i.test(input.text))){
+      const info=!brief.reason&&brief.intent==='change'?await operation({action:'repository',repository}):null;
+      if(info&&(row.leadCheckpoint?.auto||info.checks?.some(path=>/^integration\.(test|spec)\.[cm]?js$/.test(path)))){
         const mapped=await operation({action:'auto-graph',repository,goal:input.text.trim(),recipient,excluded});
         if(mapped){
           const {assign}=await import('./auto-graph.mjs');
@@ -114,7 +115,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
           const pinned=!!input.pin||/\b(?:google|antigravity|chatgpt|codex)\b/i.test(input.text);
           const {slots}=prepareLead(input.text.trim(),parts,grant,primary,primary,prior,[]).checkpoint;
           const route=assign(parts,all,goal.profile,pinned,row.routeHistory,slots);
-          const workers=route.owners.map(key=>all[key]);
+          const workers=route.owners.map(key=>structuredClone(all[key]));
           const lead=prepareLead(input.text.trim(),parts,grant,primary,primary,prior,workers);
           const lines=parts.map(({path,after,check,request},i)=>{
             const reads=after.map(j=>parts[j].path);
@@ -123,7 +124,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
               'Check '+check+(reads.length?' · Receive verified edits from '+reads.join(', '):'')].join('\n');
           });
           lines.push('Integrate only after '+selection.checks.at(-1)+' passes. '+slots.filter(s=>!s).length+' new requests. Previously interrupted requests may have consumed quota. No history or test bodies shared.');
-          goal.graph={lead,workers,route,lines,identities:route.owners.map(key=>recipientFor(key,all[key]).generation)};
+          goal.graph={lead,workers,route,lines,capabilities:workers.map(w=>hash([w.capabilities,w.available])),identities:route.owners.map(key=>recipientFor(key,all[key]).generation)};
           goal.proposed={grant,selection};
           brief.mode=goal.mode='plan';
           brief.paths=selection.writePaths;
@@ -135,7 +136,6 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
         }
       }
       if(!brief.reason&&!goal.graph&&(brief.mode==='build'||(brief.mode==='plan'&&isRepair(input.text)))){
-        const info=await operation({action:'repository',repository});
         if(info.empty){
           if(!/\b(web|browser|html|website|landing page|portfolio|app|page|game)\b/i.test(input.text)||
              /\b(database|backend|server|api|react|vite|next\.?js|python|postgres|payment|native|mobile|full[- ]?stack|auth\w*)\b/i.test(input.text))

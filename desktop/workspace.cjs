@@ -574,7 +574,10 @@ module.exports = function workspace(services) {
         const execution = !auto && input.mode === 'ask' && row.run ? await runtime(row, '') : undefined;
         if(turn.cancelled)throw new Error('Request interrupted');
         if (row.importedScheduler && execution?.localOnly) throw new Error('This run is local-only. Cloud conversation is disabled for its context.');
-        if(lead)row.leadCheckpoint=lead.checkpoint;
+        if(lead){
+          row.leadCheckpoint=lead.checkpoint;
+          row.graphNames=auto?.graph?.workers.map(w=>w.name);
+        }
         else if(input.mode!=='ask')delete row.leadCheckpoint;
         checkGoal?.();
         row.draft = input.mode !== 'ask' ? undefined : row.draft;

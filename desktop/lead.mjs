@@ -116,7 +116,7 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
    }
    if(!wave.length){
      save('Split paused · '+ready.size+'/'+parts.length+' verified');
-     throw Error(failures.join('. ')+'. Review remaining work, change the second account if needed, then resume.');
+     throw Error(failures.join('. ')+(workers?'. Revise the goal or choose an eligible account, then review the remaining assignments.':'. Review remaining work, change the second account if needed, then resume.'));
    }
    const results=await Promise.allSettled(wave.map(work));
    for(const r of results)if(r.status==='rejected')throw r.reason;
