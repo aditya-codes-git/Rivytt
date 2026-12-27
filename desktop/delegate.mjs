@@ -58,7 +58,12 @@ export function splitInputs(selection,goal){
 }
 export async function delegate(message,repo,ask,compile,signal,emit){
  if(message.localOnly||!message.partner||process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Delegation unavailable');
- const parts=splitInputs(message.selection,message.goal);
+ const parts=message.workers?message.lead.checkpoint.parts:splitInputs(message.selection,message.goal);
+ if(message.workers){
+   const {validateGraph}=await import('./auto-graph.mjs');
+   validateGraph(parts,message.selection);
+   if(parts.length!==message.workers.length||new Set(message.workers.map(w=>w.account)).size>2)throw Error('Invalid worker assignments.');
+ }
  const count=message.selection.checks.length;
  const snapshot=()=>checkSnapshot(message.repository,[...message.selection.checks.slice(1),...message.selection.writePaths],parts[0].check,message.excluded);
  const original=snapshot(),base=hash(original);

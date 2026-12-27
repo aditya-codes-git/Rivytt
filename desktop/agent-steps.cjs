@@ -6,11 +6,31 @@ function journal(db){
  db.exec(`CREATE TABLE IF NOT EXISTS agent_steps_v1(
    task TEXT NOT NULL,goal TEXT NOT NULL,n INTEGER NOT NULL,kind TEXT NOT NULL,input TEXT NOT NULL,
    started INTEGER NOT NULL,finished INTEGER,outcome TEXT,PRIMARY KEY(task,goal,n)) STRICT`);
+ db.exec(`CREATE TABLE IF NOT EXISTS worker_leases_v1(
+   task TEXT NOT NULL, goal TEXT NOT NULL,n INTEGER NOT NULL,account TEXT NOT NULL,
+   input TEXT NOT NULL,started INTEGER NOT NULL,finished INTEGER,outcome TEXT,
+   PRIMARY KEY(task,goal,n)) STRICT`);
+ const workers=db.prepare("SELECT n,'worker' AS kind,input,started,finished,outcome FROM worker_leases_v1 WHERE task=? AND goal=? ORDER BY n");
  const find=db.prepare("SELECT state FROM goals_v1 WHERE task=? AND id=?");
  const list=db.prepare("SELECT n,kind,input,started,finished,outcome FROM agent_steps_v1 WHERE task=? AND goal=? ORDER BY n");
  return (task,goal,step)=>{
-   if(!step)return list.all(task,goal).map(r=>({...r,outcome:r.outcome?JSON.parse(r.outcome):{status:'unconfirmed'}}));
+   if(!step)return list.all(task,goal).concat(workers.all(task,goal)).map(r=>({...r,outcome:r.outcome?JSON.parse(r.outcome):{status:'unconfirmed'}}));
    const {n,kind,input,outcome}=step;
+   if(kind==='worker'){
+     const {account}=step;
+     if(find.get(task,goal)?.state!=='reserved'||!Number.isInteger(n)||n<1||n>4||
+       ![account,input].every(v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v)))throw Error('Invalid worker lease.');
+     if(outcome){
+       if(!['verified','blocked','failed','interrupted'].includes(outcome.status)||JSON.stringify(outcome).length>1024||
+         !db.prepare('UPDATE worker_leases_v1 SET finished=?,outcome=? WHERE task=? AND goal=? AND n=? AND account=? AND input=? AND finished IS NULL')
+         .run(Date.now(),JSON.stringify(outcome),task,goal,n,account,input).changes)throw Error('Stale worker result.');
+     }else{
+       const active=db.prepare("SELECT w.account FROM worker_leases_v1 w JOIN goals_v1 g ON w.task=g.task AND w.goal=g.id WHERE w.finished IS NULL AND g.state='reserved'").all();
+       if(active.length>=2||active.some(row=>row.account===account))throw Error('Account or worker slot already leased.');
+       db.prepare('INSERT INTO worker_leases_v1(task,goal,n,account,input,started) VALUES (?,?,?,?,?,?)').run(task,goal,n,account,input,Date.now());
+     }
+     return true;
+   }
    if(find.get(task,goal)?.state!=='reserved'||!Number.isInteger(n)||n<1||n>12||
      !Object.hasOwn(limits,kind)||!/^[a-f0-9]{64}$/.test(input))throw Error('Invalid or stale tool reservation.');
    const rows=list.all(task,goal),last=rows.at(-1);

@@ -35,6 +35,7 @@ function setup(t,keys=['codex','antigravity']){
    confirm:async()=>{state.downloads=(state.downloads||0)+1;return state.download===true;},
    approveGoal:async(...args)=>{reviews.push(args);return state.answer;},
    operation:async input=>{
+     if(input.action==='auto-graph')return (await import('../desktop/auto-graph.mjs')).discoverGraph(project,input.goal,input.recipient,input.excluded);
      if(input.action==='agent-discovery'){
        const match=discoverAgent(project,input.goal,input.recipient,input.excluded);
        if(match&&state.cold)match.prepare=true;

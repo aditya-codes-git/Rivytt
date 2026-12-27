@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {observationKey} from './auto-graph.mjs';
 import {runCandidate} from './isolated-check.mjs';
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -12,34 +13,51 @@ function verify(record){
 }
 
 // Only identical instructions with all original inputs can reuse verified work.
-export function prepareLead(goal,parts,grant,profile,partner,prior){
+export function prepareLead(goal,parts,grant,profile,partner,prior,workers){
  const base=grant.splitBase;
  if(!base)throw Error('Approve a pinned split scope.');
  if(prior)verify(prior);
- const slots=parts.map((part,i)=>prior?.base===base&&hash(part)===hash(prior.parts[i])?prior.slots[i]:null);
+ const slots=parts.map((part,i)=>prior&&(prior.base===base||workers&&prior.auto&&part.input)&&prior.parts[i]&&hash(part)===hash(prior.parts[i])?prior.slots[i]:null);
  for(let pass=0;pass<parts.length;pass++)
    parts.forEach(({after},i)=>{if(after.some(j=>!slots[j]))slots[i]=null;});
  if(prior?.failedCheck&&slots.every(Boolean))
    throw Error('Edit the responsible task before resuming. Its dependent tasks will also run again.');
- const owners=parts.map((_,i)=>identity(i%2?partner:profile));
- const checkpoint=seal({goal,parts,base,slots});
+ const owners=parts.map((_,i)=>identity(workers?.[i]||(i%2?partner:profile)));
+ const checkpoint=seal({...(workers&&{auto:true}),goal,parts,base,slots});
  return {checkpoint,approval:hash([grant,owners,checkpoint.digest])};
 }
 
 export async function runLead({message,parts,count,original,base,runtime,ask,compile,signal,emit,guard},check=runCandidate){
- const {profile,partner,executionGrant,goal,lead}=message;
+ const {profile,partner,executionGrant,goal,lead,workers,recordStep}=message;
  if(!lead.checkpoint)throw Error('Missing approved checkpoint.');
- const {checkpoint,approval}=prepareLead(goal,parts,executionGrant,profile,partner,lead.checkpoint);
+ const {checkpoint,approval}=prepareLead(goal,parts,executionGrant,profile,partner,lead.checkpoint,workers);
  if(approval!==lead.approval||base!==checkpoint.base)throw Error('Review worker recipients and handoffs again.');
  const slots=structuredClone(checkpoint.slots),ready=new Set(),attempted=new Set(),blocked=new Set();
- const save=(stage,failedCheck)=>emit({stage,checkpoint:seal({goal,parts,base,slots:[...slots],...(failedCheck&&{failedCheck})})});
+ const save=(stage,failedCheck)=>emit({stage,checkpoint:seal({...(workers&&{auto:true}),goal,parts,base,slots:[...slots],...(failedCheck&&{failedCheck})})});
  const available=i=>parts[i].after.every(j=>ready.has(j));
- const owner=i=>i%2?partner:profile;
+ const owner=i=>workers?.[i]||(i%2?partner:profile);
  const proposal=tasks=>({version:1,questions:[],tasks});
  const file=i=>({path:parts[i].path,text:slots[i].task.edits[0].after});
  const label=i=>'Worker '+(i+1)+' · '+parts[i].path;
  const failures=[];
  async function work(i){
+   if(!workers||slots[i])return execute(i);
+   guard();
+   const part=parts[i],worker=owner(i);
+   const lease={n:i+1,kind:'worker',account:hash(worker.account),input:hash([approval,part,part.after.map(j=>slots[j].digest)])};
+   await recordStep(lease);
+   let status='failed';
+   try{
+     await execute(i);
+     status=ready.has(i)?'verified':blocked.has(worker.account)?'blocked':'failed';
+   }finally{
+     if(signal.aborted)status='interrupted';
+     const outcome={status,...(ready.has(i)&&{artifact:slots[i].digest})};
+     await recordStep({...lease,outcome});
+     emit({stage:label(i)+' · '+status,internal:true,observation:{key:observationKey(worker.account,part.role),delta:status==='verified'?1:-1}});
+   }
+ }
+ async function execute(i){
    const {request,path,after,check:test}=parts[i],worker=owner(i);
    for(const j of after)verify(slots[j]);
    const upstream=after.map(file);
@@ -52,7 +70,7 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
      verify(slot);
      if(hash(inputs)!==hash(slot.inputs))throw Error('Checkpoint prerequisites changed.');
    }else{
-     emit({stage:label(i)+' · requesting proposal'});
+     emit({stage:label(i)+' · '+(worker.name||'Worker')+' · requesting proposal'});
      let response;
      try{
        response=await ask({request,sources,scope:{readPaths,writePaths:[path],checks:[test],finalChecks:[test],allowDelete:false,maxParallel:1},
@@ -70,13 +88,13 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
        t.edits[0].path!==path||!Array.isArray(t.readPaths)||!t.readPaths.includes(path)||t.readPaths.some(p=>!readPaths.includes(p))||
        t.checks?.length!==1||t.checks[0]!==test||t.dependsOn?.length!==0)throw Error('Worker exceeded its approved scope.');
      const task={...t,id:id(i),dependsOn:after.map(id),readPaths};
-     slot=seal({owner:identity(worker),name:worker.name||id(i),task,inputs});
+     slot=seal({owner:identity(worker),name:worker.name||id(i),task,inputs,...(workers&&{base,artifact:hash(task.edits),check:test,interfacePath:path,questions:[]})});
    }
    const task=slot.task;
    if(task.id!==id(i)||task.edits.length!==1||task.edits[0].path!==path||hash(task.checks)!==hash([test])||
      hash(task.dependsOn)!==hash(after.map(id))||hash(task.readPaths)!==hash(readPaths))throw Error('Invalid checkpoint scope.');
    compile(proposal([...ready].map(j=>slots[j].task).concat(task)));
-   const result=await check([original[i],{path,text:task.edits[0].after},...upstream],test,runtime,signal);
+   const result=await check([original[i],{path,text:task.edits[0].after},...upstream],test,runtime,signal,!!workers);
    guard();
    emit({stage:label(i)+' · '+test,status:result.status,candidate:slot.digest,environment:runtime.environment});
    if(result.status!=='exited'){
@@ -108,7 +126,7 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
  const files=parts.map((_,i)=>file(i)),candidate=hash(files);
  for(const test of original.slice(0,count)){
    guard();
-   const result=await check([test,...files],test.path,runtime,signal);
+   const result=await check([test,...files],test.path,runtime,signal,!!workers);
    guard();
    emit({stage:'Integrated '+test.path,status:result.status,candidate,environment:runtime.environment});
    if(result.status!=='exited'){

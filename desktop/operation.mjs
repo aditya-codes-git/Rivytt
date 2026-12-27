@@ -41,16 +41,16 @@ function interact(bundle){
   });
 }
 let cancellation=new AbortController(),handling=false,currentTrace,native;
-let receipt;
+const receiptsPending=new Map();
 function recordStep(agentStep){
-  if(receipt)throw Error('Concurrent tool reservation.');
+  if(receiptsPending.size>=2)throw Error('Concurrent tool reservation.');
   return new Promise((resolve,reject)=>{
     const recordId=randomUUID();
-    const timer=setTimeout(()=>receipt?.finish(false),4000);
-    receipt={recordId,finish(ok){
-      clearTimeout(timer);receipt=undefined;
+    const timer=setTimeout(()=>receiptsPending.get(recordId)?.finish(false),4000);
+    receiptsPending.set(recordId,{finish(ok){
+      clearTimeout(timer);receiptsPending.delete(recordId);
       if(ok===true)resolve();else reject(Error('Tool receipt unavailable. No automatic retry.'));
-    }};
+    }});
     emit({agentStep,recordId});
   });
 }
@@ -62,7 +62,7 @@ channel('rivytt.timing').subscribe(({stage})=>{
 
 process.on('disconnect',()=>{cancellation.abort();void native?.close();});
 process.on('message', async message => {
-  if(message?.control==='recorded'){if(receipt?.recordId===message.id)receipt.finish(message.ok);return;}
+  if(message?.control==='recorded'){receiptsPending.get(message.id)?.finish(message.ok);return;}
   if(message?.control==='interaction'){if(interaction&&interaction.id===message.id)interaction.finish(message.ok);return;}
   if(message?.control==='cancel'){if(!message.traceId||message.traceId===currentTrace)cancellation.abort();interaction?.finish(false);return;}
   if(message?.control==='close'){cancellation.abort();await native?.close();if(process.connected){await new Promise(resolve=>process.send({retired:true,quarantined:native?.unresolved===true},()=>resolve()));process.disconnect();}return;}
@@ -145,6 +145,9 @@ process.on('message', async message => {
     } else if(message.action==='prepare-wheel'){
       const {prepareWheel}=await import('./runtime-adapters.mjs');
       result=await prepareWheel(cancellation.signal);
+    } else if(message.action==='auto-graph'){
+      const {discoverGraph}=await import('./auto-graph.mjs');
+      result=discoverGraph(message.repository,message.goal,message.recipient,message.excluded);
     } else if(message.action==='agent-discovery'){
       const {discoverAgent}=await import('./project.mjs');
       result=discoverAgent(message.repository,message.goal,message.recipient,message.excluded);
@@ -243,7 +246,7 @@ process.on('message', async message => {
       const t=message.template&&templates[message.template];
       const repo = discover(folder ? snapshotFolder(message.repository, directory, message.recipe?.blank?webSeeds:t?t.seeds:message.bootstrap ? starterSeeds : {}) : message.repository);
       const inputScope = t?templateScope(t):message.bootstrap ? starterScope() : message.selection ? guidedScope(message.selection) : message.scope;
-      const approvedScope = { ...inputScope, ...(message.partner&&message.partner.account===message.profile.account&&{maxParallel:1}), quality: inputScope.quality ?? {
+      const approvedScope = { ...inputScope, ...(message.partner&&(message.workers?new Set(message.workers.map(p=>p.account)).size===1:message.partner.account===message.profile.account)&&{maxParallel:1}), quality: inputScope.quality ?? {
         requirements: message.goal.match(/[\s\S]{1,1024}/g)?.filter(value => value.trim()) ?? [],
         contractChecks: inputScope.finalChecks, frozenPaths: [], maxRepairs: 3,
       } };
@@ -263,7 +266,7 @@ process.on('message', async message => {
       if(message.partner){
         const {delegate}=await import('./delegate.mjs');
         const receipts=[];
-        const result=await delegate(message,repo,ask,proposal=>compileDraft(repo,message.goal,scope,proposal,'delegated'),
+        const result=await delegate({...message,recordStep},repo,ask,proposal=>compileDraft(repo,message.goal,scope,proposal,'delegated'),
           AbortSignal.any([cancellation.signal,AbortSignal.timeout(190000)]),repair=>{const {checkpoint,...receipt}=repair;receipts.push(receipt);emit({repair});});
         draft=result.draft;repairBase=result.base;
         writeNewJson(join(directory,'split-receipts.json'),receipts);

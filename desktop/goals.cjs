@@ -96,11 +96,45 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
     active.add(task);
     const id=input.requestId,digest=hash([input.text,input.pin]);
     const check=()=>{
+      if(goal.graph?.route.owners.some((key,i)=>goal.graph.workers[i]!==profiles()[key]||goal.graph.identities[i]!==recipientFor(key,profiles()[key]).generation))throw Error('Worker changed. Review the assignments again.');
       if(epochs.get(project)!==epoch||resolve(row,input).scope!==base)throw Error('Goal scope changed. Review again.');
     };
     try{
       const repository=row.project,excluded=row.contextExcluded||[];
-      if(!brief.reason&&(brief.mode==='build'||(brief.mode==='plan'&&isRepair(input.text)))){
+      if(!brief.reason&&brief.intent==='change'&&!row.leadCheckpoint?.auto&&row.leadCheckpoint)
+        brief.reason='Resume the manual split before using Auto, or start a new task.';
+      if(!brief.reason&&brief.intent==='change'&&(row.leadCheckpoint?.auto||/\b(?:and|then|both|ui|frontend|service|backend|api|checkout)\b|[;\n]/i.test(input.text))){
+        const mapped=await operation({action:'auto-graph',repository,goal:input.text.trim(),recipient,excluded});
+        if(mapped){
+          const {assign}=await import('./auto-graph.mjs');
+          const {prepareLead}=await import('./lead.mjs');
+          const {parts,grant,selection}=mapped;
+          const prior=row.leadCheckpoint?.auto?row.leadCheckpoint:undefined;
+          const all=profiles(),primary=all[goal.profile];
+          const pinned=!!input.pin||/\b(?:google|antigravity|chatgpt|codex)\b/i.test(input.text);
+          const {slots}=prepareLead(input.text.trim(),parts,grant,primary,primary,prior,[]).checkpoint;
+          const route=assign(parts,all,goal.profile,pinned,row.routeHistory,slots);
+          const workers=route.owners.map(key=>all[key]);
+          const lead=prepareLead(input.text.trim(),parts,grant,primary,primary,prior,workers);
+          const lines=parts.map(({path,after,check,request},i)=>{
+            const reads=after.map(j=>parts[j].path);
+            const who=slots[i]?'Local recheck only · '+slots[i].name:workers[i].name+' ('+route.owners[i]+')';
+            return [path+' · '+who+' · '+route.reasons[i],request,
+              'Check '+check+(reads.length?' · Receive verified edits from '+reads.join(', '):'')].join('\n');
+          });
+          lines.push('Integrate only after '+selection.checks.at(-1)+' passes. '+slots.filter(s=>!s).length+' new requests. Previously interrupted requests may have consumed quota. No history or test bodies shared.');
+          goal.graph={lead,workers,route,lines,identities:route.owners.map(key=>recipientFor(key,all[key]).generation)};
+          goal.proposed={grant,selection};
+          brief.mode=goal.mode='plan';
+          brief.paths=selection.writePaths;
+          brief.checks=selection.checks;
+          brief.criterion='Verify each task privately, then rerun all checks together.';
+          scope=goal.scope=hash([base,lead.approval,route]);
+        }else if(row.leadCheckpoint?.auto||row.executionGrant?.splitBase){
+          brief.reason='Restate all modules to revise the graph, or start a new task.';
+        }
+      }
+      if(!brief.reason&&!goal.graph&&(brief.mode==='build'||(brief.mode==='plan'&&isRepair(input.text)))){
         const info=await operation({action:'repository',repository});
         if(info.empty){
           if(!/\b(web|browser|html|website|landing page|portfolio|app|page|game)\b/i.test(input.text)||
@@ -150,20 +184,20 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
       let decision='blocked';
       if(!brief.reason){
         check();
-        const rule=await call('goal-rule',{scope});
+        const rule=!goal.graph&&await call('goal-rule',{scope});
         const details=[row.project,brief.constraint,brief.criterion,
           goal.agent?'Up to 3 model calls per goal. Includes earlier candidate edits and pass/fail counts. Test body and output stay local. Run in offline Docker for up to 210 seconds: '+brief.checks.join(', '):'Shares the request, project name and same-scope history.',
           brief.paths.length?'Share these sources: '+brief.paths.join(', '):'No project files.',
           goal.proposed?'Private edit targets: '+goal.proposed.selection.writePaths.join(', '):'',
           row.contextGrant?.note&&goal.mode==='ask'?'Includes the approved note.':'',
           'A saved decision applies only to this project, account, scope and route. Revoke it in Auto.'].filter(Boolean).join('\n');
-        decision=rule?'reuse':await approveGoal('Allow '+goal.intent+' with '+goal.account+'?',details);
+        decision=goal.graph?(await confirm('Approve private assignments once?', [row.project,...goal.graph.lines].join('\n\n'))?'once':'cancel'):rule?'reuse':await approveGoal('Allow '+goal.intent+' with '+goal.account+'?',details);
         if(!['once','remember','reuse'].includes(decision))return {reason:'Canceled. Nothing sent.'};
         check();
       }
       const summary={intent:brief.intent,reason:brief.reason,account:brief.account,criterion:brief.criterion,
         constraint:brief.constraint,checks:brief.checks,requestId:id,objective:input.text.trim().slice(0,180),
-        at:Date.now(),budget:decision==='remember'?5:1,scope};
+        at:Date.now(),...(goal.graph&&{assignments:goal.graph.lines}),budget:decision==='remember'?5:1,scope};
       const reserved=await call('goal-reserve',{scope,id,digest,summary,decision});
       if(reserved==='duplicate')return {reason:'Goal already recorded. Check history before sending another request.'};
       if(reserved!=='new')throw Error('Goal ID or approval expired. Review again.');

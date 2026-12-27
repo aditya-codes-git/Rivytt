@@ -430,6 +430,10 @@ module.exports = function workspace(services) {
       if (!profile && !input.proposal) throw new Error('Connect and select a Google or ChatGPT account first');
       const recipient=profile?recipientFor(input.profile,profile):undefined;
       let partner,recipe,lead;
+      if(auto?.graph){
+        lead=auto.graph.lead;
+        partner=profile;
+      }
       if(input.mode==='node'){
         if(!recipient||input.proposal||row.importedScheduler||process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Choose a connected account and enable private Docker checks.');
         const revision=row.contextRevision,prior=row.executionGrant;
@@ -541,6 +545,13 @@ module.exports = function workspace(services) {
         if(event.repair&&pending&&!turn.cancelled){
           const {checkpoint,...receipt}=event.repair;
           if(lead&&checkpoint&&row.turn.id===turn.id)row.leadCheckpoint=checkpoint;
+          if(auto?.graph&&receipt.observation){
+            const {key,delta}=receipt.observation;
+            row.routeHistory??={};
+            row.routeHistory[key]=Math.max(-4,Math.min(4,(row.routeHistory[key]||0)+delta));
+            delete receipt.observation;
+          }
+          if(receipt.internal){conversations.save();return;}
           pending.repair??=[];pending.repair.push(receipt);
           row.turn.stage=event.repair.stage;conversations.save();notify(row.id);return;
         }
@@ -609,17 +620,17 @@ module.exports = function workspace(services) {
           const goal = previousGoal ? previousGoal + '\nClarification: ' + input.text.trim() : input.text.trim();
           if (goal.length > 4096) throw new Error('Combined request exceeds 4096 characters. Start a focused new task.');
           const result = await dispatch({ action: 'draft', traceId:input.requestId, repository: row.project, goal, selection: auto?.proposed?.selection||row.selection,
-            profile,recipient,partner,lead,recipe,repair:input.mode==='repair'||!!recipe||!!auto?.agent,agentTask:auto?.agent?row.id:undefined,excluded:row.contextExcluded,executionGrant:auto?.proposed?.grant||row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template });
+            profile,recipient,partner,lead,recipe,repair:input.mode==='repair'||!!recipe||!!auto?.agent,workers:auto?.graph?.workers,agentTask:auto?.agent||auto?.graph?row.id:undefined,excluded:row.contextExcluded,executionGrant:auto?.proposed?.grant||row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template });
           if(turn.cancelled)throw new Error('Request interrupted');
           if(auto?.proposed){checkGoal();row.selection=auto.proposed.selection;row.executionGrant=auto.proposed.grant;}
-          if(lead)delete row.leadCheckpoint;
+          if(lead&&!auto?.graph)delete row.leadCheckpoint;
           row.revision++; row.draft = { ...result, hash: digest(result.file) };
           pending.plan = { base: result.base, plan: result.plan, intents: result.intents, questions: result.questions };
           pending.revision = row.revision;
           row.pendingGoal = result.plan ? undefined : goal;
           row.pendingGoalRecipient=result.plan?undefined:recipient?.generation;
           pending.kind = result.plan ? 'plan' : 'clarification';
-          pending.text = result.plan ? (auto?.agent?'The frozen test failed on the original and passed twice on the private changes. Review any requirements beyond that test and inspect the diff.':'Plan prepared. Review the exact changes before creating a private run.') : result.questions.join('\n');
+          pending.text = result.plan ? (auto?.graph?'Individual and combined checks passed. Review the private diff before creating a run.':auto?.agent?'The frozen test failed on the original and passed twice on the private changes. Review any requirements beyond that test and inspect the diff.':'Plan prepared. Review the exact changes before creating a private run.') : result.questions.join('\n');
         }
         pending.status = 'complete';
         row.turn.status='complete';row.turn.stage='Response complete';
