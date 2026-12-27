@@ -13,7 +13,12 @@ export function latestChecks(run:Run|null){
 }
 
 export const boardColumns=[{id:'attention',title:'Needs you'},{id:'working',title:'Working'},{id:'idle',title:'Ready to start'},{id:'ready',title:'Results'}];
-export function boardState(item:Recent){return item.status==='working'?'working':item.status==='attention'||item.status==='stopped'?'attention':item.status==='ready'||item.status==='published'?'ready':'idle';}
+const priority=['Recovery','Question','GitHub','Checks','Resume split','Review plan'];
+export function rankAttention(item:Recent){
+  const i=priority.indexOf(item.blocker||'');
+  return boardState(item)==='attention'?(i<0?priority.length:i):priority.length+1;
+}
+export function boardState(item:Recent){return item.status==='working'?'working':item.blocker?'attention':item.status==='attention'||item.status==='stopped'?'attention':item.status==='ready'||item.status==='published'?'ready':'idle';}
 
 export function taskAttention(item:Recent,current:Conversation|null,run:Run|null):Recent{
   if(item.id!==current?.id)return item;
@@ -30,6 +35,7 @@ export function taskAttention(item:Recent,current:Conversation|null,run:Run|null
   return {...item,status};
 }
 export function taskLabel(item:Recent){
+  if(item.blocker&&item.status!=='working')return item.blocker;
   switch(item.status){
     case 'published':return 'Verified result published';
     case 'stopped':return 'Stopped';

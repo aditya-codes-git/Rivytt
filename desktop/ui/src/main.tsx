@@ -2,7 +2,7 @@ import {Commands} from './Commands';
 import {suggestedMode} from './mode';
 
 import {LocalEditor} from './LocalEditor';
-import {taskAttention,boardState} from './task-view';
+import {taskAttention,boardState,rankAttention} from './task-view';
 import {watchTranscript} from './watch-transcript';
 import React, { useEffect, useRef, useState,useCallback } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -103,7 +103,7 @@ function App() {
   const activeRequest=useRef('');
   const activeTiming=useRef<{requestId:string;record:(stage:string)=>void;partial:boolean;received?:boolean}|null>(null);
   useEffect(()=>{const trace=activeTiming.current;
-    if(trace&&conversation?.turn?.id===trace.requestId&&conversation.busy&&conversation.turn.output==='live'&&!trace.partial){trace.partial=true;requestAnimationFrame(()=>trace.record('partial-response-frame'));}
+    if(trace&&conversation?.turn?.id===trace.requestId&&conversation.busy&&conversation.turn.output==='live'&&!trace.partial){trace.partial=true;requestAnimationFrame(()=>{trace.record('partial-response-frame');requestAnimationFrame(()=>trace.record('partial-painted'));});}
   },[conversation?.viewSequence,conversation?.turn?.output,conversation?.busy]);
   const [capabilities,setCapabilities]=useState<ProviderCapabilities|null>(null),[model,setModel]=useState(''),[effort,setEffort]=useState<SendCommand['effort']|''>('');
   const [connected,setConnected]=useState(localStorage.getItem('rivytt-connected')!=='off');
@@ -126,7 +126,7 @@ function App() {
     if(record&&history.current.ids[history.current.at]!==id){history.current={ids:[...history.current.ids.slice(0,history.current.at+1),id],at:history.current.at+1};refreshHistory(value=>value+1);}
     selected.current=id;setPartner('');setRun(null);setRepo(null);setPacket(null);setGate(undefined);setMessageCount(100);nearBottom.current=true;
     const current = await call<Conversation>('get',{id}); if(selected.current!==id)return;
-    setConversation(current);setMode(current.hasRun?'plan':'ask');setPreflight(false);setNavigationOpen(false);if(overlayInspector.matches)setInspector(false);setSelection(current.contextSuggestion||current.selection);setText(localStorage.getItem('rivytt-draft:'+id)||'');setTab('Summary');
+    setConversation(current);setMode(current.hasRun?'plan':'ask');setPreflight(false);setNavigationOpen(false);if(overlayInspector.matches)setInspector(false);setSelection(current.contextSuggestion||current.selection);setText(localStorage.getItem('rivytt-draft:'+id)||'');setTab(localStorage.getItem('rivytt-pane:'+id)||'Summary');
     const discovered = await call<Repository|null>('repository',{id}); if(selected.current===id){setRepo(discovered);if(!current.hasRun)setMode(['ask','plan'].includes(localStorage.getItem('rivytt-mode:'+id)||'')?(localStorage.getItem('rivytt-mode:'+id) as SendCommand['mode']):discovered?.empty?'build':'ask');}
     if(current.hasRun){const snapshot=await call<Run>('snapshot',{id});if(selected.current===id)setRun(snapshot);}
   }
@@ -175,33 +175,43 @@ function App() {
   async function send(withoutFiles=false,correction?:{id:string;text:string}){
     const body=correction?.text??text;
     if(!conversation||!body.trim()||sending.current||loading||conversation.busy)return;
-    if(!profile){setNotice('Choose a Google or ChatGPT account before sending.');document.querySelector<HTMLButtonElement>('#account')?.focus();return;}
+    if(!profile){if(!profiles.length)setModal('accounts');setNotice('Choose a Google or ChatGPT account before sending.');document.querySelector<HTMLButtonElement>('#account')?.focus();return;}
     const approved=Boolean(conversation.context?.recipient.id===profile&&!scopeDirty.current);
     if(mode==='ask'&&!conversation.importedScheduler&&!withoutFiles&&!approved&&(scopeDirty.current||conversation.contextRequired||!repo?.empty)){setPreflightError('');setPreflight(true);return;}
     if(scopeDirty.current&&!withoutFiles){setNotice('Review and approve your context changes before sending.');openPanel('Context');return;}const id=conversation.id;
     const requestId=correction?.id??crypto.randomUUID(),start=performance.now();
     activeRequest.current=requestId;
-    const record=(stage:string)=>{try{const rows=JSON.parse(localStorage.getItem('rivytt-ui-timing')||'[]');localStorage.setItem('rivytt-ui-timing',JSON.stringify([...rows,{version:1,requestId,stage,ms:performance.now()-start}].slice(-100)));}catch{/* Diagnostics cannot block sending. */}};
+    const record=(stage:string)=>{
+      const ms=performance.now()-start;
+      try{
+        const rows=JSON.parse(localStorage.getItem('rivytt-ui-timing')||'[]');
+        localStorage.setItem('rivytt-ui-timing',JSON.stringify([...rows,{version:1,requestId,stage,ms}].slice(-100)));
+      }catch{/* Diagnostics cannot block sending. */}
+    };
     activeTiming.current={requestId,record,partial:false};
-    sending.current=true;setSendState(mode==='repair'?'Checking repair scope locally…':'Request received. Waiting for the selected account. Replies appear when complete.');
-    requestAnimationFrame(()=>record('acknowledged-frame'));
+    sending.current=true;setSendState(mode==='repair'?'Checking repair scope locally…':'Checking the request and selected account…');
+    requestAnimationFrame(()=>{record('acknowledged-frame');requestAnimationFrame(()=>record('acknowledgement-painted'));});
     try{await job(mode==='plan'?'Preparing your plan…':'Waiting for the selected account…',async()=>{const current=await turnCall<Conversation>({version:1,action:'send',id,text:body,mode,profile,requestId,correction:correction?.id,...(mode==='split'?{partner:partner||profile}:{}),...(mode==='ask'&&connected?{model:model||undefined,effort:effort||undefined}:{}),native:connected});record('response-received');
-      if(selected.current===id){setConversation(current);requestAnimationFrame(()=>record('response-frame'));if(current.contextSuggestion){setSelection(current.contextSuggestion);markContextDirty(true);openPanel('Context');setNotice(mode==='split'?'Review 2–4 files and their matching tests in order. Optionally add one integration test. Nothing was sent.':mode==='repair'?(current.contextSuggestion.checks.length?'Repair cancelled. Review the suggested files or choose others. Nothing was sent.':'Choose one independent Node test and the files to fix. No unique match was found. Nothing was sent.'):'Suggested context is ready. Review and approve it, then send your request. No source was sent to a model.');}else{if(current.messages.at(-1)?.status!=='error'&&current.messages.at(-1)?.id!==conversation.messages.at(-1)?.id)setText('');if(current.plan?.plan)setTab('Plan');}}await refreshList();});}finally{sending.current=false;setSendState('');}}
+      if(selected.current===id){setConversation(current);requestAnimationFrame(()=>record('response-frame'));if(current.contextSuggestion){setSelection(current.contextSuggestion);markContextDirty(true);openPanel('Context');setNotice(mode==='split'?'Review 2–4 files and their matching tests in order. Optionally add one integration test. Nothing was sent.':mode==='repair'?(current.contextSuggestion.checks.length?'Repair cancelled. Review the suggested files or choose others. Nothing was sent.':'Choose one independent Node test and the files to fix. No unique match was found. Nothing was sent.'):'Suggested context is ready. Review and approve it, then send your request. No source was sent to a model.');}else{if(current.messages.at(-1)?.status!=='error'&&current.messages.at(-1)?.id!==conversation.messages.at(-1)?.id)setText(old=>old===body?'':old);if(current.plan?.plan)setTab('Plan');}}await refreshList();});}finally{sending.current=false;setSendState('');requestAnimationFrame(()=>{
+      if(selected.current===id&&(!document.activeElement||document.activeElement===document.body))document.getElementById('composer')?.focus();
+    });}}
   async function control(control:string,commit?:string){if(!conversation)return;const id=conversation.id;await job('Recording action…',async()=>{const current=await call<Conversation>('control',{id,control,commit});const snapshot=await call<Run>('snapshot',{id});if(selected.current===id){setConversation(current);setRun(snapshot);}});}
   const stopping=useRef<string|null>(null);
   async function interrupt(){
-    const id=conversation?.id,turnId=conversation?.turn?.id||activeRequest.current;
+    const id=conversation?.id,turnId=sending.current?activeRequest.current:conversation?.turn?.id;
     if(!id||!turnId||stopping.current===turnId)return;
     stopping.current=turnId;
     const trace=activeTiming.current;
     if(trace?.requestId===turnId)trace.record('stop-requested');
+    setSendState('Stopping…');
+    if(trace?.requestId===turnId)trace.record('stop-fenced');
     try{
       const current=await turnCall<Conversation>({version:1,action:'interrupt',id,turnId});
       if(trace?.requestId===turnId)trace.record('stop-confirmed');
       if(selected.current!==id||activeRequest.current&&activeRequest.current!==turnId)return;
       setConversationState(previous=>previous?.id===id&&previous.busy&&previous.turn?.id===turnId&&previous.sourceEpoch===current.sourceEpoch&&(previous.viewSequence||0)<=(current.viewSequence||0)?current:previous);
     }catch(error){if(selected.current===id)setNotice(cleanError(error));}
-    finally{if(stopping.current===turnId)stopping.current=null;}
+    finally{if(stopping.current===turnId){stopping.current=null;setSendState('');}}
   }
   function editSelection(next:Selection){setSelection(next);if(scopeDirty.current)return;markContextDirty(true);const id=conversation?.id;if(id)void contextCall<Conversation>({version:1,action:'context-revoke',id}).then(current=>{if(selected.current===id)setConversation(current);},error=>setNotice(cleanError(error)));}
   async function folderAction(restore=false){if(!conversation||!run?.git?.published)return;const id=conversation.id,commit=run.git.published;
@@ -210,7 +220,7 @@ function App() {
   async function moveHistory(direction:number){if(historyBusy.current||loading||conversation?.busy||sourceWorking)return;const next=history.current.at+direction,id=history.current.ids[next];if(!id)return;historyBusy.current=true;history.current.at=next;refreshHistory(value=>value+1);try{await job('Opening task…',()=>load(id,false));}finally{historyBusy.current=false;}}
   async function openLocalFile(path:string){if(!conversation)return;const id=conversation.id,request=++fileRequest.current;setFileReading(true);try{const value=await contextCall<ContextRange>({version:1,action:'context-preview',id,requestId:crypto.randomUUID(),range:{path,startLine:1}});if(selected.current===id&&request===fileRequest.current)setFilePreview(value);}catch(error){if(selected.current===id&&request===fileRequest.current)setNotice(cleanError(error));}finally{if(request===fileRequest.current)setFileReading(false);}}
   function openCenter(view:'Chat'|'Changes'|'Checks'|'Board'){if(centerView==='Chat')chatScroll.current=scroller.current?.scrollTop||0;setCenterView(view);}
-  function openPanel(name:string){setTab(name);setInspector(true);setNavigationOpen(false);if(compact)setSidebarView('projects');}
+  function openPanel(name:string){if(conversation&&['Summary','Browser','Files','Terminal'].includes(name))localStorage.setItem('rivytt-pane:'+conversation.id,name);setTab(name);setInspector(true);setNavigationOpen(false);if(compact)setSidebarView('projects');}
   function closeDetails(){
     setInspector(false);
     document.querySelector<HTMLButtonElement>('.topbar [aria-controls="workspace-inspector"]')?.focus();
@@ -247,6 +257,16 @@ function App() {
   }
   const openReview=(task:string)=>job('Loading exact review packet…',async()=>{if(conversation){const id=conversation.id,value=await call<Packet>('review-packet',{id,task});if(selected.current===id)setPacket(value);}});
   const working=Boolean(loading||conversation?.busy||sourceWorking);
+  useEffect(()=>{
+    const navigate=(event:KeyboardEvent)=>{
+      if(!event.altKey||event.ctrlKey||event.metaKey||document.querySelector('dialog[open]')||working)return;
+      const view=({1:'Chat',2:'Changes',3:'Checks',4:'Board'} as const)[event.key as '1'|'2'|'3'|'4'];
+      if(!view||!conversation)return;
+      event.preventDefault();openCenter(view);
+      requestAnimationFrame(()=>document.querySelector<HTMLElement>(view==='Board'?'#board-search':view==='Checks'?'#checks-heading':view==='Chat'?'#composer':'.conversation-head button')?.focus());
+    };
+    window.addEventListener('keydown',navigate);return ()=>window.removeEventListener('keydown',navigate);
+  },[working,conversation?.id,centerView]);
   const availableTabs=[{id:'Summary',name:'Summary'},{id:'Files',name:'Files'},{id:'Browser',name:'Browser'},{id:'Terminal',name:'Terminal'},...(['Context','Agents','Plan'].includes(tab)?[{id:tab,name:tab==='Agents'?'Activity':tab}]:[])];
   const currentTab=availableTabs.some(item=>item.id===tab)?tab:'Summary';
   useEffect(()=>{
@@ -267,7 +287,21 @@ function App() {
     const saved=lastStatus.current.get(item.id);
     return item.id!==conversation?.id&&saved?.at===item.updatedAt?{...item,status:saved.status}:taskAttention(item,conversation,run);
   })
-    .sort((a,b)=>Number(b.status==='attention')-Number(a.status==='attention'));
+    .sort((a,b)=>rankAttention(a)-rankAttention(b)||b.updatedAt-a.updatedAt);
+  async function openBlocker(id:string){
+    const target=boardItems.find(item=>item.id===id)?.blocker;
+    await load(id);
+    if(selected.current!==id)return;
+    if(target==='GitHub'){setSidebarView('source');setNavigationOpen(true);}
+    else if(target==='Checks'||target==='Recovery')openCenter('Checks');
+    else if(target==='Review plan')openPanel('Plan');
+    else if(target==='Resume split')setMode('split');
+    requestAnimationFrame(()=>{
+      if(selected.current!==id)return;
+      const selector=target==='Checks'||target==='Recovery'?'#checks-heading':target==='GitHub'?'.source-control details input':target==='Resume split'?'.mode-hint':target==='Review plan'?'.plan-card button':'#composer';
+      document.querySelector<HTMLElement>(selector)?.focus();
+    });
+  }
   const hint=conversation&&!conversation.hasRun&&repo&&!repo.discussionOnly?suggestedMode(text,repo.empty===true):null;
   const needs=boardItems.filter(item=>boardState(item)==='attention').length;
   const activeCount=boardItems.filter(item=>boardState(item)==='working').length;
@@ -298,7 +332,7 @@ function App() {
     if(conversation&&centerView==='Checks')void call<typeof unknown>('recovery',{id:conversation.id}).then(items=>{if(active)setUnknown(items);},error=>{if(active)setNotice(cleanError(error));});
     return()=>{active=false;};
   },[conversation?.id,centerView]);
-  const checksPanel=<><h2>Independent checks</h2>{!!unknown.length&&<section role="status"><h3>Recovery · inspect before retrying</h3><p>These operations have no confirmed outcome. Check your files and run history. Rivytt will not retry them automatically.</p>{unknown.map((item,i)=><p key={i}>{item.action} · {new Date(item.at).toLocaleString()}</p>)}</section>}{conversation&&repo&&<PrivateCheck last={conversation.lastCheck} key={conversation.id} id={conversation.id} files={repo.files} checks={repo.checks}/>}{run?.attempts.map(attempt=><section className="check-result" key={attempt.id}><h3>{attempt.task}</h3>{attempt.checks?.map(check=><p key={check.id}><span className={`badge ${check.status}`}>{label(check.status)}</span> {check.id}{check.reason&&` · ${check.reason}`}</p>)}</section>)}{run?.git?.candidate&&<Button onClick={()=>void job('Verifying integration evidence…',async()=>{const id=conversation!.id,evidence=await call('gate',{id});if(selected.current===id)setGate(evidence);})}>Inspect integration evidence</Button>}{gate!==undefined&&<pre>{JSON.stringify(gate,null,2)}</pre>}{!run&&!repo?.checks.length&&<Empty icon="check" title="Evidence appears after execution" text="A plan is not proof. Independent checks and review receipts are shown here when recorded."/>}</>;
+  const checksPanel=<><h2 id="checks-heading" tabIndex={-1}>Independent checks</h2>{!!unknown.length&&<section role="status"><h3>Recovery · inspect before retrying</h3><p>These operations have no confirmed outcome. Check your files and run history. Rivytt will not retry them automatically.</p>{unknown.map((item,i)=><p key={i}>{item.action} · {new Date(item.at).toLocaleString()}</p>)}</section>}{conversation&&repo&&<PrivateCheck last={conversation.lastCheck} key={conversation.id} id={conversation.id} files={repo.files} checks={repo.checks}/>}{run?.attempts.map(attempt=><section className="check-result" key={attempt.id}><h3>{attempt.task}</h3>{attempt.checks?.map(check=><p key={check.id}><span className={`badge ${check.status}`}>{label(check.status)}</span> {check.id}{check.reason&&` · ${check.reason}`}</p>)}</section>)}{run?.git?.candidate&&<Button onClick={()=>void job('Verifying integration evidence…',async()=>{const id=conversation!.id,evidence=await call('gate',{id});if(selected.current===id)setGate(evidence);})}>Inspect integration evidence</Button>}{gate!==undefined&&<pre>{JSON.stringify(gate,null,2)}</pre>}{!run&&!repo?.checks.length&&<Empty icon="check" title="Evidence appears after execution" text="A plan is not proof. Independent checks and review receipts are shown here when recorded."/>}</>;
   return <div className="app" data-view={centerView} data-navigation-open={compact&&navigationOpen} style={{'--saved-nav-width':navigationWidth+'px','--saved-detail-width':detailsWidth+'px'} as React.CSSProperties} data-resizing={resizing} data-wide={wide} data-inspector={inspector} data-sidebar-collapsed={sidebarCollapsed} data-sidebar-view={sidebarView}>
     <a className="skip" href="#composer">Skip to message</a>
     <header className="topbar"><div className="top-actions"><Button className="icon-only" icon="panel" aria-label={(compact?navigationOpen:!sidebarCollapsed)?'Collapse sidebar':'Expand sidebar'} aria-expanded={compact?navigationOpen:!sidebarCollapsed} aria-controls="project-sidebar" onClick={toggleNavigation}/><Button className="icon-only" icon="back" aria-label="Previous task" disabled={working||history.current.at<=0} onClick={()=>void moveHistory(-1)}/><Button className="icon-only" icon="forward" aria-label="Next task" disabled={working||history.current.at>=history.current.ids.length-1} onClick={()=>void moveHistory(1)}/></div><Button className="icon-only" icon="menu" aria-label="Application menu" onClick={()=>void job('Opening menu…',()=>api.applicationMenu())}/><Button icon="search" className="icon-only" aria-label="Commands and tasks" title="Commands and tasks (Ctrl+P)" onClick={()=>setPalette(true)}/><div className="topbar-spacer"/><Button className="icon-only" icon="panel" hidden={centerView==='Board'} aria-label={inspector?'Hide inspector':'Show inspector'} aria-expanded={inspector} aria-controls="workspace-inspector" onClick={()=>{setNavigationOpen(false);if(compact)setSidebarView('projects');setInspector(previous=>!previous);}}/></header>
@@ -353,9 +387,9 @@ function App() {
       </div>
       <section className="center-detail" id="main-panel-Changes" role="tabpanel" aria-labelledby="main-tab-Changes" hidden={centerView!=='Changes'}>{changesPanel}</section>
       <section className="center-detail" id="main-panel-Checks" role="tabpanel" aria-labelledby="main-tab-Checks" hidden={centerView!=='Checks'}>{checksPanel}</section>
-      {centerView==='Board'&&<TaskBoard items={boardItems} current={conversation?.id} disabled={working} onOpen={id=>void job('Opening task…',()=>load(id))}/>}
+      {centerView==='Board'&&<TaskBoard items={boardItems} current={conversation?.id} disabled={working} onOpen={id=>void job('Opening task…',()=>openBlocker(id))}/>}
       {activity&&centerView==='Chat'&&<Button className="new-activity" onClick={()=>{nearBottom.current=true;scroller.current?.scrollTo({top:scroller.current.scrollHeight});setActivity(false);}}>New activity</Button>}
-      <form hidden={centerView!=='Chat'} className="composer-area" onSubmit={event=>{event.preventDefault();void send();}}><div className="composer-shell">{hint&&hint.id!==mode&&!working&&<button className="mode-hint" type="button" onClick={()=>setMode(hint.id)}>Suggested · {hint.name}</button>}{conversation?.leadResume&&!working&&<button type="button" className="mode-hint" disabled={!!text&&text!==conversation.leadResume.goal} onClick={()=>{setMode('split');setText(conversation.leadResume!.goal)}}>Resume split · {conversation.leadResume.verified}/{conversation.leadResume.total} verified</button>}{mode==='split'&&<div className="small">One change per line. Use “After 1:” for verified input from task 1. “Then” uses all earlier outputs. <label>Second worker <select value={partner} disabled={working} onChange={event=>setPartner(event.target.value)}><option value="">Same account · serial</option>{profiles.filter(p=>p.id!==profile).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label> Review assignments before sending.</div>}<label className="sr-only" htmlFor="composer">Message Rivytt</label><textarea id="composer" value={text} onChange={event=>setText(event.target.value)} placeholder={conversation?'Ask Rivytt, or describe your next change…':'Choose a project to start a conversation…'} maxLength={4096} disabled={!conversation||working} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();void send();}}}/>
+      <form hidden={centerView!=='Chat'} className="composer-area" onSubmit={event=>{event.preventDefault();void send();}}><div className="composer-shell">{conversation&&!working&&!profile&&<button type="button" className="mode-hint" onClick={()=>profiles.length?document.querySelector<HTMLButtonElement>('#account')?.focus():setModal('accounts')}>{profiles.length?'Select an account':'Connect an account'}</button>}{hint&&hint.id!==mode&&!working&&<button className="mode-hint" type="button" onClick={()=>setMode(hint.id)}>Suggested · {hint.name}</button>}{conversation?.leadResume&&!working&&<button type="button" className="mode-hint" disabled={!!text&&text!==conversation.leadResume.goal} onClick={()=>{setMode('split');setText(conversation.leadResume!.goal);document.getElementById('composer')?.focus()}}>Resume split · {conversation.leadResume.verified}/{conversation.leadResume.total} verified</button>}{mode==='split'&&<div className="small">One change per line. Use “After 1:” for verified input from task 1. “Then” uses all earlier outputs. <label>Second worker <select value={partner} disabled={working} onChange={event=>setPartner(event.target.value)}><option value="">Same account · serial</option>{profiles.filter(p=>p.id!==profile).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label> Review assignments before sending.</div>}<label className="sr-only" htmlFor="composer">Message Rivytt</label><textarea id="composer" value={text} onChange={event=>setText(event.target.value)} placeholder={conversation?'Ask Rivytt, or describe your next change…':'Choose a project to start a conversation…'} maxLength={4096} disabled={!conversation||working} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();void send();}}}/>
         <div className="composer-toolbar"><Button icon="plus" className="icon-only" aria-label="Choose project context" disabled={!conversation||working} onClick={()=>{openPanel('Context');}}/>
           <AccountPicker profiles={profiles} value={profile} disabled={working} onManage={()=>setModal('accounts')} onChange={id=>{setProfile(id);if(conversation)localStorage.setItem('rivytt-account:'+conversation.id,id);localStorage.setItem('rivytt-last-account',id);}}/>
           <label className="sr-only" htmlFor="mode">Request mode</label><select id="mode" value={mode} onChange={event=>{setMode(event.target.value as SendCommand['mode']);if(conversation)localStorage.setItem('rivytt-mode:'+conversation.id,event.target.value);}} disabled={working}><option value="plan">Plan change</option>{repo&&<option value="node">{repo.empty?"Expense tracker · UI + API":"Locked Node project"}</option>}{repo&&!repo.empty&&<><option value="repair">Fix failing test</option><option value="split">Split 2–4 tasks</option></>}{repo?.empty&&<><option value="build">Build browser app</option><option value="vite">Vite task list · TypeScript</option><option value="http">Node JSON endpoint</option></>}<option value="ask">Ask / discuss</option></select>

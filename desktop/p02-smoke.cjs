@@ -24,6 +24,13 @@ module.exports=async({window,smokeFile,setupSmoke,conversations,app,chatHosts})=
   await press('Tab',['shift']);
   await wait('document.activeElement.id==="composer"');
   phases.push('keyboard-compose-and-return');
+  await evaluate('(()=>{const c=document.querySelector("#composer");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(c,"draft preserved");c.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+  await press('4',['alt']);await wait('document.activeElement.id==="board-search"');
+  await press('3',['alt']);await wait('document.activeElement.id==="checks-heading"');
+  await press('1',['alt']);await wait('document.activeElement.id==="composer"');
+  assert.equal(await evaluate('document.querySelector("#composer").value'),'draft preserved');
+  await evaluate('(()=>{const c=document.querySelector("#composer");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(c,"");c.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+  phases.push('keyboard-board-checks-draft-return');
   if(!setupSmoke.googleOnly){
   await choose('codex');await evaluate('document.querySelector("#mode").value="ask";document.querySelector("#mode").dispatchEvent(new Event("change",{bubbles:true}));true');
   if(setupSmoke.race){
