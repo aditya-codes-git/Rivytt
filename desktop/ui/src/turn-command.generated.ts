@@ -208,7 +208,10 @@ export type WorkspaceCommand = {
   "version": 1;
   "action": "dev";
   "id": string;
-  "op": "start" | "status" | "show" | "stop" | "verify" | "live" | "fix";
+  "op": "start" | "status" | "show" | "stop" | "verify" | "live" | "vite" | "tree" | "save" | "worker" | "checkpoint" | "stage" | "discard" | "fix";
+  "path"?: string;
+  "text"?: string;
+  "revision"?: string;
   "expected"?: string;
   "profile"?: string;
   "requestId"?: string;

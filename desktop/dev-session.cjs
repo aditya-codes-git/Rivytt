@@ -14,17 +14,41 @@ async function replay(contents,target,expected){
 }
 function development(services,captures){
  const sessions=new Map(),pending=new Set();
- return async(row,{op,expected},fix)=>{
+ return async(row,input,fix)=>{
+   const {op,expected}=input;
    const id=row.id;
    if(!row.project||row.importedScheduler)throw Error('Choose a local project.');
    const current=sessions.get(id);
    if(pending.has(id)&&op!=='status')throw Error('Preview operation in progress.');
    const view=()=>{
      const session=sessions.get(id);
-     return {ready:!!session,live:!!session?.live,serving:session?.ready??!!session,
+     return {planned:session?.copy?.planned,revision:session?.revision,kind:session?.copy?.kind,saved:row.privateCopy?.revision,
+       paths:session?.copy?.base.map(f=>f.path),ready:!!session,live:!!session?.live,serving:session?.ready??!!session,
        logs:[...(session?.logs||[]),...(session?.output?[session.output]:[])],target:session?.target};
    };
    if(op==='status')return view();
+   if(op==='discard'){
+     if(current)throw Error('Stop the preview before discarding the private copy.');
+     const prior=row.privateCopy;
+     pending.add(id);
+     try{
+       if(prior&&await services.confirm('Discard saved private edits?', 'Revision '+prior.revision.slice(0,12)+'. Owner files are unchanged.')&&row.privateCopy===prior){
+         delete row.privateCopy;services.conversations.save();
+       }
+       return view();
+     }finally{pending.delete(id);}
+   }
+   if(['tree','save','worker','checkpoint'].includes(op)){
+     if(!current?.live)throw Error('Reconnect to a live private workspace.');
+     pending.add(id);
+     try{
+       if(op==='tree'){
+         const tree=await current.tree();
+         return {...tree,base:current.copy.base};
+       }
+       return await require('./dev-copy.cjs').editCopy(row,services,current,input,()=>sessions.get(id)===current);
+     }finally{pending.delete(id);}
+   }
    if(op==='clear'){if(current)current.target=undefined;captures.delete(id);return view();}
    if(op==='fix'){
      if(!current?.target||!fix||current.live&&!current.ready)throw Error('Select a control in a ready preview.');
@@ -39,23 +63,16 @@ function development(services,captures){
    if(!current&&new Set([...sessions.keys(),...pending]).size>=2)throw Error('Stop an existing preview first.');
    pending.add(id);
    try{
-     if(op==='live'){
+     if(op==='live'||op==='vite'){
        if(current||sessions.size>=2)throw Error('Stop an existing preview first.');
-       const {contextIndex,previewRange}=await import('./context.mjs');
-       const revision=row.contextRevision,allowed=contextIndex(row.project,row.contextExcluded).files.map(f=>f.path);
-       const paths=['server.cjs','index.html','styles.css','app.js','client.js','ui.cjs','api.cjs'].filter(p=>allowed.includes(p));
-       if(!paths.includes('server.cjs'))throw Error('Add server.cjs listening on process.env.PORT, or start a static preview.');
-       if(!await services.confirm('Run private Node server?', 'Copy into an isolated 10-minute Docker shell and run server.cjs:\n'+paths.join('\n')+'\nNo external network, mounts or credentials. Changes in the private terminal rebuild automatically. Closing the preview discards them.'))return view();
-       if(revision!==row.contextRevision)throw Error('Context changed. Review again.');
-       const files=paths.map(path=>{
-         const {text}=previewRange(row.project,{path,wholeFile:true},row.contextExcluded);
-         return {path,text};
-       });
+       const copy=await require('./dev-copy.cjs').prepareCopy(row,services,op==='live'?'node':'vite');
+       if(!copy)return view();
+       const {files}=copy;
        let entry;
        entry=await require('./live-preview.cjs').startLive(services,row,files,(png,target)=>{
          if(!entry||sessions.get(id)!==entry)return;
          entry.target=target;captures.set(id,png);services.onChange?.(id);
-       },()=>{captures.delete(id);services.onChange?.(id);});
+       },()=>{captures.delete(id);services.onChange?.(id);},copy);
        sessions.set(id,entry);
        entry.window.once('closed',()=>{sessions.delete(id);captures.delete(id);services.onChange?.(id);});
        return view();

@@ -299,6 +299,28 @@ module.exports = function workspace(services) {
         turns.delete(row.id);busy.delete(row.id);conversations.save();notify(row.id);
       }
     }
+    if(action==='dev'&&input.op==='stage'){
+      const copy=row.privateCopy;
+      if(!copy||copy.revision!==input.revision||!input.path||row.draft||row.run||busy.has(row.id)||preparing.has(row.id))
+        throw Error('Save the private revision and choose an independent test first.');
+      const tree=await dev(row,{op:'tree'});
+      if(tree.revision!==copy.revision)throw Error('Private revision changed. Review the diff again.');
+      const edits=tree.files.flatMap(({path,text},i)=>{
+        const original=tree.base[i];
+        if(original.path!==path)throw Error('Private manifest changed.');
+        return text===original.text?[]:[{path,after:text,fileHash:createHash('sha256').update(original.text).digest('hex')}];
+      });
+      if(!edits.length)throw Error('No changes to review.');
+      const revision=row.revision;
+      await dev(row,{op:'stop'});
+      if(row.privateCopy!==copy)throw Error('Saved revision changed.');
+      return handle({version:1,action:'local-draft',id:row.id,revision,check:input.path,edits});
+    }
+    if(action==='dev'&&['save','worker','checkpoint','live','vite','discard'].includes(input.op)){
+      if(busy.has(row.id)||preparing.has(row.id)||projectBusy.has(row.project))throw Error('Wait for this project operation.');
+      preparing.add(row.id);
+      try{return await dev(row,input);}finally{preparing.delete(row.id);}
+    }
     if(action==='dev')return dev(row,input);
     if(action==='preview-capture'||action==='preview-clear'){
       if(action==='preview-clear')await dev(row,{op:'clear'});

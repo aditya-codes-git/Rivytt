@@ -25,7 +25,7 @@ function control(id,action,signal,rows,cols){
     req.end();
   });
 }
-export function terminals(){
+export function terminals(leaseMs=600000){
  const sessions=new Map();
  async function open(task,files,vite,base){
    for(const [key,value] of sessions)if(value.closed&&!value.error)sessions.delete(key);
@@ -35,7 +35,7 @@ export function terminals(){
    sessions.set(task,state);
    let ready;
    const connected=new Promise(resolve=>{ready=resolve;});
-   const timer=setTimeout(()=>controller.abort(),600000);
+   const timer=setTimeout(()=>controller.abort(),Math.min(leaseMs,600000));
    state.done=withTerminal(signal,async(id,prepare)=>{
      await prepare(files);
      if(base){

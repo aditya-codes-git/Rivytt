@@ -1,13 +1,16 @@
 const {createHash}=require('node:crypto');
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-async function startLive(services,row,files,attach,changed){
+async function startLive(services,row,files,attach,changed,copy){
  const task=row.id;
  let key,window,timer,running=false,closed=false,stopping;
  const command=(action,data={})=>services.core.execute({action,task,key,...data});
  const entry={live:true,logs:[],ready:false,stop,refresh,log(line){this.logs=[...this.logs.slice(-9),line];}};
  const api=(route,body)=>command('term-dev-read',{route,body});
  entry.api=api;
+ entry.copy=copy;
+ entry.tree=()=>command('term-dev-tree');
+ entry.save=data=>command('term-dev-save',data);
  function stop(){
    if(stopping)return stopping;
    closed=true;clearTimeout(timer);
@@ -26,7 +29,7 @@ async function startLive(services,row,files,attach,changed){
    try{
      const result=await command('term-dev-read');
      if(closed)return;
-     entry.output=result.logs;entry.ready=!!result.bundle;
+     entry.revision=result.revision;entry.output=result.logs;entry.ready=!!result.bundle;
      if(!result.bundle)return;
      const digest=hash(result.bundle);
      if(digest!==entry.digest){
@@ -41,6 +44,7 @@ async function startLive(services,row,files,attach,changed){
        entry.log(entry.digest?'Reloaded private changes':'Ready · Docker loopback');
        entry.digest=digest;entry.bundle=result.bundle;
      }
+     if(entry.revision&&!closed)window.setTitle('Private preview · '+result.revision.slice(0,12));
    }finally{running=false;}
  }
  async function poll(){
@@ -56,9 +60,9 @@ async function startLive(services,row,files,attach,changed){
  try{
    const prior=await command('term-status');
    if(prior)throw Error('Stop or clear the existing terminal first.');
-   key=(await command('term-open',{files})).key;
+   key=(await command('term-open',{files,base:copy?.base,vite:copy?.cache})).key;
    await command('term-dev-start');
-   for(let n=0;n<8&&!entry.ready;n++){await sleep(250);await refresh();}
+   for(let n=0;n<10&&!entry.ready;n++){await sleep(250);await refresh();}
    if(!entry.ready)throw Error('Server must listen on PORT and serve /, /styles.css and /app.js. '+(entry.output||'').slice(-400));
    timer=setTimeout(poll,1800);
    return entry;

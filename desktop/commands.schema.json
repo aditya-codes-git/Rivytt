@@ -1129,9 +1129,19 @@
           "stop",
           "verify",
           "live",
+          "vite",
+          "tree",
+          "save",
+          "worker",
+          "checkpoint",
+          "stage",
+          "discard",
           "fix"
         ]
       },
+      "path": {"type":"string","maxLength":128},
+      "text": {"type":"string","maxLength":8192},
+      "revision": {"type":"string","pattern":"^[a-f0-9]{64}$"},
       "expected": {
         "type": "string",
         "minLength": 1,
