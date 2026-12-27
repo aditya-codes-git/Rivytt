@@ -122,8 +122,8 @@ process.on('message', async message => {
     } else if (message.action === 'folder-apply') {
       result = applyFolder(message.directory, message.path, message.repository, message.commit, message.restore === true);
     } else if(message.action==='lead-plan'){
-      const {leadPlan}=await import('./delegate.mjs');
-      result=leadPlan(message.repository,message.goal,message.recipient,message.excluded);
+      const {leadPlan,pinSplit}=await import('./delegate.mjs');
+      result=message.selection?pinSplit(message.repository,message.selection,message.recipient,message.excluded):leadPlan(message.repository,message.goal,message.recipient,message.excluded);
     } else if(message.action==='node-discovery'){
       const {nodePlan}=await import('./node-recipe.mjs');
       result=nodePlan(message.repository,message.goal,message.recipient,message.excluded,message.selection);
@@ -234,14 +234,14 @@ process.on('message', async message => {
         context.conversation=[];
       }
       const ask=async(input,signal,worker=message.profile)=>worker?.provider==='antigravity'
-        ?(await generateGoogle({...input,instruction:'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.'},proposalSchema,worker.account,{launcher:worker.launcher,signal})).value
+        ?(await generateGoogle({...input,instruction:input.instruction||'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.'},proposalSchema,worker.account,{launcher:worker.launcher,signal})).value
         :propose(input,undefined,{launcher:worker?.launcher,profile:worker,signal});
       let draft,repairBase;
       if(message.partner){
         const {delegate}=await import('./delegate.mjs');
         const receipts=[];
         const result=await delegate(message,repo,ask,proposal=>compileDraft(repo,message.goal,scope,proposal,'delegated'),
-          AbortSignal.any([cancellation.signal,AbortSignal.timeout(190000)]),repair=>{receipts.push(repair);emit({repair});});
+          AbortSignal.any([cancellation.signal,AbortSignal.timeout(190000)]),repair=>{const {checkpoint,...receipt}=repair;receipts.push(receipt);emit({repair});});
         draft=result.draft;repairBase=result.base;
         writeNewJson(join(directory,'split-receipts.json'),receipts);
       }else if(t){

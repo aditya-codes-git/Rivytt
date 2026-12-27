@@ -146,7 +146,7 @@ module.exports = function workspace(services) {
       reviews.delete(row.id);checks.get(row.id)?.abort();
       if(input.excluded!==undefined&&(!Array.isArray(input.excluded)||input.excluded.length>200||input.excluded.some(path=>typeof path!=='string'||path.length>240)))throw Error('Invalid exclusions');
       const turn=turns.get(row.id);if(turn){turn.revoked=true;turn.cancelled=true;turn.controller.abort();}
-      row.contextGrant=undefined;row.executionGrant=undefined;row.providerBinding=undefined;row.contextRevision=(row.contextRevision||0)+1;row.contextRequired=true;
+      delete row.leadCheckpoint;row.contextGrant=undefined;row.executionGrant=undefined;row.providerBinding=undefined;row.contextRevision=(row.contextRevision||0)+1;row.contextRequired=true;
       if(input.excluded!==undefined)row.contextExcluded=[...new Set(input.excluded)];
       services.retireContext?.(row.id);conversations.save();notify(row.id);return view(row);
     }
@@ -342,7 +342,7 @@ module.exports = function workspace(services) {
       if (new Set([...selection.readPaths, ...selection.writePaths]).size > 24 || selection.checks.length > 16) throw new Error('Select at most 24 source files and 16 checks');
       if ([...selection.readPaths, ...selection.writePaths].some(path => !info.files.includes(path)) || selection.checks.some(path => !info.checks.includes(path))) throw new Error('Context must use the discovered eligible files');
       const profile=profiles()[input.profile];
-      row.executionGrant=profile?await operation({action:'context-execution-approve',repository:row.project,selection,recipient:recipientFor(input.profile,profile)}):undefined;
+      delete row.leadCheckpoint;row.executionGrant=profile?await operation({action:'context-execution-approve',repository:row.project,selection,recipient:recipientFor(input.profile,profile)}):undefined;
       row.selection = selection; delete row.contextSuggestion; row.draft = undefined; row.revision++; conversations.save(); return view(row);
     }
     if (action === 'send') {
@@ -373,7 +373,7 @@ module.exports = function workspace(services) {
       const profile = profiles()[input.profile];
       if (!profile && !input.proposal) throw new Error('Connect and select a Google or ChatGPT account first');
       const recipient=profile?recipientFor(input.profile,profile):undefined;
-      let partner,recipe;
+      let partner,recipe,lead;
       if(input.mode==='node'){
         if(!recipient||input.proposal||row.importedScheduler||process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Choose a connected account and enable private Docker checks.');
         const revision=row.contextRevision,prior=row.executionGrant;
@@ -413,10 +413,26 @@ module.exports = function workspace(services) {
         if(!Object.hasOwn(profiles(),partnerId))throw Error('Select a connected second account.');
         partner=profiles()[partnerId];
         const other=recipientFor(partnerId,partner);
-        const detail=parts.map((part,i)=>'Task '+(i+1)+(part.after.length?' after '+part.after.map(j=>j+1).join(', '):'')+' · '+(i%2?other.name:recipient.name)+' · '+(i%2?partnerId:input.profile)+'\n'+part.request+'\nEdit '+part.path+' · test '+part.check).join('\n\n');
-        if(!await services.confirm(profile.account===partner.account?'Run serially on one account?':'Delegate to two accounts?',detail+'\n\nAfter all proposals, verify together in Docker: '+selection.checks.join(', ')+'\nOne request per task. Dependencies control order only. Share only the assigned instruction, source and check name. No host changes.'))return {...view(row),contextSuggestion:selection};
+        if(!grant.splitBase){
+          const pinned=await operation({action:'lead-plan',repository:row.project,selection,recipient,excluded:row.contextExcluded});
+          if(JSON.stringify({...grant,splitBase:pinned.grant.splitBase})!==JSON.stringify(pinned.grant))throw Error('Scope changed. Approve again.');
+          grant=pinned.grant;
+        }
+        const {prepareLead}=await import('./lead.mjs');
+        lead=prepareLead(input.text.trim(),parts,grant,profile,partner,row.leadCheckpoint);
+        const {slots}=lead.checkpoint;
+        const detail=parts.map((part,i)=>{
+          const assigned=slots[i]?'Recheck locally · '+slots[i].name:(i%2?other.name:recipient.name)+' · '+(i%2?partnerId:input.profile);
+          const inputs=part.after.map(j=>parts[j].path).join(', ');
+          return 'Task '+(i+1)+' · '+assigned+'\n'+part.request+'\nEdit '+part.path+' · test '+part.check+
+            (inputs?'\n'+(slots[i]?'Depends on ':'Also share verified output of ')+inputs:'');
+        }).join('\n\n');
+        const budget=slots.filter(s=>!s).length;
+        if(!await services.confirm(profile.account===partner.account?'Run serially on one account?':'Delegate to two accounts?',detail+
+          '\n\nVerify together in Docker: '+selection.checks.join(', ')+
+          '\nUp to '+budget+' calls, one per new assignment. Share only its instruction, file, check name and listed verified inputs. No automatic retries or host changes.'))return {...view(row),contextSuggestion:selection};
         if(row.executionGrant!==previous||revision!==row.contextRevision||profiles()[partnerId]!==partner||profiles()[input.profile]!==profile)throw Error('Recipients changed. Approve again.');
-        if(!previous){row.selection=selection;row.executionGrant=grant;row.revision++;delete row.contextSuggestion;}
+        if(previous!==grant){row.selection=selection;row.executionGrant=grant;row.revision++;delete row.contextSuggestion;}
       }
       if(template){
         if(process.env['RIVYTT_'+template.toUpperCase()+'_STARTER']==='0'||process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Template disabled');
@@ -467,7 +483,9 @@ module.exports = function workspace(services) {
       row.turn={version:1,id:turn.id,profile:input.profile,accountName:profile?.name||'Selected account',provider:profile?.provider||'codex',status:'waiting',stage:'Preparing approved context',output:'buffered',continuity:'reconstructed',model:'Provider default'};
       const options={signal:turn.controller.signal,onProgress:event=>{
         if(event.repair&&pending&&!turn.cancelled){
-          pending.repair??=[];pending.repair.push(event.repair);
+          const {checkpoint,...receipt}=event.repair;
+          if(lead&&checkpoint&&row.turn.id===turn.id)row.leadCheckpoint=checkpoint;
+          pending.repair??=[];pending.repair.push(receipt);
           row.turn.stage=event.repair.stage;conversations.save();notify(row.id);return;
         }
         if(turn.cancelled||turns.get(row.id)!==turn)return;
@@ -489,6 +507,8 @@ module.exports = function workspace(services) {
         const execution = input.mode === 'ask' && row.run ? await runtime(row, '') : undefined;
         if(turn.cancelled)throw new Error('Request interrupted');
         if (row.importedScheduler && execution?.localOnly) throw new Error('This run is local-only. Cloud conversation is disabled for its context.');
+        if(lead)row.leadCheckpoint=lead.checkpoint;
+        else if(input.mode!=='ask')delete row.leadCheckpoint;
         row.draft = input.mode !== 'ask' ? undefined : row.draft;
         if(row.messages.length>998)throw Error('Start a new conversation to continue this project');
         const user=conversations.message(row, 'user', input.text.trim(), 'text', input.requestId);
@@ -531,8 +551,9 @@ module.exports = function workspace(services) {
           const goal = previousGoal ? previousGoal + '\nClarification: ' + input.text.trim() : input.text.trim();
           if (goal.length > 4096) throw new Error('Combined request exceeds 4096 characters. Start a focused new task.');
           const result = await dispatch({ action: 'draft', traceId:input.requestId, repository: row.project, goal, selection: row.selection,
-            profile,recipient,partner,recipe,repair:input.mode==='repair'||!!recipe,excluded:row.contextExcluded,executionGrant:row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template });
+            profile,recipient,partner,lead,recipe,repair:input.mode==='repair'||!!recipe,excluded:row.contextExcluded,executionGrant:row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template });
           if(turn.cancelled)throw new Error('Request interrupted');
+          if(lead)delete row.leadCheckpoint;
           row.revision++; row.draft = { ...result, hash: digest(result.file) };
           pending.plan = { base: result.base, plan: result.plan, intents: result.intents, questions: result.questions };
           pending.revision = row.revision;
@@ -544,7 +565,7 @@ module.exports = function workspace(services) {
         pending.status = 'complete';
         row.turn.status='complete';row.turn.stage='Response complete';
       } catch (error) {
-        if(error.contextInvalid){row.contextGrant=undefined;row.executionGrant=undefined;row.contextRequired=true;row.contextRevision=(row.contextRevision||0)+1;services.retireContext?.(row.id);}
+        if(error.contextInvalid){delete row.leadCheckpoint;row.contextGrant=undefined;row.executionGrant=undefined;row.contextRequired=true;row.contextRevision=(row.contextRevision||0)+1;services.retireContext?.(row.id);}
         row.turn.status=turn.cancelled?'interrupted':'error';row.turn.stage=turn.cancelled?'Interrupted. No response was accepted.':error.message;
         row.turn.continuity='reconstructed';row.providerBinding=undefined;
         if (pending) { pending.status = turn.cancelled?'interrupted':'error'; pending.text = turn.revoked?'Context revoked. Response discarded.':turn.cancelled?(turn.hadPartial?pending.text+'\n\n[Interrupted. This reply is incomplete.]':'This request was interrupted. Send a new request when ready.'):error.message; }

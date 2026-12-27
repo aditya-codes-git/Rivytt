@@ -10,12 +10,25 @@ function goalsFor(goal){
  let barrier=[],next=false;
  for(const clause of clauses){
    if(/^\s*then\s*$/i.test(clause)){next=true;continue;}
-   const request=clause.trim().replace(/^then\s+/i,'');
+   const deps=clause.trim().match(/^after\s+([\d, ]+):\s*(.+)$/i);
+   if(/^after\s/i.test(clause.trim())&&!deps)throw Error('Use After 1,2: followed by a change.');
+   const request=deps?deps[2]:clause.trim().replace(/^then\s+/i,'');
    if(next||/^then\s+/i.test(clause))barrier=goals.map((_,i)=>i);
    if(!request||(!goals.length&&/^then\s+/i.test(clause)))throw Error('Missing prerequisite or request.');
-   goals.push({request,after:barrier});next=false;
+   goals.push({request,after:deps?deps[1].split(",").map(id=>Number(id)-1):barrier});next=false;
  }
  if(next||goals.length<2||goals.length>4)throw Error('Describe 2 to 4 changes, one per line. Start a line with “then” to wait for earlier proposals.');
+ const done=new Set();
+ function visit(i,stack=new Set()){
+   if(!goals[i])throw Error('Missing prerequisite.');
+   if(stack.has(i))throw Error('Dependency cycle.');
+   if(done.has(i))return;
+   const deps=goals[i].after;
+   if(new Set(deps).size!==deps.length)throw Error('Duplicate prerequisite.');
+   for(const j of deps)visit(j,new Set(stack).add(i));
+   done.add(i);
+ }
+ goals.forEach((_,i)=>visit(i));
  return goals;
 }
 export function leadPlan(repository,goal,recipient,excluded=[]){
@@ -27,6 +40,9 @@ export function leadPlan(repository,goal,recipient,excluded=[]){
  splitInputs(selection,goal);
  const integration=inspectProject(repository).checks.filter(p=>/^integration\.(test|spec)\.[cm]?js$/.test(p)&&!selection.checks.includes(p));
  if(integration.length===1)selection.checks.push(integration[0]);
+ return pinSplit(repository,selection,recipient,excluded);
+}
+export function pinSplit(repository,selection,recipient,excluded){
  const grant=executionContextGrant(repository,selection,recipient);
  const inputs=checkSnapshot(repository,[...selection.checks.slice(1),...selection.writePaths],selection.checks[0],excluded);
  return {selection,grant:{...grant,splitBase:hash(inputs)}};
@@ -56,6 +72,10 @@ export async function delegate(message,repo,ask,compile,signal,emit){
    stop.throwIfAborted();
    if(hash(snapshot())!==base)throw Error('Split inputs changed. Approve again.');
    validateExecutionContext(message.repository,message.selection,message.executionGrant,message.recipient);
+ }
+ if(message.lead){
+   const {runLead}=await import('./lead.mjs');
+   return runLead({message,parts,count,original,base,runtime,ask,compile,signal:stop,emit,guard});
  }
  async function work({request,path,check,after},i){
    guard();
