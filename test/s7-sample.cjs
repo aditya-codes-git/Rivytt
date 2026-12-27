@@ -5,9 +5,11 @@ const {execFileSync}=require('node:child_process');
 const {dialog}=require('electron');
 const directory=fs.mkdtempSync(resolve('.desktop/s7-load-'));
 execFileSync('node',['test/p02-setup.mjs',directory],{windowsHide:true});
+const keyboard=process.argv.includes('--keyboard');
+if(keyboard)fs.writeFileSync(join(directory,'safe-project','sample.test.cjs'),"console.log('sample-passed')");
 const file=join(directory,'smoke-user-data','profiles.json');
 const {codex}=JSON.parse(fs.readFileSync(file));
-codex.launcher.args=[resolve('test/p02-provider.mjs'),'ok'];
+codex.launcher.args=[resolve('test/p02-provider.mjs'),keyboard?'hold-second':'ok'];
 fs.writeFileSync(file,JSON.stringify({codex}));
 Object.assign(process.env,{RIVYTT_DESKTOP_SMOKE:join(directory,'result.json'),RIVYTT_DESKTOP_SETUP_FIXTURE:join(directory,'setup.json'),RIVYTT_WORKSPACE_SMOKE:'1',RIVYTT_CHECK_DOCKER:'1'});
 console.log(directory);
@@ -28,6 +30,42 @@ require.cache[harness].exports=async({window,setupSmoke,app,smokeFile})=>{
  try{
    dialog.showMessageBox=async(_,o)=>({response:o.message==='Start an isolated terminal?'?0:1});
    await wait('document.querySelector(".project-group nav button:enabled")');
+   if(keyboard){
+     const press=async(keyCode,modifiers=[])=>{
+       for(const type of ['keyDown','keyUp'])window.webContents.sendInputEvent({type,keyCode,modifiers});
+       await evaluate('new Promise(done=>requestAnimationFrame(()=>done(true)))');
+     };
+     const tab=async(selector,label='')=>{
+       for(let i=0;i<80;i++){
+         if(await evaluate('document.activeElement.matches('+JSON.stringify(selector)+')&&document.activeElement.textContent.includes('+JSON.stringify(label)+')'))return;
+         await press('Tab');
+       }
+       throw Error('Keyboard cannot reach '+selector+label);
+     };
+     await tab('.project-group nav button');await press('Space');
+     await wait('document.querySelector("#composer:enabled")');
+     await wait('document.querySelector("#provider-model:enabled")');
+     for(let i=0;i<2;i++){
+       await press('K',['control']);await wait('document.activeElement.id==="composer"');
+       await window.webContents.insertText(i?'Explain test options':'What should I test first?');
+       await press('Enter');
+       await wait('document.querySelector("dialog,.stop-turn")');
+       if(await evaluate('!!document.querySelector("dialog")')){
+         await tab('dialog button','Continue without files');await press('Space');
+       }
+       await wait('document.querySelector(".stop-turn")');
+       if(i){await tab('.stop-turn');await press('Space');}
+       await wait('document.querySelector("#composer:enabled")');
+     }
+     await press('3',['alt']);await wait('document.activeElement.id==="checks-heading"');
+     await tab('.private-check button','Review access');await press('Space');
+     await wait('document.querySelector(".private-check button")?.textContent==="Approve and run"');
+     await tab('.private-check button','Approve and run');await press('Space');
+     await wait('document.querySelector(".private-check pre")?.textContent.includes("sample-passed")');
+     fs.writeFileSync(smokeFile+'.png',(await window.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+     fs.writeFileSync(smokeFile,JSON.stringify({passed:true,keyboard:true}));
+     app.exit(0);return;
+   }
    await evaluate('document.querySelector(".project-group nav button:enabled").click();true');
    await wait('document.querySelector("#mode:enabled")');
    await evaluate('const mode=document.querySelector("#mode");mode.value="ask";mode.dispatchEvent(new Event("change",{bubbles:true}));true');
@@ -51,7 +89,7 @@ require.cache[harness].exports=async({window,setupSmoke,app,smokeFile})=>{
    await term('term-stop',{key});
    app.exit(0);
  }catch(error){
-   console.error(error);if(key)await term('term-stop',{key}).catch(()=>{});app.exit(1);
+   console.error(error,await evaluate('document.body.innerText.slice(-380)'));if(key)await term('term-stop',{key}).catch(()=>{});app.exit(1);
  }
 };
 require('../desktop/main.cjs');
