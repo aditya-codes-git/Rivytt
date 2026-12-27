@@ -53,6 +53,10 @@ module.exports=async({window,smokeFile,setupSmoke,conversations,app,chatHosts})=
   const pid=JSON.parse(readFileSync(join(setupSmoke.home,'fixture-pid.json'),'utf8')).pid;
   const stopStarted=performance.now();await click('Stop response');await wait('!document.querySelector("#composer").disabled');shutdownSamples.push(performance.now()-stopStarted);assert.equal(conversations.get(setupSmoke.id).messages.at(-1).status,'interrupted');
   let alive=true;for(let i=0;i<30;i++){try{process.kill(pid,0);}catch{alive=false;break;}await new Promise(r=>setTimeout(r,100));}assert.equal(alive,false,'Interrupted provider still alive');
+  await click('Edit question');
+  await wait('document.querySelector("#composer").value==="Second related fixture question"');
+  await evaluate(`(()=>{const t=document.querySelector('#composer');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(t,'Revised locally');t.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+  await wait('document.querySelector("#composer").value==="Revised locally"');
   phases.push('catalog-live-warm-stop-process-terminated');
   }
   await new Promise(resolve=>{window.webContents.once('did-finish-load',resolve);window.reload();});await wait('document.querySelector(".project-group nav button:not([disabled])")');await evaluate('document.querySelector(".project-group nav button:not([disabled])").click();true');await wait('!document.querySelector("#composer").disabled');
@@ -62,6 +66,17 @@ module.exports=async({window,smokeFile,setupSmoke,conversations,app,chatHosts})=
   assert.equal(await evaluate('document.querySelector("#provider-model")===null&&document.querySelector("#provider-effort")===null'),true);
   await fill('First Google fixture question');await wait('!document.querySelector("#composer").disabled');assert.equal(conversations.get(setupSmoke.id).messages.at(-1).text,'Google fixture answer.');
   await fill('Second Google fixture question');await wait('Number(document.querySelector(".working-note")?.textContent.includes("Provider is responding"))===1');await capture('google-buffered');
+  await click('Queue correction');
+  await wait('document.querySelector("dialog textarea")');
+  await evaluate(`(()=>{const t=document.querySelector('dialog textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(t,'Use UTC dates');t.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+  await click('Add to queue');
+  await wait('document.querySelector("dialog")?.textContent.includes("Waiting for this turn")');
+  const queued=conversations.get(setupSmoke.id).queue[0];
+  assert.equal(queued.origin.turnId,conversations.get(setupSmoke.id).turn.id);
+  assert.equal(queued.origin.profile,'google');
+  await capture('correction');
+  await evaluate('document.querySelector("dialog header button").click();true');
+  await wait('!document.querySelector("dialog")');
   assert.equal(conversations.get(setupSmoke.id).turn.output,'buffered');const stopStarted=performance.now();await click('Stop response');await wait('!document.querySelector("#composer").disabled');shutdownSamples.push(performance.now()-stopStarted);assert.equal(conversations.get(setupSmoke.id).messages.at(-1).status,'interrupted');
   await wait('[...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Edit question"&&!b.disabled)');
   const deliveries=await evaluate('[...document.querySelectorAll(".reply-delivery")].map(p=>p.textContent.trim())');
@@ -78,6 +93,18 @@ module.exports=async({window,smokeFile,setupSmoke,conversations,app,chatHosts})=
   window.setSize(620,850);await new Promise(r=>setTimeout(r,200));assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true);await capture('narrow-dark');await audit('narrow-dark');
   await evaluate('document.documentElement.dataset.theme="light";document.documentElement.dataset.effects="off";true');await capture('narrow-light');await audit('narrow-light');
   phases.push('responsive-light-dark-effects-off');
+  await evaluate('document.querySelector(".connection-note").open=true;true');
+  await click('Reset chat thread');await click('Reset thread');
+  await wait('!document.querySelector("dialog")&&!document.querySelector("#composer").disabled');
+  assert.equal(conversations.get(setupSmoke.id).turn,undefined);
+  await new Promise(resolve=>{window.webContents.once('did-finish-load',resolve);window.reload();});
+  await wait('document.querySelector(".project-group nav button:not([disabled])")');
+  await evaluate('document.querySelector(".project-group nav button:not([disabled])").click();true');
+  await wait('!document.querySelector("#composer")?.disabled&&document.querySelector("#composer")?.value==="Second Google fixture question"');
+  await click('Queue (1)');
+  await wait('document.querySelector("dialog")?.textContent.includes("Turn or context changed")');
+  assert.ok(await evaluate('[...document.querySelectorAll("dialog button")].some(b=>b.textContent.trim()==="Send correction"&&b.disabled)'));
+  phases.push('queue-during-turn-reset-reload-stale-correction');
   assert.ok(shutdownSamples.every(ms=>ms<5000),'Provider shutdown exceeded five seconds');
   const userTurns=conversations.get(setupSmoke.id).messages.filter(message=>message.role==='user').length;
   assert.equal(userTurns,setupSmoke.googleOnly?2:setupSmoke.race?5:4,'Rapid submit must create one user turn');
