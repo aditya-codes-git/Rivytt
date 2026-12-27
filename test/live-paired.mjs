@@ -45,6 +45,7 @@ async function record(provider,mode,work){
 const messages=[{role:'user',text:'Gregorian leap years among 1900, 2000, 2023 and 2024? Reply only with comma separated years.'}];
 const context={project:'Calendar',messages,historyPolicyKey:'legacy',sources:[],note:'',citationFormat:'Reference supplied source IDs with Markdown links such as [S1](rivytt-source:S1). Never invent source IDs or paths.'};
 for(const [,profile] of [codex,google]){
+ if(rows.some(row=>row.failure==='capacity'))break;
  const g=profile.provider==='antigravity';
  const shared=matched?supervise(process.execPath,root):null;
  const order=matched?(g?['adapter','core','core','adapter']:['core','adapter','adapter','core']):corePilot?(g?['adapter','core']:['core','adapter']):(g?['worker','adapter']:['adapter','worker']);
