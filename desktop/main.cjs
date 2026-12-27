@@ -10,7 +10,7 @@ const { join, dirname } = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const previewService=require('./preview.cjs');
-require('electron').protocol.registerSchemesAsPrivileged([{scheme:previewService.scheme,privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
+require('electron').protocol.registerSchemesAsPrivileged([previewService.scheme,'rivytt-voice'].map(scheme=>({scheme,privileges:{standard:true,secure:true,supportFetchAPI:true}})));
 app.setName('Rivytt');
 const root = join(__dirname, '..');
 const startPage = pathToFileURL(join(__dirname, 'welcome.html')).href;
@@ -232,6 +232,8 @@ function registerDesktopActions() {
         ...(payload !== undefined && { body: JSON.stringify(payload) }) });
       const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Local runtime request failed'); return result;
     } });
+  let voice;
+  withInput('voice',input=>(voice??=require('./voice.cjs').voiceService(window)).command(input));
   withInput('workspace', input => {
     if(input?.action==='attention-summary'){
       if(input.version!==1||![input.needs,input.working].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=200))throw Error('Invalid board summary');

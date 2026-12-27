@@ -20,6 +20,7 @@ mkdirSync(app, { recursive: true });
 for (const directory of ['desktop','src']) cpSync(directory, join(app, directory), { recursive: true,
   filter: path => !['desktop/release-audit.mjs','desktop/build.mjs'].includes(path.replaceAll('\\','/')) });
 mkdirSync(join(app,'node_modules'),{recursive:true});
+cpSync('node_modules/@remotion/whisper-web/main.js',join(app,'desktop','whisper-runtime.js'));
 cpSync('node_modules/ignore',join(app,'node_modules','ignore'),{recursive:true});
 mkdirSync(join(app, 'runtime'));
 cpSync(process.execPath, join(app, 'runtime', 'node.exe'));

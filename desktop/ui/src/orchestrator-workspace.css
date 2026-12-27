@@ -236,3 +236,4 @@ details[open]>summary::before{transform:translateY(-65%) rotate(135deg)}
 .auto-goal summary{cursor:pointer}
 .auto-goal article{border-top:1px solid var(--line);padding:8px 0}
 .auto-goal p{margin:4px 0}
+.composer-toolbar .voice-open{display:inline-grid;place-items:center;min-width:32px;padding:6px}
