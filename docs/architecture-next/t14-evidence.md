@@ -10,9 +10,11 @@ A completed scheduler archive restored to a separate fixture profile. SQLite int
 
 ## Targeted checks and package audit
 
-- Migration failure rolled back new tables and preserved existing data. The supervisor paused after six crashes. A fresh supervisor reopened the ledger. Tests also covered stale completion, duplicate dispatch, interrupted Docker create, restored scheduler evidence, terminal isolation and cancellation.
+- Migration failure rolled back new tables and preserved existing data. The supervisor paused after six crashes. A fresh supervisor reopened the ledger. The targeted suites passed 16 recovery, packaging, scheduler and terminal tests and 18 workspace compatibility tests. Legacy 0.6 conversation and scheduler backup compatibility also passed.
 - The internal Windows build uses Node 26.13.0 and Electron 45.8.2. The package audit verified the Electron fuse policy, 191 package-lock entries and three pinned runtime inventories. It rejects credential assets, known secret markers and archives with foreign origins or missing integrity.
 - npm registry audits reported zero known advisories for the desktop lock and the Vite, React and Express, and Next.js inventories at test time. The installed manifest SHA-256 is 4903B411587935CC1FE9954F5CBB45BFDD3C7D887D2AE808E8B03864924E2908. The build is unsigned and uses no update channel. Signing and distribution are separate gates.
+
+The same executable passed the compact and advanced workspace regressions. The compact run checked 100 alternating keyboard switches, acknowledgement samples of 21.4 and 25 ms, a 22.4 ms Stop sample, and four both-theme accessibility configurations at up to 200% zoom. The advanced run restored focus, drafts and split width, and measured 364,480 bytes of retained heap growth across 12 toggles. Receipts are in `%LOCALAPPDATA%/Temp/rivytt-t14-compact-regression` and `%LOCALAPPDATA%/Temp/rivytt-t14-advanced-regression`.
 
 ## Two-hour soak
 
