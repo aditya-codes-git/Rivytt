@@ -13,7 +13,15 @@ function ProviderLogo({google}:{google:boolean}) {
 export function Accounts({profiles,setProfiles,job,working}:Props) {
   const [login,setLogin]=useState<Login>(),[error,setError]=useState(''),[feedback,setFeedback]=useState('');
   const [readiness,setReadiness]=useState<Awaited<ReturnType<Desktop['readiness']>>>();
-  const [selected,setSelected]=useState<'codex'|'antigravity'>('codex');
+  const [selected,setSelected]=useState<'codex'|'antigravity'>(()=>profiles.length&&profiles.every(p=>p.provider==='antigravity')?'antigravity':'codex');
+  const [search,setSearch]=useState('');
+  const [compact,setCompact]=useState(()=>window.matchMedia('(max-width:1020px)').matches);
+  useEffect(()=>{
+    const query=window.matchMedia('(max-width:1020px)');
+    const update=()=>setCompact(query.matches);
+    query.addEventListener('change',update);
+    return ()=>query.removeEventListener('change',update);
+  },[]);
   const completed=useRef('');
   useEffect(()=>{
     let active=true,inFlight=false;
@@ -39,27 +47,34 @@ export function Accounts({profiles,setProfiles,job,working}:Props) {
   });
   const start=(id?:string)=>act('Starting ChatGPT sign-in…',async()=>{setSelected('codex');await api.beginLogin(id);setLogin(await api.loginStatus());});
   return <div className="accounts-hub">
-    <div className="accounts-intro"><p>Choose the service you want to use.</p><span className="account-no-key">No API key needed</span></div>
-    <div className="provider-tabs" role="tablist" aria-label="Account provider">
-      {(['codex','antigravity'] as const).map(provider=><button key={provider} id={'account-tab-'+provider} role="tab" aria-selected={selected===provider} aria-controls={'account-panel-'+provider} tabIndex={selected===provider?0:-1} onClick={()=>setSelected(provider)} onKeyDown={event=>{
-        if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const next=event.key==='Home'?'codex':event.key==='End'?'antigravity':provider==='codex'?'antigravity':'codex';setSelected(next);document.getElementById('account-tab-'+next)?.focus();}
-      }}><ProviderLogo google={provider==='antigravity'}/><span><strong>{provider==='codex'?'ChatGPT':'Google'}</strong><small>{provider==='codex'?'Codex':'Antigravity'}</small></span><span className="provider-count">{profiles.filter(item=>(item.provider||'codex')===provider).length}</span></button>)}
+    <div className="agent-tools">
+      <input type="search" aria-label="Search accounts" value={search} placeholder="Search accounts" onChange={event=>setSearch(event.target.value)}/>
+      <span>This computer</span>
     </div>
-    {active&&login?.provider!==selected&&<button className="account-pending" onClick={()=>setSelected(login?.provider==='antigravity'?'antigravity':'codex')}>A {login?.provider==='antigravity'?'Google':'ChatGPT'} sign-in is waiting. View progress</button>}
+    <div className="provider-tabs" role="tablist" aria-label="Account provider" aria-orientation={compact?'horizontal':'vertical'}>
+      {(['codex','antigravity'] as const).map(provider=><button key={provider} id={'account-tab-'+provider} role="tab" aria-selected={selected===provider} aria-controls={'account-panel-'+provider} tabIndex={selected===provider?0:-1} onClick={()=>setSelected(provider)} onKeyDown={event=>{
+        if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)){event.preventDefault();const next=event.key==='Home'?'codex':event.key==='End'?'antigravity':provider==='codex'?'antigravity':'codex';setSelected(next);document.getElementById('account-tab-'+next)?.focus();}
+      }}><ProviderLogo google={provider==='antigravity'}/><strong>{provider==='codex'?'Codex':'Antigravity'}</strong><span className="provider-count">{profiles.filter(item=>(item.provider||'codex')===provider).length}</span></button>)}
+    </div>
+    <div className="agent-details">
+    {active&&login?.provider!==selected&&<button className="account-pending" onClick={()=>setSelected(login?.provider==='antigravity'?'antigravity':'codex')}>View pending {login?.provider==='antigravity'?'Google':'ChatGPT'} sign-in</button>}
     {error&&<div className="account-error" role="alert">{error}</div>}
     {feedback&&<p className="account-feedback" role="status">{feedback}</p>}
     {(['codex','antigravity'] as const).map(provider=>{
       const google=provider==='antigravity',accounts=profiles.filter(item=>(item.provider||'codex')===provider);
+      const visible=accounts.filter(item=>(item.name||item.id).toLowerCase().includes(search.trim().toLowerCase()));
       const available=readiness&&(google?readiness.antigravity:readiness.codex);
       const current=login&&login.state!=='idle'&&login.provider===provider;
       return <section className="provider-section" id={'account-panel-'+provider} role="tabpanel" aria-labelledby={'account-tab-'+provider} hidden={selected!==provider} key={provider}>
-        <header className="provider-heading"><ProviderLogo google={google}/><div><h3 id={'provider-'+provider}>{google?'Google':'ChatGPT'}</h3><p>{google?'Antigravity':'Codex'}{accounts.length?' · '+accounts.length+' connected':''}</p></div></header>
-        <p className="provider-description">{google?'Use your Google account and its available Antigravity models.':'Use your ChatGPT subscription. Add each account with its own Rivytt sign-in.'}</p>
-        {available===false&&<p className="account-warning">{google?'Antigravity CLI is missing. Install the official agy CLI, then reopen Accounts.':'Codex CLI is missing. Install the official Codex CLI, then reopen Accounts.'}</p>}
+        <header className="provider-heading"><ProviderLogo google={google}/><h2 id={'provider-'+provider}>{google?'Antigravity':'Codex'}</h2></header>
+        <h3>Installation</h3>
+        <div className="agent-installation"><span>{google?'Antigravity CLI':'Codex CLI'}</span><span>{available===undefined?'Status unknown':available?'Installed':'Missing'}</span></div>
+        {available===false&&<p className="account-warning">Install the official {google?'Antigravity CLI (agy)':'Codex CLI'}, then reopen Agents.</p>}
         <div className="provider-connect">
+          <h3>{google?'Google':'ChatGPT'} accounts</h3>
           {google?<><button className="primary" disabled={busy||available===false} onClick={()=>act('Connecting Google…',async()=>{setProfiles(await api.connectAntigravity());setFeedback('Google connected. Select Antigravity in the message box to use it.');})}>Connect Google</button><button disabled={busy||available===false} onClick={()=>act('Opening Google sign-in…',async()=>{await api.beginGoogleLogin();setLogin(await api.loginStatus());})}>Sign in with Google</button></>:<button className="primary" disabled={busy||available===false} onClick={()=>start()}>{accounts.length?'Add ChatGPT account':'Sign in with ChatGPT'}</button>}
         </div>
-        <p className="provider-help">{google?'Already signed in to Antigravity? Choose Connect Google. Otherwise, choose Sign in with Google. One active Google login is supported.':'Sign in here to keep Rivytt separate from the Codex desktop app. No token copying.'}</p>
+        <p className="provider-help">{google?'Connect Google uses your active Antigravity login. One Google account at a time.':'Each new sign-in stays separate from the Codex desktop app.'}</p>
         {current&&<div className="provider-login" role="region" aria-label={(google?'Google':'ChatGPT')+' sign-in progress'}>
           <strong role="status">{login.state==='waiting'?(google?'Finish Google sign-in':'Finish ChatGPT sign-in'):login.state==='verifying'?'Checking your account…':login.state==='complete'?'Account connected':login.state==='cancelled'?'Sign-in cancelled':login.state==='expired'?'Sign-in expired':'Sign-in did not complete'}</strong>
           {active?<>{google?<ol><li>Complete Google sign-in in the browser that opened.</li><li>Return here. Rivytt will check and connect your account.</li></ol>:<><ol><li>Open OpenAI sign-in.{login.accountName&&<> Choose the account for <b>{login.accountName}</b>.</>}</li><li>Enter this code on OpenAI’s page:</li></ol><output aria-label="ChatGPT device code">{login.code||'Getting code…'}</output><p>Keep this code private. Use it only for the sign-in you started here.</p><p>Rivytt connects automatically after you approve.</p></>}
@@ -67,12 +82,13 @@ export function Accounts({profiles,setProfiles,job,working}:Props) {
           </>:<p>{login.state==='complete'?'Choose this account in the message box to start working.':login.error||'Your saved accounts are unchanged. Start sign-in again when ready.'}</p>}
           {!google&&active&&<details className="signin-help"><summary>OpenAI says device sign-in is disabled?</summary><p>In ChatGPT, open Settings, then Security. Enable device code sign-in. Cancel this sign-in and start again for a new code.</p></details>}
         </div>}
-        <div className="provider-accounts">{accounts.map(item=><Account key={item.id} item={item} busy={busy} act={act} setProfiles={setProfiles} start={start} setFeedback={setFeedback}/>)}</div>
-        {!accounts.length&&<p className="provider-empty">No {google?'Google':'ChatGPT'} account connected yet.</p>}
-        {!google&&<details className="account-advanced"><summary>Advanced: use an existing Codex login</summary><p>Existing logins may be shared with another app. For a separate session, use Sign in with ChatGPT above.</p><div className="actions"><button disabled={busy} onClick={()=>act('Finding existing logins…',async()=>setProfiles(await api.importProfiles()))}>Find existing logins</button><button disabled={busy} onClick={()=>act('Choosing login folder…',async()=>{const found=await api.addProfile();if(found)setProfiles(found);})}>Choose login folder</button></div></details>}
+        <div className="provider-accounts">{accounts.map(item=><div hidden={!visible.includes(item)} key={item.id}><Account item={item} busy={busy} act={act} setProfiles={setProfiles} start={start} setFeedback={setFeedback}/></div>)}</div>
+        {!visible.length&&<p className="provider-empty">{accounts.length?'No matching accounts for this agent.':'No accounts connected.'}</p>}
+        {!google&&<details className="account-advanced"><summary>Use an existing Codex login</summary><p>Imported logins may be shared with another app.</p><div className="actions"><button disabled={busy} onClick={()=>act('Finding existing logins…',async()=>setProfiles(await api.importProfiles()))}>Find existing logins</button><button disabled={busy} onClick={()=>act('Choosing login folder…',async()=>{const found=await api.addProfile();if(found)setProfiles(found);})}>Choose login folder</button></div></details>}
       </section>;
     })}
-    <p className="accounts-footer">Only your selected account receives approved context. Connection checks confirm identity, not remaining quota or subscription tier.</p>
+    <p className="accounts-footer">Connection checks verify identity only. No API key needed.</p>
+    </div>
   </div>;
 }
 
@@ -81,7 +97,7 @@ function Account({item,busy,act,setProfiles,start,setFeedback}:{item:Profile;bus
   const google=item.provider==='antigravity',separate=item.session==='rivytt';
   return <article className="account-row" aria-label={item.name}>
     <div className="account-identity"><strong>{item.name}</strong><span className="account-session">{google?'Google login':separate?'Separate Rivytt sign-in':'Existing external sign-in'}</span></div>
-    <p>{google?'Uses the current Antigravity Google login.':separate?'Stored separately from the Codex desktop app.':'May be shared with another app. Sign in again below to give Rivytt its own session.'}</p>
+    {!google&&!separate&&<p>May be shared with another app.</p>}
     <p className="account-checked">{item.verifiedAt?'Last checked '+new Date(item.verifiedAt).toLocaleString():'Connection has not been checked.'}</p>
     <div className="actions"><button disabled={busy} onClick={()=>act('Checking account…',async()=>{setProfiles(await api.verifyProfile(item.id));setFeedback(item.name+': connection verified.');})}>Check connection</button>{!google&&<button disabled={busy} onClick={()=>start(item.id)}>{separate?'Sign in again':'Make sign-in independent'}</button>}<button disabled={busy} aria-expanded={editing} onClick={()=>setEditing(!editing)}>Rename</button></div>
     {editing&&<form className="account-rename" onSubmit={event=>{event.preventDefault();act('Renaming account…',async()=>{setProfiles(await api.renameProfile(item.id,name));setEditing(false);});}}><label htmlFor={'name-'+item.id}>Account name</label><input id={'name-'+item.id} value={name} maxLength={60} onChange={event=>setName(event.target.value)}/><button type="submit" disabled={busy||!name.trim()}>Save name</button></form>}

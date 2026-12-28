@@ -1,0 +1,231 @@
+dialog.settings-page {
+  --rail-surface:var(--sidebar);
+  --rail-text:var(--chrome-ink);
+  position:fixed;
+  inset:36px 0 0;
+  width:100%;
+  max-width:none;
+  height:calc(100dvh - 36px);
+  max-height:none;
+  margin:0;
+  padding:8px 8px 8px 0;
+  border:0;
+  border-radius:0;
+  box-shadow:none;
+  background:var(--rail-surface);
+  color:var(--ink);
+  font-size:14px;
+  line-height:1.4;
+  overflow:hidden;
+}
+dialog.settings-page[open] {
+  display:grid;
+  grid-template-columns:calc(var(--saved-nav-width,232px) + 8px) minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr);
+  animation:none;
+}
+dialog.settings-page[open]::backdrop {
+  background:transparent;
+  backdrop-filter:none;
+  animation:none;
+}
+.settings-page :is(button,input,select) {font:inherit;min-height:28px}
+.settings-page button {
+  padding:5px 10px;
+  border:none;
+  border-radius:8px;
+  background:var(--hover);
+  color:inherit;
+  font-size:13px;
+  font-weight:500;
+  line-height:1.35;
+}
+.settings-page button:hover:enabled {background:color-mix(in srgb,currentColor 12%,transparent)}
+.settings-page :is(button,select,input,summary):focus-visible {outline:2px solid currentColor;outline-offset:-2px}
+.settings-rail {display:flex;flex-direction:column;gap:4px;min-height:0;padding-inline:8px;color:var(--rail-text)}
+.settings-rail button {
+  display:flex;
+  justify-content:flex-start;
+  gap:10px;
+  width:100%;
+  text-align:left;
+  min-height:32px;
+  font-size:14px;
+  background:transparent;
+}
+.settings-rail .settings-brand {display:flex;align-items:center;gap:7px;min-height:24px;width:fit-content;padding:0 6px 3px;font-weight:600}
+.settings-brand img {height:18px;width:18px}
+.settings-nav {display:flex;flex-direction:column;gap:2px;min-height:0;overflow:auto;scrollbar-width:thin}
+.settings-nav button[aria-current="page"] {background:color-mix(in srgb,currentColor 11%,transparent)}
+.settings-rail .settings-back {margin-top:auto;flex-shrink:0}
+.settings-page .settings-search {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  margin:0;
+  padding:0 8px;
+  background:color-mix(in srgb,currentColor 5%,transparent);
+  border:1px solid color-mix(in srgb,currentColor 8%,transparent);
+  border-radius:10px;
+  color:inherit;
+}
+.settings-search svg {width:15px;height:15px;flex-shrink:0}
+.settings-search:focus-within {outline:1px solid currentColor}
+.settings-page .settings-search input {
+  background:none;color:inherit;outline:none;border:0;padding:4px 0;min-width:0;min-height:26px;font-size:13px;
+}
+.settings-page .settings-search input::placeholder {color:var(--chrome-muted);opacity:1}
+.settings-surface {
+  border-radius:12px;
+  background:var(--panel);
+  overflow:hidden;
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr);
+}
+.settings-surface>header {display:flex;justify-content:space-between;align-items:center;padding:4px 8px 4px 18px}
+.settings-surface>header button {width:28px;height:28px;padding:0;background:transparent;color:var(--muted)}
+.settings-surface h1 {font-size:16px;font-weight:600;margin:0;line-height:1.4}
+.settings-scroll {overflow:auto;scrollbar-width:thin;scrollbar-gutter:stable both-edges;overscroll-behavior:contain}
+.settings-scroll:focus-visible {outline:1px solid var(--line);outline-offset:-1px}
+.settings-content {max-width:1152px;padding:24px;margin:auto;overflow-wrap:anywhere}
+.settings-content>p[role=status] {margin:0 0 16px;color:var(--muted)}
+.settings-group+.settings-group {margin-top:38px}
+.settings-group h2 {font-size:14px;font-weight:600;margin:0 16px 12px;line-height:1.4}
+.settings-rows {background:var(--raised);border-radius:12px}
+.settings-rows>*+*,.settings-rows .setting-row+.setting-row {border-top:1px solid var(--line)}
+.settings-page .setting-row {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:8px 24px;
+  min-height:50px;
+  padding:12px 16px;
+  margin:0;
+  font-size:14px;
+  color:var(--ink);
+  font-weight:400;
+}
+.setting-row>:first-child {flex:1 1 180px}
+.setting-row small {display:block;font-size:13px;margin-top:2px;line-height:1.4;color:var(--muted)}
+.setting-row select {
+  width:auto;
+  min-width:90px;
+  font-size:13px;
+  background:var(--hover);
+  border:0;
+  border-radius:10px;
+  padding:4px 9px;
+  color:var(--ink);
+}
+.settings-rows .project-permission {padding:12px 16px;margin:0;font-size:13px}
+.settings-rows .project-permission p {margin:0 0 4px}
+.settings-rows .project-permission p:last-child {color:var(--muted);margin:0}
+.settings-page label.setting-row {cursor:pointer;flex-wrap:nowrap}
+.settings-page label.setting-row input[role=switch] {
+  display:inline-flex;
+  appearance:none;
+  position:relative;
+  padding:0;
+  margin:0;
+  border:0;
+  border-radius:20px;
+  width:32px;
+  height:16px;
+  min-height:16px;
+  flex:0 0 32px;
+  background:color-mix(in srgb,var(--ink) 23%,var(--raised));
+  color:var(--ink);
+  cursor:pointer;
+}
+.settings-page label.setting-row input[role=switch]:checked {background:var(--accent)}
+.settings-page input[role=switch]::after {content:"";position:absolute;left:1px;top:1px;background:var(--ink);border-radius:50%;width:14px;height:14px}
+.settings-page input[role=switch]:checked::after {transform:translateX(16px);background:var(--accent-ink)}
+.settings-page input[role=switch]:focus-visible {outline-offset:3px}
+.settings-page input[role=switch]:disabled {opacity:.55;cursor:default}
+.settings-page kbd {font-family:inherit;font-weight:500;font-size:12px;padding:4px 9px;border-radius:6px;background:var(--hover);color:var(--ink)}
+@media(prefers-reduced-motion:no-preference){
+  :root:not([data-effects=off]) .settings-page input[role=switch]::after {transition:transform 140ms cubic-bezier(.16,1,.3,1)}
+}
+
+/* Agent directory and provider detail */
+.settings-page .accounts-hub {display:grid;max-width:none;grid-template-columns:minmax(155px,23%) minmax(0,1fr);row-gap:18px}
+.agent-tools {grid-column:1/-1;display:flex;gap:10px;align-items:center;font-size:13px;color:var(--muted)}
+.agent-tools input {min-width:0;flex:1;border:1px solid var(--line);background:var(--raised);font-size:13px;padding:5px 10px}
+.agent-tools input::placeholder {color:var(--muted)}
+.agent-tools span {white-space:nowrap}
+.settings-page .provider-tabs {
+  display:flex;
+  align-items:stretch;
+  flex-direction:column;
+  margin:0;
+  border-radius:12px 0 0 12px;
+  gap:0;
+  background:var(--raised);
+  overflow:hidden;
+}
+.settings-page .provider-tabs button {width:100%;min-height:44px;border-radius:0;padding:10px 12px;gap:10px;background:transparent;font-size:14px}
+.settings-page .provider-tabs button+button {border-top:1px solid var(--line)}
+.settings-page .provider-tabs button[aria-selected=true] {background:color-mix(in srgb,var(--ink) 8%,var(--raised))}
+.settings-page .provider-tabs strong {font-size:14px;font-weight:500}
+.settings-page .provider-tabs .provider-logo {width:20px;height:20px;border-radius:5px}
+.settings-page .provider-tabs img {width:16px;height:16px}
+.settings-page .provider-logo {width:26px;height:26px;border:0;border-radius:7px}
+.settings-page .provider-logo img {max-width:82%;height:auto}
+.agent-details {border:1px solid var(--line);border-radius:0 12px 12px 0;min-width:0;padding:20px}
+.settings-page .provider-section {padding:0}
+.settings-page .provider-heading {gap:10px}
+.settings-page .provider-heading h2 {font-size:16px;font-weight:600;margin:0}
+.settings-page .provider-section h3 {font-size:13px;font-weight:500;color:var(--muted);margin:18px 0 6px}
+.agent-installation {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:var(--raised);padding:13px;border-radius:10px}
+.agent-installation span:last-child {color:var(--muted);font-size:13px}
+.settings-page .provider-connect {align-items:center;gap:6px;margin-top:20px}
+.settings-page .provider-connect h3 {margin:0 auto 0 0}
+.settings-page .provider-help {font-size:12px;margin:6px 0 10px;max-width:none;line-height:1.4;color:var(--muted)}
+.settings-page button.primary {background:var(--accent);color:var(--accent-ink)}
+.settings-page button.primary:hover:enabled {background:color-mix(in srgb,var(--accent) 90%,var(--panel))}
+.settings-page button.danger {color:var(--danger);background:var(--danger-bg)}
+.settings-page .accounts-hub .account-row {margin:8px 0 0;background:var(--raised);border:0;border-radius:10px;padding:12px 14px}
+.settings-page .account-identity {align-items:center;gap:4px 10px;flex-direction:row}
+.settings-page .account-identity strong {font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.settings-page .account-session {color:var(--muted);border:0;padding:0;font-size:12px}
+.settings-page .accounts-hub .account-row p {margin:5px 0;color:var(--muted);font-size:12px}
+.settings-page .accounts-hub .actions {display:flex;gap:5px;margin-top:7px}
+.settings-page .accounts-hub .actions button {min-height:28px}
+.settings-page .accounts-hub .account-remove {margin-top:10px}
+.settings-page .accounts-hub summary {cursor:pointer;font-size:13px}
+.settings-page .accounts-hub .account-rename {grid-template-columns:minmax(0,1fr) auto}
+.settings-page .account-advanced {margin-top:16px;padding-top:12px}
+.settings-page .accounts-footer {font-size:12px;color:var(--muted);padding-top:0;line-height:1.5}
+.settings-page .provider-login {margin:12px 0;padding:12px;border:0}
+.settings-page .provider-login output {user-select:text}
+
+@media(max-width:1020px){
+  dialog.settings-page[open] {grid-template-columns:190px minmax(0,1fr)}
+  .settings-content {padding:16px}
+  .settings-page .accounts-hub {grid-template-columns:minmax(0,1fr);row-gap:10px}
+  .settings-page .provider-tabs {flex-direction:row;border-radius:10px}
+  .settings-page .provider-tabs button+button {border:0}
+  .agent-details {padding:14px;border-radius:10px}
+}
+@media(max-width:740px){
+  dialog.settings-page[open] {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:6px;padding:3px 6px 6px}
+  .settings-rail {display:grid;grid-template-columns:auto minmax(0,1fr);padding:0}
+  .settings-rail .settings-brand {display:none}
+  .settings-rail .settings-back {grid-row:1;grid-column:1}
+  .settings-nav {grid-column:1/-1;flex-direction:row;overflow-x:auto;scrollbar-width:thin}
+  .settings-nav button {flex:0 0 auto;width:auto;white-space:nowrap}
+  .settings-scroll {scrollbar-gutter:auto}
+  .settings-content {padding:10px}
+  .settings-group+.settings-group {margin-top:22px}
+  .settings-page .setting-row {padding:12px;gap:8px}
+  .agent-tools span,.settings-page .provider-count {display:none}
+  .settings-page .provider-tabs button {justify-content:center;min-width:0;gap:6px;padding:6px 4px}
+  .settings-page .provider-tabs strong {font-size:13px}
+  .settings-page .provider-connect h3 {flex-basis:100%}
+  .settings-page .account-rename {display:flex;flex-wrap:wrap}
+}
+@media(forced-colors:active){
+  .settings-page label.setting-row input[role=switch] {appearance:auto}
+  .settings-page input[role=switch]::after {display:none}
+}

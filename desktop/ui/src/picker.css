@@ -1,0 +1,43 @@
+.composer-toolbar .account-picker{display:flex;min-width:0;max-width:min(220px,40%)}
+.composer-toolbar #account.account-picker-trigger{display:inline-flex;align-items:center;gap:6px;padding:3px 7px;border:0;background:transparent;font-size:12px;line-height:18px;font-weight:500;border-radius:8px;color:var(--ink);min-height:28px;min-width:0;max-width:100%}
+.composer-toolbar #account:is(:hover:enabled,[aria-expanded=true]){background:var(--hover)}
+#account .account-number{font-size:11px;font-weight:600;margin-left:-3px;color:var(--muted)}
+#account small,#account-picker-panel small{font-size:12px;font-weight:400;color:var(--muted);white-space:nowrap}
+#account>span:first-of-type,#account-picker-panel button :is(span,strong){white-space:nowrap;text-overflow:ellipsis;min-width:0;overflow:hidden;text-align:left}
+#account img,#account-picker-panel img{width:16px;height:16px;border-radius:5px;background:#fff;padding:1px;flex:none}
+#account-picker-panel.account-picker-panel{
+  position:fixed;inset:auto;margin:0;padding:0;width:min(256px,calc(100vw - 16px));height:auto;max-height:none;
+  overflow:visible;border:0;border-radius:14px;color:var(--ink);font-size:12px;font-weight:400;line-height:1.4;
+  --picker-bg:color-mix(in srgb,var(--raised),var(--ink) 5%);
+  --picker-hover:color-mix(in srgb,var(--picker-bg),var(--ink) 9%);
+  --picker-line:color-mix(in srgb,var(--picker-bg),var(--ink) 10%);
+  background:var(--picker-bg);box-shadow:0 10px 30px #0003;animation:picker-rise 120ms cubic-bezier(.17,.8,.25,1)
+}
+@keyframes picker-rise{from{translate:0 3px}to{translate:none}}
+#account-picker-panel .picker-scroll{overflow:auto;max-height:var(--available);padding:4px;scrollbar-width:thin;border-radius:inherit;overscroll-behavior:contain}
+#account-picker-panel :is(button,.picker-search){display:flex;align-items:center;gap:6px;min-width:0;padding:4px 8px;min-height:28px;width:100%;color:inherit;background:none;border:0;margin:0;text-align:left;font:inherit;justify-content:flex-start;border-radius:8px;box-shadow:none}
+#account-picker-panel :is(button[aria-pressed=true],button[aria-selected=true],button[aria-expanded=true],button:hover:enabled){background:var(--picker-hover)}
+#account-picker-panel :is(button,input):focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+#account-picker-panel .picker-search{padding:0 5px 4px;color:var(--muted);border-bottom:1px solid var(--picker-line);border-radius:0}
+#account-picker-panel #account-search{border:0;padding:3px 0;background:transparent;min-width:0;width:100%;min-height:24px;margin:0;color:var(--ink);font:inherit;outline:none;box-shadow:none}
+#account-picker-panel #account-search::placeholder{color:var(--muted)}
+#account-picker-panel .picker-search:focus-within{border-color:var(--muted)}
+#account-picker-panel svg{flex:none}
+#account-picker-panel .picker-agents{display:flex;align-items:flex-start;padding:3px 0;gap:2px}
+#account-picker-panel .picker-agents>button{width:28px;flex:none;color:var(--muted);justify-content:center}
+#account-picker-panel .account-picker-options{margin:0;padding:0;display:flex;align-items:center;flex-wrap:wrap;flex:1;min-width:0;max-height:none;overflow:visible}
+#account-picker-panel .account-picker-options strong{font:inherit;display:block}
+#account-picker-panel .account-picker-options[data-expanded=false] button{width:auto;min-width:28px;padding-inline:6px;gap:3px}
+#account-picker-panel .account-picker-options[data-expanded=false] :is(strong,svg){display:none}
+#account-picker-panel .account-picker-options button small{font-size:10px}
+#account-picker-panel button>svg:last-child:not(:only-child){margin-left:auto}
+#account-picker-panel #provider-model,#account-picker-panel .picker-rule{padding-top:4px;margin-top:4px;border-top:1px solid var(--picker-line)}
+#account-picker-panel #provider-model{margin-top:0}
+#account-picker-panel #provider-effort small{margin-left:auto}
+#account-picker-panel #provider-effort svg{margin-left:0;color:var(--muted)}
+#account-picker-panel #effort-menu{position:absolute;bottom:0;left:calc(100% + 6px);width:190px;max-height:var(--available);overflow:auto;scrollbar-width:thin;padding:4px;background:var(--picker-bg);box-shadow:0 6px 22px #0004;border-radius:14px}
+#account-picker-panel[data-flyout=left] #effort-menu{left:auto;right:calc(100% + 6px)}
+#account-picker-panel[data-flyout=inside] #effort-menu{left:auto;right:0;max-width:90%}
+#account-picker-panel p{font:inherit;color:var(--muted);padding:4px 8px}
+@media(max-width:680px){.composer-toolbar .account-picker{max-width:40%}#account small{display:none}}
+@media(prefers-reduced-motion:reduce){#account-picker-panel.account-picker-panel{animation:none}}

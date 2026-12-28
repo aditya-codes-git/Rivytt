@@ -40,35 +40,36 @@ export function DevPreview({id,checks,profile,focusRepair,correct,review}:Props)
    return ()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',update);unsubscribe?.();};
  },[id,state?.live]);
  const target=state?.target;
- return <section className="scope-summary"><h3>Private preview</h3>
+ return <section className="scope-summary dev-preview"><h3>Private preview</h3>
  <fieldset disabled={!!busy}>
  {state?.kind==='stack'&&<button onClick={()=>void run('restart')}>Restart API</button>}
  {['stack','next'].includes(state?.kind||'')&&<button onClick={()=>void run('renew')}>Renew private lease</button>}
- {!state?.ready?<><button onClick={()=>void run('live')}>Start Node server</button>
+ {!state?.ready?<><div className="preview-launchers"><button onClick={()=>void run('live')}>Start Node server</button>
  <button onClick={()=>void run('vite')}>Start Vite server</button>
  <button onClick={()=>void run('vite-hot')}>Start Vite with HMR</button>
  <button onClick={()=>void run('stack')}>Start React and Express</button>
  <button onClick={()=>void run('next')}>Start Next.js Pages</button>
+ <button onClick={()=>void run('start')}>Start static preview</button></div>
  {state?.saved&&<p>Saved revision {state.saved.slice(0,12)} · Restart its server to resume. <button onClick={()=>void run('discard')}>Discard saved edits</button></p>}
- <p>Next.js Pages builds one static page. Vite HMR supports the pinned TypeScript starter. Docker stops after 10 minutes. Save private edits before stopping.</p>
- <button onClick={()=>void run('start')}>Start static preview</button>
- <p>Open index.html, styles.css and app.js for 15 minutes.</p></>:<>
+ <p>Docker stops after 10 minutes. Save edits first.</p>
+ <details><summary>Preview requirements</summary><p>Next.js Pages builds one static page. Vite HMR uses the pinned TypeScript starter.</p>
+ <p>Static preview opens index.html, styles.css and app.js for 15 minutes.</p></details></>:<>
  <strong>{state.live?state.serving?(state.kind==='next'?'Next.js export ready':state.kind==='stack'?'React and Express running':state.kind==='vite-hot'?'Vite HMR running':state.kind==='vite'?'Vite server running':'Node server running'):'Waiting for server':'Static preview'}</strong>
- <button onClick={()=>void run('show')}>Reconnect</button><button onClick={()=>void run('stop')}>{state.live?'Stop server and terminal':'Stop preview'}</button>
- <button onClick={()=>void run('status')}>Refresh status</button>
+ <div className="preview-actions"><button onClick={()=>void run('show')}>Reconnect</button><button onClick={()=>void run('stop')}>{state.live?'Stop server and terminal':'Stop preview'}</button>
+ <button onClick={()=>void run('status')}>Refresh status</button></div>
  {state.repair&&<section aria-label="Verified private repair" ref={reviewPanel} tabIndex={-1}>
    <h4>Review repair in {state.repair.path}</h4>
    <p>Before · {state.repair.evidence[0]}</p><p>After · {state.repair.evidence[1]}</p>
    <details><summary>View source changes</summary><h5>Before</h5><pre>{state.repair.before}</pre><h5>After</h5><pre>{state.repair.after}</pre></details>
-   <button onClick={()=>void run('repair-apply')}>Apply to private workspace</button>
-   <button onClick={()=>void run('repair-discard')}>Discard repair</button>
+   <div className="preview-actions"><button className="primary" onClick={()=>void run('repair-apply')}>Apply to private workspace</button>
+   <button onClick={()=>void run('repair-discard')}>Discard repair</button></div>
  </section>}
  {state.live&&state.revision&&<PrivateEditor key={state.instance} instance={state.instance} planned={state.planned} id={id} revision={state.revision} profile={profile} checks={checks} review={review}/>}
- <pre role="log">{state.logs.join('\n')}</pre>
+ {state.logs.length>0&&<pre role="log" tabIndex={0}>{state.logs.join('\n')}</pre>}
  {target&&<><label>After clicking {target.tag} #{target.index+1}, show<input value={expected} onChange={e=>{change(e.target.value);report('')}} maxLength={120}/></label>
  <button disabled={!expected.trim()||!state.serving} onClick={()=>void run('verify')}>Test click</button>
  <button disabled={!expected.trim()||!profile||!state.serving} onClick={()=>void run('fix')}>Fix and verify</button>
- <p>{profile?'Review the files before sending.':'Choose an account in Chat.'} The screenshot stays local. A failed browser test blocks the plan.</p>
+ <p>{profile?'Review the files before sending.':'Choose an account in Chat.'} Screenshots stay local. Failed checks block the plan.</p>
  <button disabled={!expected.trim()} onClick={()=>correct('Fix '+target.tag+' #'+(target.index+1)+' in the preview. Clicking it should show '+JSON.stringify(expected)+'.')}>Draft instruction instead</button></>}</>}
  </fieldset>
  {busy&&<p role="status">{busy==='fix'?'Checking the control and proposed change…':'Updating private preview…'}</p>}

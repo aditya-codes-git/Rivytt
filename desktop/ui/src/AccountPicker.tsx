@@ -1,59 +1,158 @@
-import React, { useEffect, useRef, useState } from 'react';
-import type { Profile, ProviderCapabilities } from './types';
-import { DisclosureChevron } from './DisclosureChevron';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import type {Profile, ProviderCapabilities} from './types';
+import './picker.css';
+
+const provider = (account: Profile) => account.provider==='antigravity'?'Antigravity':'Codex';
+const icon = (account: Profile) => <img src={'./providers/'+(account.provider==='antigravity'?'google':'openai')+'.svg'} alt=""/>;
+const effortName = (id:string) => ({xhigh:'Extra high',minimal:'Minimal'} as Record<string,string>)[id]||id.charAt(0).toUpperCase()+id.slice(1)||'Default';
+const stroke={width:15,height:15,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true} as const;
+const check=<svg {...stroke}><path d="m5 12 4 4L19 6"/></svg>;
 
 export function AccountPicker({profiles,value,onChange,disabled,onManage,automatic,models=[],model='',effort='',onModel,onEffort}:{
   automatic?:boolean;profiles:Profile[];value:string;onChange:(id:string)=>void;disabled:boolean;onManage:()=>void;
   models?:ProviderCapabilities['models'];model?:string;effort?:string;onModel?:(id:string)=>void;onEffort?:(effort:string)=>void;
 }) {
-  const [open,setOpen]=useState(false),[query,setQuery]=useState('');
-  const root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),search=useRef<HTMLInputElement>(null);
+  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[submenu,setSubmenu]=useState(false);
+  const trigger=useRef<HTMLButtonElement>(null),search=useRef<HTMLInputElement>(null);
+  const panel=useRef<HTMLDivElement>(null),effortButton=useRef<HTMLButtonElement>(null);
   const selected=profiles.find(item=>item.id===value);
-  const filtered=profiles.filter(item=>(item.name+' '+(item.provider==='antigravity'?'Google Antigravity':'ChatGPT Codex')).toLowerCase().includes(query.toLowerCase()));
-  const matches=models.filter(item=>(item.name+' '+item.id).toLowerCase().includes(query.trim().toLowerCase()));
-  const visibleModels=matches.length?models.filter(item=>item.id===model||matches.includes(item)):[];
-  const modelName=models.find(item=>item.id===model)?.name;
-  const label=modelName?[selected?.name,modelName,effort].filter(Boolean).join(' · '):selected?.name||(automatic?(value?'Pinned account unavailable':'Auto account'):'Choose AI account');
-  const efforts=models.find(item=>item.id===model)?.efforts||[];
-  useEffect(()=>{if(!open)return;setQuery('');search.current?.focus();const close=(event:PointerEvent)=>{if(!root.current?.contains(event.target as Node))setOpen(false);};document.addEventListener('pointerdown',close);return()=>document.removeEventListener('pointerdown',close);},[open]);
-  useEffect(()=>{if(disabled)setOpen(false);},[disabled]);
-  const choose=(id:string)=>{onChange(id);setOpen(false);trigger.current?.focus();};
-  return <div className="account-picker" ref={root} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node))setOpen(false);}} onKeyDown={event=>{
-    if(open&&event.key==='Enter'&&event.target===search.current){
-      event.preventDefault();
-      if(query.trim()&&matches.length===1&&onModel){onModel(matches[0].id);setOpen(false);trigger.current?.focus();}
-      else if(filtered[0])choose(filtered[0].id);
+  const peers=selected?profiles.filter(item=>provider(item)===provider(selected)):[];
+  const term=query.trim().toLowerCase();
+  const accounts=profiles.filter(item=>(item.name+' '+provider(item)+' '+(item.provider==='antigravity'?'Google':'ChatGPT')).toLowerCase().includes(term));
+  const matches=models.filter(item=>(item.name+' '+item.id).toLowerCase().includes(term));
+  const current=models.find(item=>item.id===model);
+  const title=selected?[provider(selected),selected.name,current?.name,effort].filter(Boolean).join(' · '):automatic?(value?'Pinned account unavailable':'Auto account'):'Choose agent';
+  const label=current?.name||(selected?provider(selected):title);
+  const dismiss=(focus=true)=>{
+    setSubmenu(false);setOpen(false);setQuery('');
+    if(focus)trigger.current?.focus({preventScroll:true});
+  };
+  function chooseAccount(id:string){onChange(id);dismiss();}
+  function chooseModel(id:string){if(id!==model)onModel?.(id);dismiss();}
+
+  // Use the top layer so the popup stays clear of clipped panes and resized sidebars.
+  useLayoutEffect(()=>{
+    const anchor=trigger.current,menu=panel.current;
+    if(!open||!menu||!anchor)return;
+    const position=()=>{
+      const rect=anchor.getBoundingClientRect();
+      if(!rect.width){dismiss(false);return;}
+      const above=rect.top-54,below=innerHeight-rect.bottom-14;
+      const up=above>=Math.min(350,below);
+      const left=Math.max(8,Math.min(rect.left,innerWidth-menu.offsetWidth-8));
+      menu.style.left=left+'px';
+      menu.style.bottom=up?innerHeight-rect.top+6+'px':'auto';
+      menu.style.top=up?'auto':rect.bottom+6+'px';
+      menu.style.setProperty('--available',Math.max(80,up?above:below)+'px');
+      menu.dataset.flyout=left+menu.offsetWidth+210<innerWidth?'right':left>=210?'left':'inside';
+    };
+    menu.showPopover();position();search.current?.focus({preventScroll:true});
+    const observer=new ResizeObserver(position);
+    observer.observe(anchor);observer.observe(menu);
+    const outside=(event:Event)=>{
+      if(event.target instanceof Node&&!menu.contains(event.target)&&!anchor.contains(event.target))dismiss(false);
+    };
+    document.addEventListener('pointerdown',outside);
+    document.addEventListener('focusin',outside);
+    window.addEventListener('resize',position);
+    return ()=>{
+      observer.disconnect();
+      document.removeEventListener('pointerdown',outside);
+      document.removeEventListener('focusin',outside);
+      window.removeEventListener('resize',position);
+      if(menu.matches(':popover-open'))menu.hidePopover();
+    };
+  },[open]);
+  useEffect(()=>{
+    function shortcut(e:KeyboardEvent){
+      if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='m'&&!e.repeat&&
+        trigger.current?.getClientRects().length&&!document.querySelector('dialog[open]')){
+        e.preventDefault();trigger.current.click();
+      }
     }
-    if(event.key==='Escape'){event.stopPropagation();setOpen(false);trigger.current?.focus();}
-    if(open&&['ArrowDown','ArrowUp'].includes(event.key)&&!(event.target instanceof HTMLSelectElement)){
-      const buttons=[...root.current!.querySelectorAll<HTMLButtonElement>('[role=option]')];if(!buttons.length)return;
-      event.preventDefault();const index=buttons.indexOf(document.activeElement as HTMLButtonElement);
-      const next=index<0?(event.key==='ArrowDown'?0:buttons.length-1):(index+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length;
+    window.addEventListener('keydown',shortcut);
+    return ()=>window.removeEventListener('keydown',shortcut);
+  },[]);
+  useEffect(()=>{if(disabled)dismiss(false);},[disabled]);
+  useLayoutEffect(()=>{
+    if(submenu)panel.current?.querySelector<HTMLButtonElement>('#effort-menu [aria-pressed=true]')?.focus({preventScroll:true});
+  },[submenu]);
+  function key(e:React.KeyboardEvent){
+    if(!open||e.nativeEvent.isComposing)return;
+    if(e.key==='Escape'||submenu&&e.key==='ArrowLeft'){
+      e.preventDefault();e.stopPropagation();
+      if(submenu){setSubmenu(false);effortButton.current?.focus();}else dismiss();
+    }else if(e.key==='Enter'&&e.target===search.current){
+      e.preventDefault();
+      if(term&&matches.length===1)chooseModel(matches[0].id);
+      else if(accounts.length===1)chooseAccount(accounts[0].id);
+    }else if(e.key==='ArrowRight'&&e.target===effortButton.current){
+      e.preventDefault();setSubmenu(true);
+    }else if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      const selector=submenu?'#effort-menu button':'.picker-scroll button';
+      const buttons=Array.from(panel.current!.querySelectorAll<HTMLButtonElement>(selector));
+      if(!buttons.length)return;
+      e.preventDefault();
+      const index=buttons.indexOf(document.activeElement as HTMLButtonElement);
+      const next=index<0?(e.key==='ArrowDown'?0:buttons.length-1):(index+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length;
       buttons[next].focus();
     }
-  }}>
-    <button ref={trigger} id="account" type="button" title={label} className="account-picker-trigger" aria-haspopup="dialog" aria-expanded={open} aria-controls={open?'account-picker-panel':undefined} disabled={disabled} onClick={()=>setOpen(!open)}>
-      {selected&&<img src={'./providers/'+(selected.provider==='antigravity'?'google':'openai')+'.svg'} alt=""/>}<span>{label}</span><DisclosureChevron className="account-chevron" expanded={open}/>
+  }
+  const manage=()=>{dismiss();onManage();};
+  return <div className="account-picker" onKeyDown={key}>
+    <button ref={trigger} id="account" type="button" title={title+' (Ctrl+Shift+M)'} aria-label={title}
+      className="account-picker-trigger" aria-haspopup="dialog" aria-expanded={open} aria-keyshortcuts="Control+Shift+M"
+      aria-controls={open?'account-picker-panel':undefined} disabled={disabled} onClick={()=>open?dismiss():setOpen(true)}>
+      {selected?icon(selected):<svg {...stroke}><path d="M12 3v4M8 12v2m8-2v2M3 12H1m22 0h-2"/><rect x="3" y="7" width="18" height="13" rx="4"/></svg>}
+      {selected&&peers.length>1&&<b className="account-number" aria-hidden="true">{peers.indexOf(selected)+1}</b>}
+      <span>{label}</span>{current&&effort&&<small>{effortName(effort)}</small>}
+      {selected&&<span className="sr-only">{selected.name}</span>}
     </button>
-    {open&&<div className="account-picker-panel" id="account-picker-panel" role="dialog" aria-label="Account and model">
-      {automatic&&<button type="button" onClick={()=>choose('')}>Use automatic selection</button>}
-      <label className="sr-only" htmlFor="account-search">Search accounts and models</label><input ref={search} id="account-search" type="search" placeholder="Search accounts and models…" value={query} onChange={event=>setQuery(event.target.value)}/>
-      <div className="account-picker-options" role={filtered.length?"listbox":"group"} aria-label="Connected accounts">{(['codex','antigravity'] as const).map(provider=>{
-        const accounts=filtered.filter(item=>(item.provider||'codex')===provider);
-        return accounts.length?<div role="group" aria-label={provider==='codex'?'ChatGPT through Codex':'Google through Antigravity'} key={provider}><h3 aria-hidden="true">{provider==='codex'?'ChatGPT · Codex':'Google · Antigravity'}</h3>{accounts.map(item=><button type="button" role="option" aria-selected={value===item.id} data-profile={item.id} key={item.id} onClick={()=>choose(item.id)}>
-          <img src={'./providers/'+(provider==='antigravity'?'google':'openai')+'.svg'} alt=""/><span><strong>{item.name}</strong></span><span aria-hidden="true">{value===item.id?'✓':''}</span>
-        </button>)}</div>:null;
-      })}</div>
-      {!!profiles.length&&!filtered.length&&!visibleModels.length&&<p>No matches</p>}
-      {!!visibleModels.length&&<div className="model-options">
-        <label htmlFor="provider-model">Model</label><select id="provider-model" value={model} onChange={event=>onModel?.(event.target.value)}>
-          <option value="">Provider default</option>{visibleModels.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
-        </select>
-        {!!efforts.length&&<><label htmlFor="provider-effort">Effort</label><select id="provider-effort" value={effort} onChange={event=>onEffort?.(event.target.value)}>
-          <option value="">Default</option>{efforts.map(item=><option key={item} value={item}>{item}</option>)}
-        </select></>}
+    {open&&<div ref={panel} popover="manual" className="account-picker-panel" id="account-picker-panel" role="dialog" aria-label="Account and model">
+      <div className="picker-scroll" onFocus={()=>setSubmenu(false)}>
+        <label className="picker-search">
+          <svg {...stroke}><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <input ref={search} id="account-search" type="search" aria-label="Search agents and models" placeholder="Search agents and models" value={query} onChange={e=>setQuery(e.target.value)}/>
+        </label>
+        {!!profiles.length&&<div className="picker-agents">
+          <div className="account-picker-options" data-expanded={!!term||!selected||!models.length} role={accounts.length?'listbox':'group'} aria-label="Connected accounts">
+            {accounts.map(item=>{
+              const name=provider(item)+' · '+item.name;
+              const group=profiles.filter(p=>provider(p)===provider(item));
+              return <button type="button" key={item.id} title={name} aria-label={name} role="option" aria-selected={value===item.id} data-profile={item.id} onClick={()=>chooseAccount(item.id)}>
+                {icon(item)}
+                {group.length>1&&<small aria-hidden="true">{group.indexOf(item)+1}</small>}
+                <strong>{item.name}</strong>
+                {value===item.id&&check}
+              </button>;
+            })}
+          </div>
+          <button type="button" title="Manage accounts" aria-label="Manage accounts" onClick={manage}>
+            <svg {...stroke}><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>
+          </button>
+        </div>}
+        {!profiles.length&&<button type="button" onClick={manage}>Connect an account</button>}
+        {automatic&&<button type="button" aria-pressed={!value} onClick={()=>chooseAccount('')}>Use automatic selection{!value&&check}</button>}
+        {!accounts.length&&!matches.length&&!!profiles.length&&<p role="status">No matches</p>}
+        {!!matches.length&&<div id="provider-model" role="group" aria-label="Models">
+          {!term&&<button type="button" aria-pressed={!model} onClick={()=>chooseModel('')}>Provider default{!model&&check}</button>}
+          {matches.map(item=><button type="button" data-model={item.id} key={item.id} title={item.name} aria-pressed={item.id===model} onClick={()=>chooseModel(item.id)}>
+            <span>{item.name}</span>{model===item.id&&check}
+          </button>)}
+        </div>}
+        {!term&&!!current?.efforts.length&&<div className="picker-rule"><button ref={effortButton} id="provider-effort" type="button" aria-expanded={submenu} aria-controls={submenu?'effort-menu':undefined} onClick={()=>setSubmenu(!submenu)}>
+          Effort<small>{effortName(effort)}</small><svg {...stroke}><path d="m9 6 6 6-6 6"/></svg>
+        </button></div>}
+        {!term&&selected&&!!models.length&&<div className="picker-rule"><button type="button" title={selected.name} onClick={manage}>
+          <svg {...stroke}><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg>
+          <span>{selected.name}</span>
+        </button></div>}
+      </div>
+      {submenu&&current&&<div id="effort-menu" role="group" aria-label="Reasoning effort">
+        {['',...current.efforts].map(id=><button key={id} type="button" data-effort={id} aria-pressed={effort===id} onClick={()=>{onEffort?.(id);dismiss();}}>
+          {effortName(id)}{effort===id&&check}
+        </button>)}
       </div>}
-      <footer><button type="button" onClick={()=>{setOpen(false);onManage();}}>{profiles.length?'Manage accounts':'Connect an account'}</button></footer>
     </div>}
   </div>;
 }

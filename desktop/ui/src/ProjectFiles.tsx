@@ -62,15 +62,16 @@ export function ProjectFiles({conversation,repo,recipient,disabled,onOpen}:Props
          {packages.filter(p=>p.root!=='.').map(p=><option key={p.root} value={p.root}>{p.root} · {p.stacks.join(', ')}</option>)}
        </select>
      </label>}
-     <p className="summary-caption">{repo.discussionOnly?'Browse and discuss only. Open a smaller folder for changes.':
-       repo.empty?'Describe a new app in Chat to start.':
-       !repo.checks.length?'Browse and discuss files. Add a Node, Python or Go test for Auto repairs.':
-       'File filters only affect browsing. Choose execution scope in Context.'}</p>
-     <label htmlFor="workspace-file-search">Find a file<input id="workspace-file-search" type="search" value={query}
-       onChange={e=>{setQuery(e.target.value);setLimit(100);}} placeholder="Name or path…"/></label>
+     <p className="summary-caption">{repo.discussionOnly?'Read only. Open a smaller folder to edit.':
+       repo.empty?'Describe your app in Chat.':
+       !repo.checks.length?'Auto repairs need a Node, Python or Go test.':
+       'Choose files to share in Context.'}</p>
+     <label htmlFor="workspace-file-search"><span className="sr-only">Find a file</span><input id="workspace-file-search" type="search" value={query}
+       onChange={e=>{setQuery(e.target.value);setLimit(100);}} placeholder="Find a file or path"/></label>
      <p className="summary-caption" role="status">{matches.length} {matches.length===1?'file':'files'} · {available} {available===1?'check':'checks'} · {inventory.omitted} excluded</p>
      <div className="workspace-file-list" role="region" aria-label="Local project files" tabIndex={0}>
        {matches.slice(0,limit).map(path=><button className="summary-file" type="button" disabled={disabled} key={path} title={path} onClick={()=>onOpen(path)}>
+         <svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v5h5M8 13h8M8 17h5"/></svg>
          <span>{path}</span>{checks.has(path)&&<small>Check</small>}{approved.has(path)&&<small>Approved</small>}
        </button>)}
      </div>

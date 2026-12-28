@@ -50,19 +50,43 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await wait('document.querySelector(".project-group nav button:enabled")');
    await wait('document.activeElement.id==="composer"&&document.querySelector(".app").dataset.home==="true"');
    assert.equal(await ev('document.querySelector("#workspace-inspector").inert'),true);
+   await ev(readFileSync(setupSmoke.axePath,'utf8')+';true');
+   const auditPage=()=>ev('axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21aa"]}}).then(r=>({violations:r.violations.map(v=>({id:v.id,targets:v.nodes.map(node=>node.target)})),incomplete:r.incomplete.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))}))');
+   async function settingsShot(name){
+     await shot(name);
+     const audit=await auditPage();
+     audits.push({name,...audit});
+     assert.deepEqual(audit.violations,[]);
+   }
    await ev('document.documentElement.dataset.theme="dark";true');await shot('home-dark');
+   await ev('document.querySelector(".rail-footer button[aria-label=Settings]").click();true');
+   await wait('document.querySelector(".settings-page[open] #color-theme")');
+   await settingsShot('general');
+   await click('Agents');await wait('document.querySelector("#account-tab-codex")');
+   await settingsShot('agents');await click('Dictation');await settingsShot('dictation');
+   await click('Shortcuts');await settingsShot('shortcuts');
+   await click('General');
+   await ev('const theme=document.querySelector("#color-theme");theme.value="light";theme.dispatchEvent(new Event("change",{bubbles:true}));true');
+   await wait('document.documentElement.dataset.theme==="light"');await settingsShot('settings-light');
+   await ev('document.querySelector(".settings-back").click();true');await wait('!document.querySelector("dialog[open]")');
+   phases.push('settings navigation, agents, dictation, shortcuts and theme');
    await ev('document.documentElement.dataset.theme="light";true');await shot('home-light');
    wc.setZoomFactor(2);await delay(250);
-   assert.ok(await ev('["#composer",".send-button",".composer-context button"].every(selector=>{const r=document.querySelector(selector).getBoundingClientRect();return r.width>0&&r.top>=0&&r.bottom<=innerHeight&&r.right<=innerWidth})'));
+   assert.ok(await ev('["#composer",".send-button",".project-origin button"].every(selector=>{const r=document.querySelector(selector).getBoundingClientRect();return r.width>0&&r.top>=0&&r.bottom<=innerHeight&&r.right<=innerWidth})'));
    await shot('home-zoom');wc.setZoomFactor(1);await delay(250);
-   await ev('document.documentElement.dataset.theme="dark";document.querySelector(".voice-open").click();true');
+   await ev('document.querySelector(".rail-footer button[aria-label=Settings]").click();true');
+   await wait('document.querySelector("#color-theme")');
+   await ev('document.querySelector("#color-theme").value="dark";document.querySelector("#color-theme").dispatchEvent(new Event("change",{bubbles:true}));true');
+   await wait('document.documentElement.dataset.theme==="dark"');
+   key('Escape');await wait('!document.querySelector("dialog[open]")');
+   await ev('document.querySelector(".voice-open").click();true');
    await wait('document.querySelector("#composer").value==='+JSON.stringify(transcript));
-   await click('Choose a project');await click('Open a local folder');
+   await click('Standalone session');await click('New project');await click('Open a local folder');
    await wait('document.querySelector("dialog[open] .project-choices button:enabled")');
    assert.equal(picks,1);
    assert.equal(await ev('document.querySelector("#composer").value'),transcript);
    key('Escape');await wait('!document.querySelector("dialog[open]")');
-   await click('Choose a project');await shot('project-picker');await click('Open a local folder');
+   await click('Standalone session');await click('New project');await shot('project-picker');await click('Open a local folder');
    await wait('document.activeElement.id==="composer"&&!document.querySelector("#composer").disabled&&document.querySelector(".app").dataset.home==="false"');
    const row=conversations.rows.find(item=>item.project===setupSmoke.project);
    assert.ok(row);const id=row.id;
@@ -147,7 +171,6 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    phases.push(theme+' · 96 rapid panel toggles retain the composer and final rail state');
    }
 
-   await ev(readFileSync(setupSmoke.axePath,'utf8')+';true');
    wc.debugger.attach('1.3');
    try{
      await wc.debugger.sendCommand('Accessibility.enable');
@@ -165,7 +188,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
          await ev('document.querySelector("[aria-controls=project-sidebar]").click();true');
        }
        assert.equal(await ev('(()=>{const r=document.querySelector(".send-button").getBoundingClientRect();return r.width>0&&r.bottom<=innerHeight+1&&r.right<=innerWidth+1})()'),true);
-       const audit=await ev('axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21aa"]}}).then(r=>({violations:r.violations.map(v=>({id:v.id,targets:v.nodes.map(node=>node.target)})),incomplete:r.incomplete.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))}))');
+       const audit=await auditPage();
        assert.deepEqual(audit.violations,[]);
        const {nodes}=await wc.debugger.sendCommand('Accessibility.getFullAXTree');
        for(const name of ['Message Rivytt','Dictate request','Send message'])assert.ok(nodes.some(node=>!node.ignored&&node.name?.value===name),name);
@@ -206,9 +229,9 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await assert.rejects(command('dev',{id:standalone.id,version:1,op:'status'}),/Open a project/);
    await shot('standalone');
    phases.push('home Send delivers once to standalone chat with project tools blocked');
-   await home();await click('Choose a project');await click('Open a Git repository');
+   await home();await click('Standalone session');await click('New project');await click('Open a Git repository');
    await wait('document.querySelector(".project-picker").textContent.trim()==="git-demo"&&!document.querySelector("#composer").disabled');
-   await home();await click('Choose a project');await click('Start a new folder');
+   await home();await click('Standalone session');await click('New project');await click('Start a new folder');
    await wait('document.querySelector(".project-picker").textContent.trim()==="created-demo"&&!document.querySelector("#composer").disabled');
    assert.deepEqual(readdirSync(setupSmoke.create),[]);
    phases.push('Git repository and new empty folder');

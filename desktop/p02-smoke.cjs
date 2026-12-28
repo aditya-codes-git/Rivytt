@@ -43,13 +43,17 @@ module.exports=async({window,smokeFile,setupSmoke,conversations,app,chatHosts})=
    phases.push('late-options-discarded-old-account-retired');
    await choose('codex');
   }
+  await press('M',['control','shift']);
+  await wait('document.querySelector("#provider-model [data-model=fixture-model]")');
+  await evaluate('document.querySelector("[data-model=fixture-model]").click();true');
+  await wait('document.activeElement.id==="account"');
   await evaluate('document.querySelector("#account").click();true');
-  await wait('document.querySelector("#provider-model option[value=fixture-model]")');
-  await evaluate('document.querySelector("#provider-model").value="fixture-model";document.querySelector("#provider-model").dispatchEvent(new Event("change",{bubbles:true}));true');await wait('!document.querySelector("#provider-effort").disabled');
-  await evaluate('document.querySelector("#provider-effort").value="high";document.querySelector("#provider-effort").dispatchEvent(new Event("change",{bubbles:true}));true');
-  await wait('document.querySelector("#account").textContent.includes("high")');
+  await wait('document.querySelector("#provider-effort")');
+  await evaluate('document.querySelector("#provider-effort").click();true');
+  await wait('document.querySelector("#effort-menu [data-effort=high]")');
   await capture('model-picker');
-  await evaluate('document.querySelector("#account-search").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));true');
+  await evaluate('document.querySelector("[data-effort=high]").click();true');
+  await wait('document.querySelector("#account").textContent.includes("High")&&!document.querySelector("#account-picker-panel")');
   if(setupSmoke.race){
    await fill('Interrupt identity verification');await wait('document.querySelector(".working-note")?.textContent.includes("Checking selected account")');
    await capture('identity-check');const stopStarted=performance.now();await click('Stop response');await wait('!document.querySelector("#composer").disabled');shutdownSamples.push(performance.now()-stopStarted);
@@ -125,7 +129,7 @@ module.exports=async({window,smokeFile,setupSmoke,conversations,app,chatHosts})=
     await audit('home');
     await choose('codex');
     await evaluate('document.querySelector("#account").click();true');
-    await wait('document.activeElement.id==="account-search"&&document.querySelector("#provider-model option[value=fixture-model]")');
+    await wait('document.activeElement.id==="account-search"&&document.querySelector("#provider-model [data-model=fixture-model]")');
     await window.webContents.insertText('fixture-model');
     await wait('!document.querySelector(".account-picker-panel [role=option]")');
     await press('Return');

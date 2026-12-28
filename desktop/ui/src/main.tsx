@@ -16,7 +16,9 @@ import {plannedFiles} from './task-view';
 import { DependencyMap } from './DependencyMap';
 import { runTitle, runGuidance } from './run-state';
 import { SourceControl } from './SourceControl';
-import { Accounts } from './Accounts';
+import {SettingsPage} from './SettingsPage';
+import {Flyout} from './Flyout';
+import './desktop-shell.css';
 import { AccountPicker } from './AccountPicker';
 import { MessageView } from './MessageView';
 import {ContextSelection} from './ContextSelection';
@@ -32,7 +34,7 @@ const api: Desktop = window.rivyttDesktop;
 const compactNavigation = window.matchMedia('(max-width: 900px)');
 const overlayInspector = window.matchMedia('(max-width: 1240px)');
 document.documentElement.dataset.theme=localStorage.getItem('rivytt-theme')==='light'?'light':'dark';
-import {AutoGoal,ProjectPermission,goalCall,type Submission} from './AutoGoal';
+import {AutoGoal,goalCall,type Submission} from './AutoGoal';
 import {DevPreview} from './DevPreview';
 const AdvancedWorkspace=React.lazy(()=>import('./AdvancedWorkspace').then(m=>({default:m.AdvancedWorkspace})));
 const TaskTerminal=React.lazy(()=>import('./TaskTerminal').then(m=>({default:m.TaskTerminal})));
@@ -47,9 +49,14 @@ const paths:Record<string,string> = {
   plus:'M12 5v14M5 12h14', chat:'M4 4h16v12H9l-5 4V4Z', folder:'M3 6h7l2 2h9v12H3V6Z',
   agent:'M8 4h8v4h4v12H4V8h4V4Zm0 9h.01M16 13h.01M8 17h8', file:'M6 3h8l4 4v14H6V3Zm8 0v5h4M9 12h6M9 16h6',
   check:'m5 12 4 4L19 6', settings:'M4 7h16M4 17h16M8 4v6M16 14v6', close:'m6 6 12 12M6 18 18 6',
-  send:'m4 4 17 8-17 8 4-8-4-8Zm4 8h13', chevron:'m9 6 6 6-6 6', branches:'M6 3v12a3 3 0 0 0 3 3h9M15 15l3 3-3 3M6 9h9a3 3 0 0 0 3-3V3',
+  send:'M12 20V4m-7 7 7-7 7 7',
+  bell:'M18 9a6 6 0 0 0-12 0c0 5-2 6-3 8h18c-1-2-3-3-3-8M10 20q2 3 4 0',
+  dial:'M4 18a10 10 0 1 1 16 0M12 14l5-6M11 15a1 1 0 1 0 2 0 1 1 0 1 0-2 0',
+  clock:'M17 5a9 9 0 1 0 3 11M12 7v5l3 2M20 2v6M17 5h6',
+  shield:'M12 3 4 6v5q0 6 8 10 8-4 8-10V6ZM9 12l2 2 4-5',
+  gear:'M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5L7 6l2-1ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0', chevron:'m9 6 6 6-6 6', branches:'M6 3v12a3 3 0 0 0 3 3h9M15 15l3 3-3 3M6 9h9a3 3 0 0 0 3-3V3',
   pause:'M8 5v14M16 5v14', play:'m8 4 12 8-12 8V4Z', stop:'M6 6h12v12H6V6Z', history:'M4 4v6h6M4 10a8 8 0 1 1 0 5M12 7v5l3 2',
-  panel:'M3 4h18v16H3V4Zm12 0v16', expand:'m8 3-5 5M3 3h5M3 3v5m13 13 5-5M21 21h-5M21 21v-5', warning:'m12 3 10 18H2L12 3Zm0 6v5m0 3v.01',
+  panel:'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM10 4v16', expand:'m8 3-5 5M3 3h5M3 3v5m13 13 5-5M21 21h-5M21 21v-5', warning:'m12 3 10 18H2L12 3Zm0 6v5m0 3v.01',
 };
 function Icon({name,size=20}:{name:string;size?:number}) { return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name] || paths.file}/></svg>; }
 function Button({icon,children,...props}:React.ButtonHTMLAttributes<HTMLButtonElement>&{icon?:string}) {return <button type="button" title={typeof children==='string'?children:props['aria-label']} aria-label={typeof children==='string'?children:undefined} {...props}>{icon && <Icon name={icon}/>} {children!==undefined&&<span className="button-label">{children}</span>}</button>;}
@@ -63,6 +70,7 @@ function App() {
   const [conversation,setConversationState] = useState<Conversation|null>(null), [repo,setRepo] = useState<Repository|null>(null), [run,setRun] = useState<Run|null>(null);
   const [selection,setSelection] = useState<Selection>(emptySelection), [text,setText] = useState(()=>localStorage.getItem('rivytt-home-draft')||''), [mode,setMode] = useState<SendCommand['mode']>('ask'), [profile,setProfile] = useState('');
   const homeDraft=useRef(text);
+  const [help,setHelp]=useState(false);
   const [projectPicker,setProjectPicker]=useState<'browse'|'send'|null>(null);
   const [autoTask,setAutoTask]=useState(''),[goalRefresh,setGoalRefresh]=useState(0);
   const auto=autoTask===(conversation?.id??'home')&&!conversation?.importedScheduler&&!conversation?.standalone;
@@ -309,12 +317,12 @@ function App() {
     ++taskLoad.current;
     selected.current=null;handoff.current='';
     setConversation(null);setRepo(null);setRun(null);setNotice('');setAutoTask('');setMode('ask');
-    setInspector(false);setCenterView('Chat');setNavigationOpen(false);setSidebarView('projects');
+    setInspector(false);setCenterView('Chat');setNavigationOpen(false);setSidebarView('projects');localStorage.removeItem('rivytt-resume-workspace');
     markContextDirty(false);setText(homeDraft.current);
     requestAnimationFrame(()=>document.getElementById('composer')?.focus());
   }
   async function newTask(from?:string,kind?:ProjectKind,resume=false){
-    const draft=!conversation||conversation.standalone&&kind&&kind!=='standalone'?text:'';
+    const draft=!conversation||conversation.standalone&&kind!=='standalone'?text:'';
     await job('Opening task…',async()=>{const result=await call<{conversation:Conversation;repository:Repository|null}|null>('new',{from,kind});if(!result)return;
     if(conversation&&selected.current===conversation.id)rememberView(conversation.id);
     const id=result.conversation.id;
@@ -585,12 +593,40 @@ function App() {
     return()=>{active=false;};
   },[conversation?.id,centerView]);
   const checksPanel=<><h2 id="checks-heading" tabIndex={-1}>Independent checks</h2>{!!unknown.length&&<section role="status"><h3>Recovery · inspect before retrying</h3><p>These operations have no confirmed outcome. Check your files and run history. Rivytt will not retry them automatically.</p>{unknown.map((item,i)=><p key={i}>{item.action} · {new Date(item.at).toLocaleString()}</p>)}</section>}{conversation&&repo&&<PrivateCheck last={conversation.lastCheck} key={conversation.id} id={conversation.id} files={repo.files} checks={repo.checks}/>}{run?.attempts.map(attempt=><section className="check-result" key={attempt.id}><h3>{attempt.task}</h3>{attempt.checks?.map(check=><p key={check.id}><span className={`badge ${check.status}`}>{label(check.status)}</span> {check.id}{check.reason&&` · ${check.reason}`}</p>)}</section>)}{run?.git?.candidate&&<Button onClick={()=>void job('Verifying integration evidence…',async()=>{const id=conversation!.id,evidence=await call('gate',{id});if(selected.current===id)setGate(evidence);})}>Inspect integration evidence</Button>}{gate!==undefined&&<pre>{JSON.stringify(gate,null,2)}</pre>}{!run&&!repo?.checks.length&&<Empty icon="check" title="Evidence appears after execution" text="A plan is not proof. Independent checks and review receipts are shown here when recorded."/>}</>;
-  return <div className="app" data-home={!conversation&&centerView==='Chat'} data-view={centerView} data-navigation-open={compact&&navigationOpen} style={{'--saved-nav-width':navigationWidth+'px','--saved-detail-width':detailsWidth+'px'} as React.CSSProperties} data-resizing={resizing} data-wide={wide} data-inspector={inspector} data-sidebar-collapsed={sidebarCollapsed} data-sidebar-view={sidebarView}>
+  const localTask=conversation&&!conversation.importedScheduler&&!conversation.standalone;
+  const recentProjects=Array.from(new Map(list.filter(item=>item.projectPath).map(item=>[item.projectKey,item])).values()).slice(0,6);
+  function openSource(){setSidebarView('source');setSidebarCollapsed(false);setNavigationOpen(false);if(compact)setInspector(false);}
+  function openSearch(){setPalette(true);setNavigationOpen(false);}
+  function createTask(){if(localTask)void newTask(conversation.id);else openHome();}
+  const selectedProfile=profiles.find(p=>p.id===profile);
+  return <div className="app" data-home={!conversation&&centerView==='Chat'} data-view={centerView} data-navigation-open={compact&&navigationOpen} style={{'--saved-nav-width':navigationWidth+'px','--saved-detail-width':detailsWidth+'px'} as React.CSSProperties} data-resizing={resizing} data-wide={wide} data-inspector={inspector} data-rail={compact?!navigationOpen:sidebarCollapsed} data-sidebar-collapsed={sidebarCollapsed} data-sidebar-view={sidebarView}>
     <a className="skip" href="#composer">Skip to message</a>
-    <header className="topbar"><div className="top-actions"><Button className="icon-only" icon="panel" aria-label={(compact?navigationOpen:!sidebarCollapsed)?'Collapse sidebar':'Expand sidebar'} aria-expanded={compact?navigationOpen:!sidebarCollapsed} aria-controls="project-sidebar" onClick={toggleNavigation}/><Button className="icon-only" icon="back" aria-label="Previous task" disabled={working||history.current.at<=0} onClick={()=>void moveHistory(-1)}/><Button className="icon-only" icon="forward" aria-label="Next task" disabled={working||history.current.at>=history.current.ids.length-1} onClick={()=>void moveHistory(1)}/></div><Button className="icon-only" icon="menu" aria-label="Application menu" onClick={()=>void job('Opening menu…',()=>api.applicationMenu())}/><Button icon="search" className="icon-only" aria-label="Commands and tasks" title="Commands and tasks (Ctrl+P)" onClick={()=>setPalette(true)}/><div className="topbar-spacer"/><Button className="icon-only" icon="panel" hidden={!conversation||conversation.standalone||centerView==='Board'} aria-label={inspector?'Hide inspector':'Show inspector'} aria-expanded={inspector} aria-controls="workspace-inspector" onClick={()=>{setNavigationOpen(false);if(compact)setSidebarView('projects');setInspector(previous=>!previous);}}/></header>
+    <header className="topbar"><div className="top-actions"><Button className="icon-only" icon="panel" aria-label={(compact?navigationOpen:!sidebarCollapsed)?'Collapse sidebar':'Expand sidebar'} aria-expanded={compact?navigationOpen:!sidebarCollapsed} aria-controls="project-sidebar" onClick={toggleNavigation}/><Button className="icon-only" icon="back" aria-label="Previous task" disabled={working||history.current.at<=0} onClick={()=>void moveHistory(-1)}/><Button className="icon-only" icon="forward" aria-label="Next task" disabled={working||history.current.at>=history.current.ids.length-1} onClick={()=>void moveHistory(1)}/></div>
+      <Flyout label="View" trigger="View" align="below">
+        <Button icon="search" onClick={openSearch}>Search</Button>
+        <Button icon="board" onClick={()=>openCenter('Board')}>Task board</Button>
+        <Button icon="branches" onClick={openSource}>Source Control</Button>
+        <Button icon="gear" onClick={()=>setModal('settings')}>Settings</Button>
+        <Button icon="menu" onClick={()=>void job('Opening menu…',()=>api.applicationMenu())}>Application menu</Button>
+      </Flyout>
+      <Flyout label="Help" trigger="Help" align="below">
+        <Button onClick={()=>setHelp(true)}>Quick guide</Button>
+        <Button onClick={()=>void dictate('settings')}>Voice setup</Button>
+        <Button onClick={()=>setModal('accounts')}>Manage accounts</Button>
+      </Flyout>
+      <div className="topbar-spacer"/><Button className="icon-only" icon="panel" hidden={!conversation||conversation.standalone||centerView==='Board'} aria-label={inspector?'Hide inspector':'Show inspector'} aria-expanded={inspector} aria-controls="workspace-inspector" onClick={()=>{setNavigationOpen(false);if(compact)setSidebarView('projects');setInspector(previous=>!previous);}}/></header>
     <aside id="project-sidebar" className="sidebar" aria-label="Projects and conversations"><button className="wordmark home-link" type="button" onClick={openHome} disabled={working} aria-label="Rivytt home"><img src="./rivytt-glass.png" alt=""/><span>Rivytt</span></button>
-      <div className="sidebar-switcher"><Button icon="chat" aria-pressed={sidebarView==='projects'} onClick={()=>setSidebarView('projects')}>Projects</Button><Button icon="branches" aria-pressed={sidebarView==='source'} onClick={()=>{setSidebarView('source');setSidebarCollapsed(false);setNavigationOpen(false);if(compact)setInspector(false);}}>Source Control</Button></div>
-      {sidebarView==='projects'&&<div className="sidebar-search"><Icon name="search" size={16}/><label className="sr-only" htmlFor="task-search">Find projects and tasks</label><input id="task-search" type="search" placeholder="Search tasks" value={taskQuery} onChange={event=>setTaskQuery(event.target.value)}/></div>}
+      {sidebarView==='projects'?<nav className="rail-actions" aria-label="Workspace navigation">
+        <div className="rail-find">
+          <Icon name="search" size={16}/>
+          <input aria-label="Find projects and tasks" id="task-search" type="search" placeholder="Search" value={taskQuery} onChange={event=>setTaskQuery(event.target.value)} onKeyDown={event=>{if(event.key==='Escape'){setTaskQuery('');event.stopPropagation();}}}/>
+          <button type="button" className="rail-search" aria-label="Commands and tasks" title="Commands and tasks (Ctrl+P)" onClick={openSearch}>Ctrl+P</button>
+        </div>
+        <Button icon="search" className="mini-search" onClick={openSearch}>Search</Button>
+        <Button icon="board" aria-pressed={centerView==='Board'} onClick={()=>openCenter(centerView==='Board'?'Chat':'Board')}>Task board</Button>
+        {localTask&&<Button icon="clock" onClick={()=>setModal('automations')}>Automations</Button>}
+        <Button icon="branches" onClick={openSource}>Source Control</Button>
+      </nav>:<Button icon="back" className="rail-back" onClick={()=>setSidebarView('projects')}>Projects</Button>}
       {sidebarView==='source'?<SourceControl issue={conversation?.githubLink?.issue} watch={conversation?.githubWatch} route={(value,owner,automatic)=>{
         if(owner&&!profiles.some(p=>p.id===owner)){setNotice('The assigned account is disconnected. Reconnect it before routing this issue.');setModal('accounts');return;}
         if(text.length+value.length+1>4096){setNotice('Save or shorten the current draft before adding this issue.');return;}
@@ -601,17 +637,31 @@ function App() {
           localStorage.setItem('rivytt-account:'+conversation.id,owner);
           refreshPin(v=>v+1);
         }
-        if(owner)setProfile(owner);setText(old=>[old,value].filter(Boolean).join('\n'));document.getElementById('composer')?.focus()}} key={conversation?.id||'empty'} id={conversation?.importedScheduler||conversation?.standalone?undefined:conversation?.id} disabled={Boolean(loading||conversation?.busy)} onBusy={setSourceWorking} onChanged={refreshAfterGit}/>:<><Button icon="plus" className="new-task" onClick={()=>conversation&&!conversation.importedScheduler&&!conversation.standalone?void newTask(conversation.id):openHome()} disabled={working}>New task</Button>
-      <div className="projects-heading"><span>Projects</span><Button className="icon-only" icon="plus" aria-label="Choose project" disabled={working} onClick={()=>setProjectPicker('browse')}/></div><ProjectNavigation search={taskQuery} pins={pins} resume={boardItems.find(item=>item.id===history.current.ids[history.current.at-1])}
-        onSearch={()=>setPalette(true)} onBlocker={id=>void job('Opening task…',()=>openBlocker(id))} items={[...boardItems].sort((a,b)=>Number(pins.includes(b.id))-Number(pins.includes(a.id)))} current={conversation?.id} disabled={working} onOpen={id=>void job('Opening task…',()=>load(id))}/>
-</>}
-      <div className="sidebar-bottom"><Button icon="agent" onClick={()=>setModal('accounts')}>{profiles.length?`${profiles.length} connected account${profiles.length===1?'':'s'}`:'Connect accounts'}</Button><Button icon="history" onClick={()=>setModal('history')}>Existing runs</Button><Button icon="settings" onClick={()=>setModal('settings')}>Settings</Button></div></aside>
-    <span className="sr-only" role="status">{needs>0?`${needs} ${needs===1?'task needs':'tasks need'} attention. Open Needs you in the project sidebar.`:''}</span>
+        if(owner)setProfile(owner);setText(old=>[old,value].filter(Boolean).join('\n'));document.getElementById('composer')?.focus()}} key={conversation?.id||'empty'} id={conversation?.importedScheduler||conversation?.standalone?undefined:conversation?.id} disabled={Boolean(loading||conversation?.busy)} onBusy={setSourceWorking} onChanged={refreshAfterGit}/>:<ProjectNavigation search={taskQuery} pins={pins}
+        onNew={createTask} onProject={()=>setProjectPicker('browse')}
+        items={boardItems} current={conversation?.id} disabled={working} onOpen={id=>void job('Opening task…',()=>load(id))}/>}
+      <div className="rail-footer">
+        <button className="profile-avatar" aria-label="Accounts" title={selectedProfile?.name||'Accounts'} onClick={()=>setModal('accounts')}>
+          {selectedProfile?selectedProfile.name.trim().slice(0,1).toUpperCase():<Icon name="agent" size={14}/>}
+        </button>
+        <Button className="icon-only" icon="history" onClick={()=>setModal('history')} aria-label="Existing runs"/>
+        <Button className="icon-only" icon="gear" onClick={()=>setModal('settings')} aria-label="Settings"/>
+      </div>
+    </aside>
+    <span className="sr-only" role="status">{needs>0?`${needs} ${needs===1?'task needs':'tasks need'} attention. Open Notifications to review.`:''}</span>
     {!sidebarCollapsed&&<PaneResizer side="navigation" minWidth={sidebarView==='source'?290:200} value={sidebarView==='source'?Math.max(290,navigationWidth):navigationWidth} onChange={setNavigationWidth} onResizing={setResizing}/>}
     {inspector&&centerView!=='Board'&&<PaneResizer side="details" value={detailsWidth} onChange={setDetailsWidth} onResizing={setResizing}/>}
     {((compact&&navigationOpen)||(inspector&&centerView!=='Board'))&&<div className="workspace-scrim" aria-hidden="true" onClick={()=>{setNavigationOpen(false);if(inspector)closeDetails();}}/>}
     <main className="conversation-panel" aria-label="Agent conversation" aria-busy={Boolean(loading)}>
-      <header className="conversation-head"><div className="task-breadcrumb"><Button className="project-picker" icon="folder" onClick={()=>setProjectPicker('browse')} disabled={working}>{conversation?.name||'Choose project'}</Button><span className="breadcrumb-divider">/</span><h1 title={conversation?.title}>{centerView==='Board'?'Task board':conversation?.title||'Your workspace'}</h1>{repo?.branch&&<span className="branch-label" title={repo.branch}><Icon name="branches" size={14}/>{repo.branch.replace(/^refs\/heads\//,'')}</span>}</div>{conversation&&!conversation.importedScheduler&&!conversation.standalone&&<Button onClick={()=>setQueueOpen(true)}>{conversation.busy&&latest?.delivery?'Queue correction':'Queue'}{conversation.queue?.length?' ('+conversation.queue.length+')':''}</Button>}<Button className="board-toggle" icon="board"  aria-pressed={centerView==='Board'} onClick={()=>{if(centerView==='Chat')chatScroll.current=scroller.current?.scrollTop||0;setCenterView(view=>view==='Board'?'Chat':'Board');}}>Board</Button></header>
+      {!conversation&&centerView==='Chat'&&<div className="home-tools">
+        <Flyout align="end" label={needs?'Notifications, '+needs+' need attention':'Notifications'} trigger={<><Icon name="bell" size={16}/>{needs>0&&<i/>}</>}>
+          <strong>Needs you</strong>
+          {needs===0&&<p>All caught up</p>}
+          {boardItems.filter(item=>boardState(item)==='attention').map(item=>
+            <button type="button" key={item.id} disabled={working} onClick={()=>void job('Opening task…',()=>openBlocker(item.id))}>{item.title}</button>)}
+        </Flyout>
+      </div>}
+      <header className="conversation-head"><div className="task-breadcrumb"><Button className="project-picker" icon="folder" onClick={()=>setProjectPicker('browse')} disabled={working}>{conversation?.name||'Choose project'}</Button><span className="breadcrumb-divider">/</span><h1 title={conversation?.title}>{centerView==='Board'?'Task board':conversation?.title||'Your workspace'}</h1>{repo?.branch&&<span className="branch-label" title={repo.branch}><Icon name="branches" size={14}/>{repo.branch.replace(/^refs\/heads\//,'')}</span>}</div>{centerView!=='Board'&&conversation&&!conversation.importedScheduler&&!conversation.standalone&&<Button onClick={()=>setQueueOpen(true)}>{conversation.busy&&latest?.delivery?'Queue correction':'Queue'}{conversation.queue?.length?' ('+conversation.queue.length+')':''}</Button>}<Button className="board-toggle" icon="board"  aria-pressed={centerView==='Board'} onClick={()=>{if(centerView==='Chat')chatScroll.current=scroller.current?.scrollTop||0;setCenterView(view=>view==='Board'?'Chat':'Board');}}>{centerView==='Board'?'Back':'Board'}</Button></header>
       <div className="main-tabs" hidden={centerView==='Board'||conversation?.standalone} role="tablist" aria-label="Task views">{(['Chat','Changes','Checks',...(conversation&&!conversation.importedScheduler&&!conversation.standalone?['Workspace']:[])] as const).map(value=>{
         const name=value as 'Chat'|'Changes'|'Checks'|'Workspace';
         return <button key={name} id={'main-tab-'+name} data-main-tab={name} role="tab" aria-controls={'main-panel-'+name}
@@ -690,19 +740,21 @@ function App() {
       {centerView==='Board'&&<TaskBoard items={boardItems} current={conversation?.id} disabled={working} onOpen={id=>void job('Opening task…',()=>openBlocker(id))}/>}
       {activity&&centerView==='Chat'&&<Button className="new-activity" onClick={()=>{nearBottom.current=true;scroller.current?.scrollTo({top:scroller.current.scrollHeight});setActivity(false);}}>New activity</Button>}
       <form hidden={centerView!=='Chat'} className="composer-area" onSubmit={event=>{event.preventDefault();void send();}}>
-        {!conversation&&<h1 className="prompt-title">What should we build?</h1>}
+        {!conversation&&<h1 className="prompt-title">What’s first up?</h1>}
         {auto&&conversation&&(optionsVisible||text.trim())&&<AutoGoal key={conversation.id} id={conversation.id} text={text} pin={autoPin} refresh={goalRefresh+pinVersion} disabled={working} showDetails={optionsVisible} notify={setNotice}/>}
         <div className="composer-shell">
           {conversation?.leadResume&&!conversation.hasRun&&!working&&<button type="button" className="mode-hint" disabled={!!text&&text!==conversation.leadResume.goal} onClick={()=>{if(conversation.leadResume!.auto){setAutoTask(conversation.id);localStorage.setItem('rivytt-auto:'+conversation.id,'on');}else setMode('split');setText(conversation.leadResume!.goal);document.getElementById('composer')?.focus()}}>{conversation.leadResume.auto?(conversation.plan?'Revise goal':'Resume goal'):'Resume split'} · {conversation.leadResume.verified}/{conversation.leadResume.total} verified</button>}
           {!auto&&hint&&hint.id!==mode&&!working&&<button className="mode-hint" type="button" onClick={()=>chooseMode(hint.id)}>Try {hint.name}</button>}
           {mode==='split'&&<div className="small"><label>Second worker <select value={partner} disabled={working} onChange={event=>setPartner(event.target.value)}><option value="">Same account · serial</option>{profiles.filter(p=>p.id!==profile).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label> One change per line. Use “After 1:” for a dependency.</div>}
           <label className="sr-only" htmlFor="composer">Message Rivytt</label>
-          <textarea id="composer" value={text} onChange={event=>setText(event.target.value)} placeholder={conversation?.standalone?'Ask a question…':'Describe what you want to build or fix…'} maxLength={4096} disabled={working} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();void send();}}}/>
+          <textarea id="composer" value={text} onChange={event=>setText(event.target.value)} placeholder={conversation?'Message Rivytt…':'Ask anything, or choose a project to start building'} maxLength={4096} disabled={working} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();void send();}}}/>
           <div className="composer-toolbar">
-            {conversation&&!conversation.standalone&&<Button icon="plus" className="icon-only" aria-label="Choose project context" disabled={working} onClick={()=>openPanel('Context')}/>}
-            <button type="button" className="voice-open" aria-label="Dictate request" title="Dictate request" disabled={working||dictating} onClick={()=>void dictate('open')}>
-              <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg>
-            </button>
+            {localTask?<Button icon="plus" className="icon-only" aria-label="Choose project context" disabled={working} onClick={()=>openPanel('Context')}/>:
+              <Flyout label="Add" trigger={<Icon name="plus" size={16}/>} disabled={working}>
+                <Button icon="folder" onClick={()=>setProjectPicker('browse')}>Choose a project</Button>
+                <Button icon="agent" onClick={()=>setModal('accounts')}>Manage accounts</Button>
+                <Button icon="settings" onClick={()=>void dictate('settings')}>Voice setup</Button>
+              </Flyout>}
             <AccountPicker profiles={profiles} automatic={auto} value={auto?autoPin:profile} disabled={working} onManage={()=>setModal('accounts')}
               models={!auto&&mode==='ask'&&connected?capabilities?.models:undefined} model={model} effort={effort} onModel={value=>{setModel(value);setEffort('');}} onEffort={value=>setEffort(value as SendCommand['effort'])}
               onChange={id=>{
@@ -713,25 +765,34 @@ function App() {
                 if(auto){refreshPin(v=>v+1);}else localStorage.setItem('rivytt-last-account',id);
                 if(profile!==id){setCapabilities(null);setModel('');setEffort('');setProfile(id);}
               }}/>
+            <span className="tool-spacer"/>
             {auto&&conversation&&<button type="button" className="task-options" aria-expanded={optionsVisible} disabled={working} onClick={()=>setOptionsTask(optionsVisible?'':conversation.id)}>{optionsVisible?'Hide options':'Auto options'}</button>}
             {!conversation?.standalone&&<div className="task-options-controls" hidden={!!conversation&&!optionsVisible}>
-              <label className="sr-only" htmlFor="mode">Request mode</label>
-              <select id="mode" value={auto?'auto':mode} onChange={event=>chooseMode(event.target.value as SendCommand['mode']|'auto')} disabled={working}>
-                {!conversation?.importedScheduler&&<option value="auto">Auto</option>}<option value="ask">Ask / discuss</option><option value="plan">Plan change</option>
+              <Icon name="shield" size={15}/><label className="sr-only" htmlFor="mode">Request mode</label>
+              <select title="Request mode · Review before sharing" id="mode" value={auto?'auto':mode} onChange={event=>chooseMode(event.target.value as SendCommand['mode']|'auto')} disabled={working}>
+                {!conversation?.importedScheduler&&<option value="auto">Auto</option>}<option value="ask">Ask</option><option value="plan">Plan change</option>
                 {repo&&<option value="node">{repo.empty?'Expense tracker · UI + API':'Locked Node project'}</option>}
                 {repo&&!repo.empty&&<><option value="repair">Fix failing test</option><option value="split">Split tasks</option></>}
                 {repo?.empty&&<><option value="build">Build browser app</option><option value="vite">Vite task list</option><option value="http">Node endpoint</option></>}
               </select>
             </div>}
-            <span className="composer-policy">{conversation?.standalone?'Chat only':conversation?.importedScheduler&&run?.localOnly?'Local only':'Review required'}</span>
+            {conversation?.importedScheduler&&run?.localOnly&&<span className="composer-policy">Local only</span>}
+            <button type="button" className="voice-open" aria-label="Dictate request" title="Dictate request" disabled={working||dictating} onClick={()=>void dictate('open')}>
+              <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg>
+            </button>
             {conversation?.busy&&conversation.turn?<Button className="stop-turn" icon="stop" disabled={conversation.turn.status==='stopping'} onClick={()=>void interrupt()}>{conversation.turn.status==='stopping'?'Stopping…':'Stop response'}</Button>:
               <button className="send-button" type="submit" title="Send message" disabled={working||dictating||!text.trim()||Boolean(conversation?.importedScheduler&&run?.localOnly)} aria-label="Send message"><Icon name="send"/></button>}
           </div>
         </div>
         <div className="composer-foot"><div className="composer-context">
-          {!conversation&&<Button icon="folder" onClick={()=>setProjectPicker('browse')} disabled={working}>Choose a project</Button>}
-          {conversation?.standalone&&<Button icon="folder" onClick={()=>setProjectPicker('browse')} disabled={working}>Choose a project</Button>}
-          <button type="button" disabled={working||dictating} onClick={()=>void dictate('settings')}>Voice setup</button>
+          {(!conversation||conversation.standalone)&&<Flyout className="project-origin" align="below" label="Choose a project" disabled={working}
+            trigger={<><Icon name="folder" size={14}/>Standalone session</>}>
+            {!conversation&&<Button icon="chat" onClick={()=>void newTask(undefined,'standalone')}>Start standalone chat</Button>}
+            {recentProjects.map(item=><button key={item.id} type="button" title={item.projectPath} onClick={()=>void newTask(item.id)}>
+              <Icon name="folder" size={15}/><span>{item.name}</span>
+            </button>)}
+            <Button icon="plus" onClick={()=>setProjectPicker('browse')}>New project</Button>
+          </Flyout>}
           {conversation&&!conversation.standalone&&optionsVisible&&<Button icon="file" disabled={working} onClick={()=>openPanel('Context')}>{contextReady?'Context approved':'Context'}</Button>}
           {conversation&&!auto&&mode==='ask'&&(capabilities||!connected)&&<details className="connection-note"><summary>Connection</summary><p>{connected&&capabilities?.transport==='codex-app-server'?'Connected Codex thread':capabilities?.reason||'Buffered replies'}</p>
             {conversation.turn&&!conversation.importedScheduler&&<Button disabled={working} onClick={()=>setResetFor(conversation.turn!.id)}>Reset chat thread</Button>}</details>}
@@ -798,8 +859,14 @@ function App() {
       correct={item=>{setQueueOpen(false);void send(false,item);}} key={conversation.id} current={conversation} blocked={working||!!text.trim()} close={()=>setQueueOpen(false)}
       update={setConversation} useText={value=>{setCenterView('Chat');setText(value);setQueueOpen(false);}}
       forked={async id=>{setQueueOpen(false);await job('Opening checkpoint…',async()=>{await refreshList();await load(id);});}}/>}
-    {projectPicker&&!modal&&<Modal title="Choose where to work" busy={working} onClose={()=>setProjectPicker(null)}>
+    {help&&<Modal title="Quick guide" onClose={()=>setHelp(false)}>
+      <p>Ask a question in a standalone session. Choose a project to work with files.</p>
+      <p>Use Auto for a build or repair. Review changes before applying.</p>
+      <p>Ctrl+P · Commands and tasks<br/>Ctrl+K · Focus message<br/>Ctrl+Shift+M · Models</p>
+    </Modal>}
+    {projectPicker&&!modal&&<Modal title="New project" busy={working} onClose={()=>{setProjectPicker(null);requestAnimationFrame(()=>document.getElementById("composer")?.focus());}}>
       {notice&&<p role="alert">{notice}</p>}
+      <p>How do you want to start?</p>
       <div className="project-choices">
         <Button data-dialog-focus icon="folder" disabled={working} onClick={()=>void newTask(undefined,'folder',projectPicker==='send')}>Open a local folder</Button>
         <Button icon="branches" disabled={working} onClick={()=>void newTask(undefined,'git',projectPicker==='send')}>Open a Git repository</Button>
@@ -807,10 +874,22 @@ function App() {
         {!conversation&&<Button icon="chat" disabled={working} onClick={()=>void newTask(undefined,'standalone',projectPicker==='send')}>{projectPicker==='send'?'Send as standalone chat':'Start standalone chat'}</Button>}
       </div>
     </Modal>}
-    {modal&&<Modal title={modal==='automations'?'Automations':modal==='accounts'?'Your AI accounts':modal==='settings'?'Settings & recovery':'Existing runs'} onClose={()=>setModal(null)}>
+    {(modal==='accounts'||modal==='settings')&&<SettingsPage initial={modal} profiles={profiles} setProfiles={setProfiles}
+      job={job} working={working} theme={theme} setTheme={setTheme} effects={effects} setEffects={setEffects}
+      formatted={formatted} setFormatted={setFormatted} connected={connected}
+      setConnected={value=>{setConnected(value);localStorage.setItem('rivytt-connected',value?'on':'off');setModel('');setEffort('');}}
+      rangeContext={rangeContext} setRangeContext={value=>{
+        setRangeContext(value);localStorage.setItem('rivytt-range-context',value?'on':'off');
+        if(!conversation||conversation.standalone)return;
+        markContextDirty(true);
+        void contextCall<Conversation>({version:1,action:'context-revoke',id:conversation.id}).then(current=>{
+          if(selected.current===current.id)setConversation(current);
+        },error=>setNotice(cleanError(error)));
+      }} projectId={conversation&&!conversation.importedScheduler&&!conversation.standalone?conversation.id:undefined}
+      goalRefresh={goalRefresh} onAutomations={()=>setModal('automations')} onVoice={()=>void dictate('settings')}
+      onRestored={async()=>{await refreshList();setModal('history');}} onClose={()=>setModal(null)} notice={notice}/>}
+    {(modal==='automations'||modal==='history')&&<Modal title={modal==='automations'?'Automations':'Existing runs'} onClose={()=>setModal(null)}>
       {modal==='automations'&&conversation&&<Automations key={conversation.id} id={conversation.id}/>}
-      {modal==='accounts'&&<Accounts profiles={profiles} setProfiles={setProfiles} job={job} working={working}/>}
-      {modal==='settings'&&<>{conversation&&!conversation.standalone&&!conversation.importedScheduler&&<Button onClick={()=>setModal('automations')}>Automations</Button>}{conversation&&!conversation.standalone&&!conversation.importedScheduler&&<ProjectPermission key={conversation.id} id={conversation.id} refresh={goalRefresh} disabled={working}/>}<label className="check-label"><input type="checkbox" checked={formatted} onChange={event=>setFormatted(event.target.checked)}/>Format assistant replies</label><label className="check-label"><input type="checkbox" checked={connected} onChange={event=>{setConnected(event.target.checked);localStorage.setItem('rivytt-connected',event.target.checked?'on':'off');setModel('');setEffort('');}}/>Use qualified Codex thread connections</label><p>Google and other Codex versions return complete replies.</p><label className="check-label"><input type="checkbox" checked={rangeContext} onChange={event=>{const value=event.target.checked;setRangeContext(value);localStorage.setItem('rivytt-range-context',value?'on':'off');if(!conversation||conversation.standalone)return;markContextDirty(true);void contextCall<Conversation>({version:1,action:'context-revoke',id:conversation.id}).then(current=>{if(selected.current===current.id)setConversation(current);},error=>setNotice(cleanError(error)));}}/>Use line ranges for discussion context</label><p>Turn off to share whole files. Approval required again.</p><Settings theme={theme} setTheme={setTheme} effects={effects} setEffects={setEffects} job={job} onRestored={async()=>{await refreshList();setModal('history');}}/></>}
       {modal==='history'&&<><p>Open a saved run. Evidence stays unchanged.</p>{legacy.length?legacy.map(item=><div className="history-row" key={item.id}><strong>{item.title}</strong><div className="actions"><Button onClick={()=>void job('Linking existing run…',async()=>{const current=await call<Conversation>('import',{id:item.id});setModal(null);await load(current.id);await refreshList();})}>Open conversation</Button><Button onClick={()=>void job('Creating backup…',async()=>{const result=await api.backup(item.id);if(result)setNotice('Backup saved to '+result.archive);})}>Back up</Button>{item.kind==='state'&&<Button onClick={()=>void job('Exporting verified result…',async()=>{const result=await api.exportResult(item.id);if(result)setNotice('Exported to '+result.file);})}>Export ZIP</Button>}</div></div>):<p>No existing runs yet.</p>}</>}
     </Modal>}
     {palette&&<Modal title="Commands and tasks" onClose={()=>setPalette(false)}>
@@ -855,8 +934,6 @@ function cleanError(error:unknown){return (error instanceof Error?error.message:
 function Empty({icon,title,text}:{icon:string;title:string;text:string}){return <div className="empty-panel"><Icon name={icon} size={30}/><h3>{title}</h3><p>{text}</p></div>;}
 function PlanCard({draft,current,canApprove,working,onApprove}:{draft:Plan;current:boolean;canApprove:boolean;working:boolean;onApprove?:()=>void}){return <section className="plan-card"><header><Icon name="branches"/><strong>{current?'Scoped plan':'Previous plan revision'}</strong><span className="badge">{draft.plan?.tasks.length} {draft.plan?.tasks.length===1?'task':'tasks'}</span></header>{draft.plan?.tasks.map(task=><div className="plan-row" key={task.id}><Icon name="file"/><div><strong>{draft.intents[task.id]?.goal||task.id}</strong><p>{task.dependsOn.length?'After '+task.dependsOn.join(', '):'Can start independently'}</p><details><summary>Acceptance & changes</summary><ul>{draft.intents[task.id]?.acceptance.map(item=><li key={item}>{item}</li>)}</ul>{task.edits?.map(edit=><details key={edit.path}><summary>{edit.path}</summary><p>Before</p><pre>{edit.before??'(new file)'}</pre><p>After</p><pre>{edit.after??'(delete)'}</pre></details>)}</details></div></div>)}<DependencyMap tasks={draft.plan?.tasks || []}/><footer>Base {draft.base.slice(0,10)} · {draft.plan?.finalChecks.length} final checks{canApprove&&<Button className="primary" disabled={working} onClick={onApprove}>Approve plan & create run</Button>}</footer></section>;}
 function Modal({title,onClose,children,busy=false}:{title:string;onClose:()=>void;children:React.ReactNode;busy?:boolean}){const ref=useRef<HTMLDialogElement>(null);useEffect(()=>{const previous=document.activeElement as HTMLElement;ref.current?.showModal();ref.current?.querySelector<HTMLElement>('[data-dialog-focus]')?.focus();return()=>previous?.focus();},[]);return <dialog ref={ref} aria-label={title} onCancel={event=>{event.preventDefault();if(!busy)onClose();}} aria-busy={busy} className="modal"><header><h2>{title}</h2><Button className="icon-only" icon="close" aria-label="Close dialog" disabled={busy} onClick={onClose}/></header><div className="modal-body">{children}</div></dialog>;}
-type Job=(title:string,action:()=>Promise<void>)=>Promise<void>;
-function Settings({theme,setTheme,effects,setEffects,job,onRestored}:{theme:'dark'|'light';setTheme:(value:'dark'|'light')=>void;effects:boolean;setEffects:(value:boolean)=>void;job:Job;onRestored:()=>Promise<void>}){const[readiness,setReadiness]=useState<Awaited<ReturnType<Desktop['readiness']>>>();return <><h3>Appearance</h3><label htmlFor="color-theme">Color theme<select id="color-theme" value={theme} onChange={event=>setTheme(event.target.value as 'dark'|'light')}><option value="dark">Dark · Black</option><option value="light">Light · Blue</option></select></label><label className="check-label"><input type="checkbox" checked={effects} onChange={event=>setEffects(event.target.checked)}/>Interface animations</label><p>Reduced-motion preferences are respected. All controls work without WebGL.</p><h3>This computer</h3><Button onClick={()=>void job('Checking local tools…',async()=>setReadiness(await api.readiness()))}>Check readiness</Button>{readiness&&<dl><dt>Git</dt><dd>{readiness.git?'Ready':'Install Git for Windows'}</dd><dt>Antigravity</dt><dd>{readiness.antigravity?'Ready':'Install Antigravity CLI (agy)'}</dd><dt>Codex (optional)</dt><dd>{readiness.codex?'Ready':'Install Codex CLI'}</dd><dt>Node</dt><dd>{readiness.node}</dd><dt>Ollama</dt><dd>{readiness.ollama.join(', ')||'No local models detected (optional)'}</dd></dl>}<p>Local-only jobs use a configured scheduler policy. Conversation planning uses the selected Google or ChatGPT account.</p><h3>Recovery</h3><Button onClick={()=>void job('Verifying backup…',async()=>{if((await api.restore())?.restored)await onRestored();})}>Restore verified backup</Button><h3>Advanced tools</h3><Button onClick={()=>void api.advanced()}>Open legacy policy tools</Button><p>Unsigned build. Automatic updates are off.</p></>;}
 function Review({id,packet,onClose,working,submit}:{id:string;packet:Packet;onClose:()=>void;working:boolean;submit:(receipt:Record<string,unknown>)=>Promise<void>}){const[name,setName]=useState(''),[notes,setNotes]=useState(''),[checked,setChecked]=useState(false),[page,setPage]=useState(0);
   const pages=packet.pages,[diff,setDiff]=useState(packet.diff),[loading,setLoading]=useState(false),[failure,setFailure]=useState('');
   const [furthest,setFurthest]=useState(0);

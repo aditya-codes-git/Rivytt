@@ -176,8 +176,8 @@ function registerDesktopActions() {
   handle('application-menu', () => { Menu.getApplicationMenu()?.popup({ window }); });
   withInput('window-theme', theme => {
     if (!['dark', 'light'].includes(theme)) throw new Error('Unsupported window theme');
-    const color = theme === 'dark' ? '#080808' : '#2447b3';
-    window.setTitleBarOverlay({ color, symbolColor: '#ffffff', height: 40 });
+    const color = theme === 'dark' ? '#1d1c1b' : '#edf1fa';
+    window.setTitleBarOverlay({ color, symbolColor: theme==='dark'?'#f1f0ee':'#172039', height: 36 });
     window.setBackgroundColor(color);
   });
   handle('repository', async () => {
@@ -494,9 +494,9 @@ async function start() {
     callback({ cancel: !(localFiles.includes(details.url) || (origin && details.url.startsWith(origin + '/'))) });
   });
   window = new BrowserWindow({ title: 'Rivytt', width: 1400, height: 950, minWidth: 760, minHeight: 600,
-    titleBarStyle: 'hidden', titleBarOverlay: { color: '#080808', symbolColor: '#ffffff', height: 40 },
+    titleBarStyle: 'hidden', titleBarOverlay: { color: '#1d1c1b', symbolColor: '#f1f0ee', height: 36 },
     autoHideMenuBar: true,
-    backgroundColor: '#1b339a', show: !smokeFile, webPreferences: {
+    backgroundColor: '#1d1c1b', show: !smokeFile, webPreferences: {
       nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, webviewTag: false,
       backgroundThrottling: !smokeFile,
       offscreen: workspaceSmoke,

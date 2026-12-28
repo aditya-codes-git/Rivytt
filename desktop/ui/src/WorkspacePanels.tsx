@@ -1,5 +1,6 @@
 import {ProjectFiles} from './ProjectFiles';
-import React,{useState} from 'react';
+import './workspace-detail.css';
+import React,{useEffect,useState} from 'react';
 import type {Conversation,Profile,Recent,Repository,Run} from './types';
 import {runTitle} from './run-state';
 import {plannedFiles,latestChecks,boardColumns,boardState,taskLabel} from './task-view';
@@ -9,7 +10,7 @@ function Glyph({kind}:{kind:'file'|'check'|'folder'|'activity'}){return <svg wid
 type SummaryProps={conversation:Conversation|null;run:Run|null;repo:Repository|null;profile?:Profile;status:string;onContext:()=>void;onFiles:()=>void;onChanges:()=>void;onChecks:()=>void;onActivity:()=>void;onPlan:()=>void};
 export function TaskSummary({conversation,run,repo,profile,status,...actions}:SummaryProps){
  const files=plannedFiles(conversation),checks=latestChecks(run),sources=[...new Set(conversation?.context&&profile&&conversation.context.recipient.id===profile.id?conversation.context.ranges.map(range=>range.path):[])];
- if(!conversation)return <section className="task-summary"><h2>Your workspace</h2><p>Open a project and start a task. Its source, progress and review evidence will appear here.</p></section>;
+ if(!conversation)return <section className="task-summary"><h2>Your workspace</h2><p>Open a project to see task details.</p></section>;
  const tasks=conversation.leadResume?.tasks;
  if(tasks&&!run)return <section className="task-summary">
   <h2>{conversation.title}</h2>
@@ -22,28 +23,84 @@ export function TaskSummary({conversation,run,repo,profile,status,...actions}:Su
       <p className="summary-caption">{task.name} · {task.check}{task.after.length?' · Requires '+task.after.join(', '):''}</p>
     </div>)}
   </section>
-  <section><h3>Integration</h3><p className="summary-caption">{conversation.plan?.plan?'Combined checks passed. Review both the changes and the evidence before delivery.':conversation.busy?'Waiting for independent checks.':'Review the goal and send again. Verified work will be rechecked locally.'}</p>
+  <section><h3>Integration</h3><p className="summary-caption">{conversation.plan?.plan?'Checks passed. Review the changes before delivery.':conversation.busy?'Waiting for independent checks.':'Resend the goal to recheck verified work.'}</p>
   {conversation.plan?.plan&&<button type="button" onClick={actions.onChanges}>Review changes</button>}</section>
  </section>;
  return <section className="task-summary">
   <h2>{conversation.title}</h2><span className={'summary-status '+(run?.git?.published?'verified':'')} role="status">{status}</span>
-  <dl className="summary-metadata"><div><dt>Provider</dt><dd>{profile?<><img src={'./providers/'+(profile.provider==='antigravity'?'google':'openai')+'.svg'} alt=""/>{profile.provider==='antigravity'?'Antigravity':'Codex'}</>:'Choose an account'}</dd></div><div><dt>Account</dt><dd>{profile?.name||'Not selected'}</dd></div><div><dt>Workspace</dt><dd>{run?(conversation.folderMode?'Private folder snapshot':'Private Git worktree'):'No execution started'}</dd></div>{repo?.branch&&<div><dt>Branch</dt><dd title={repo.branch}>{repo.branch}</dd></div>}{conversation.turn&&conversation.turn.accountName!==profile?.name&&<div><dt>Last response</dt><dd>{conversation.turn.accountName}</dd></div>}</dl>
+  <dl className="summary-metadata"><div><dt>Provider</dt><dd>{profile?<><img src={'./providers/'+(profile.provider==='antigravity'?'google':'openai')+'.svg'} alt=""/>{profile.provider==='antigravity'?'Antigravity':'Codex'}</>:'Choose an account'}</dd></div><div><dt>Account</dt><dd>{profile?.name||'Not selected'}</dd></div><div><dt>Workspace</dt><dd>{run?(conversation.folderMode?'Private folder snapshot':'Private Git worktree'):'Not started'}</dd></div>{repo?.branch&&<div><dt>Branch</dt><dd title={repo.branch}>{repo.branch}</dd></div>}{conversation.turn&&conversation.turn.accountName!==profile?.name&&<div><dt>Last response</dt><dd>{conversation.turn.accountName}</dd></div>}</dl>
   <section><div className="panel-section-heading"><h3>Files</h3><button type="button" onClick={actions.onFiles}>View all</button></div>
-   {files.length?<><p className="summary-caption">{run?.git?.published?'Published private result':'Planned changes; inspect the exact review before delivery.'}</p>{files.slice(0,5).map(file=><button className="summary-file" key={file.path} type="button" onClick={actions.onChanges}><Glyph kind="file"/><span title={file.path}>{file.path}</span><small>{file.kind}</small></button>)}</>:sources.length?sources.slice(0,5).map(path=><button className="summary-file" key={path} type="button" onClick={actions.onContext}><Glyph kind="file"/><span title={path}>{path}</span><small>Approved</small></button>):<p className="summary-caption">No files shared with this task.</p>}
+   {files.length?<><p className="summary-caption">{run?.git?.published?'Published private result':'Planned changes'}</p>{files.slice(0,5).map(file=><button className="summary-file" key={file.path} type="button" onClick={actions.onChanges}><Glyph kind="file"/><span title={file.path}>{file.path}</span><small>{file.kind}</small></button>)}</>:sources.length?sources.slice(0,5).map(path=><button className="summary-file" key={path} type="button" onClick={actions.onContext}><Glyph kind="file"/><span title={path}>{path}</span><small>Approved</small></button>):<p className="summary-caption">No files shared.</p>}
    <button type="button" className="text-action" onClick={actions.onContext}>Review project context</button>
   </section>
-  <section><div className="panel-section-heading"><h3>Checks</h3><button type="button" onClick={actions.onChecks}>View checks</button></div>{checks.length?checks.slice(0,5).map(check=><div className="summary-check" key={check.task+':'+check.id}><span className={check.status==='passed'?'verified':'check-other'}><Glyph kind={check.status==='passed'?'check':'activity'}/></span><span>{check.id}</span><small>{check.status}</small></div>):<p className="summary-caption">No current independent check results recorded.</p>}</section>
+  <section><div className="panel-section-heading"><h3>Checks</h3><button type="button" onClick={actions.onChecks}>View checks</button></div>{checks.length?checks.slice(0,5).map(check=><div className="summary-check" key={check.task+':'+check.id}><span className={check.status==='passed'?'verified':'check-other'}><Glyph kind={check.status==='passed'?'check':'activity'}/></span><span>{check.id}</span><small>{check.status}</small></div>):<p className="summary-caption">No checks recorded.</p>}</section>
   <section className="summary-actions"><button type="button" onClick={actions.onActivity}>Activity details</button>{conversation.plan&&<button type="button" onClick={actions.onPlan}>Inspect plan</button>}</section>
  </section>;
 }
 
 export function TaskFiles({conversation,repo,disabled,onContext,onOpen,onChanges,recipient}:{conversation:Conversation|null;repo:Repository|null;disabled:boolean;onContext:()=>void;onOpen:(path:string)=>void;onChanges:()=>void;recipient:string}){
  const planned=plannedFiles(conversation);
- return <section className="task-files"><h2>Files</h2><p>Browse file names locally. Reading a preview does not share it with an account.</p><button type="button" onClick={onContext} disabled={!conversation}>Manage approved context</button>{planned.length>0&&<section><h3>Planned changes <small>{planned.length}</small></h3>{planned.map(file=><button className="summary-file" type="button" key={file.path} onClick={onChanges}><Glyph kind="file"/><span>{file.path}</span><small>{file.kind}</small></button>)}</section>}{conversation&&repo&&<ProjectFiles key={JSON.stringify([conversation.id,conversation.contextExcluded])} {...{conversation,repo,disabled,onOpen,recipient}}/>}</section>;
+ return <section className="task-files"><div className="panel-section-heading"><h2>Files</h2><button type="button" onClick={onContext} disabled={!conversation}>Manage approved context</button></div><p>Local previews stay on this computer.</p>{planned.length>0&&<section><h3>Planned changes <small>{planned.length}</small></h3>{planned.map(file=><button className="summary-file" type="button" key={file.path} onClick={onChanges}><Glyph kind="file"/><span>{file.path}</span><small>{file.kind}</small></button>)}</section>}{conversation&&repo&&<ProjectFiles key={JSON.stringify([conversation.id,conversation.contextExcluded])} {...{conversation,repo,disabled,onOpen,recipient}}/>}</section>;
 }
 
-export function TaskBrowser({ready,disabled,onPreview}:{ready:boolean;disabled:boolean;onPreview:()=>void}){return <section className="task-browser"><div className="browser-placeholder"><Glyph kind="folder"/><h2>Browser preview</h2><p>{ready?'Open the verified browser app in its isolated preview window.':'A preview becomes available after a supported browser app has been built, checked and published privately.'}</p>{ready&&<button type="button" className="primary" disabled={disabled} onClick={onPreview}>Open browser preview</button>}</div><p className="summary-caption">Preview does not apply files to your project. Existing preview isolation and network restrictions remain enforced.</p></section>;}
+export function TaskBrowser({ready,disabled,onPreview}:{ready:boolean;disabled:boolean;onPreview:()=>void}){
+ return <section className="task-browser">
+   <h2>Browser preview</h2>
+   {ready?<><p>View the private result without applying files.</p>
+      <button type="button" className="primary" disabled={disabled} onClick={onPreview}>Open browser preview</button></>:
+      <p>Available after a browser app passes checks and is published privately.</p>}
+ </section>;
+}
 
 export function WorkSummary({run,onChanges,onChecks}:{run:Run;onChanges:()=>void;onChecks:()=>void}){const checks=latestChecks(run);return <div className="work-summary"><div className="work-rows">{run.tasks.map(task=><div className="work-row" key={task.id} data-state={task.state}><Glyph kind={task.state==='passed'?'check':'activity'}/><span>{run.graph.find(item=>item.id===task.id)?.goal||task.id}</span><small>{task.state}</small></div>)}</div><div className="work-result"><button type="button" onClick={onChanges}>Review changes</button><button type="button" onClick={onChecks}>{checks.length?`${checks.filter(check=>check.status==='passed').length} of ${checks.length} recorded checks passed`:'View checks'}</button><span>{runTitle(run)}</span></div></div>;}
 
-export function TaskBoard({items,current,disabled,onOpen}:{items:Recent[];current?:string;disabled:boolean;onOpen:(id:string)=>void}){const [query,setQuery]=useState('');return <section className="task-board"><header><div><h2>Task board</h2><p>Conversation status across your projects. Open a task to inspect execution and review evidence.</p></div><label className="sr-only" htmlFor="board-search">Search task board</label><input id="board-search" type="search" placeholder="Search tasks…" value={query} onChange={event=>setQuery(event.target.value)}/></header><div className="board-columns">{boardColumns.map(column=>{const rows=items.filter(item=>boardState(item)===column.id&&(item.title+' '+item.name).toLowerCase().includes(query.toLowerCase()));return <section className="board-column" key={column.id} aria-label={column.title}><h3><span className={'task-indicator '+column.id}/>{column.title}<small>{rows.length}</small></h3>{rows.map(item=><button className="board-card" type="button" disabled={disabled} aria-current={current===item.id?'page':undefined} key={item.id} onClick={()=>onOpen(item.id)}><strong>{item.title}</strong><span>{item.name||'Linked run'}</span><small>{taskLabel(item)}</small></button>)}{!rows.length&&<p className="board-empty">No tasks</p>}</section>;})}</div></section>;}
+function LastUpdated({at,now}:{at?:number;now:number}){
+ if(!at||!Number.isFinite(at))return null;
+ const date=new Date(at);
+ if(Number.isNaN(date.getTime()))return null;
+ const minutes=Math.floor((now-at)/60000);
+ const label=minutes<1?'Now':minutes<60?minutes+'m ago':minutes<1440?
+   Math.floor(minutes/60)+'h ago':minutes<10080?Math.floor(minutes/1440)+'d ago':
+   date.toLocaleDateString(undefined,{month:'short',day:'numeric'});
+ return <time dateTime={date.toISOString()} title={date.toLocaleString()}>{label}</time>;
+}
+
+type BoardProps={items:Recent[];current?:string;disabled:boolean;onOpen:(id:string)=>void};
+export function TaskBoard({items,current,disabled,onOpen}:BoardProps){
+ const [query,setQuery]=useState('');
+ const [now,setNow]=useState(Date.now);
+ useEffect(()=>{
+   const refresh=window.setInterval(()=>setNow(Date.now()),60000);
+   return ()=>window.clearInterval(refresh);
+ },[]);
+ const term=query.trim().toLowerCase();
+ const matches=items.filter(item=>[item.title,item.name,taskLabel(item)].join(' ').toLowerCase().includes(term));
+ return <section className="task-board">
+   <header>
+     <h2>{items.length} {items.length===1?'task':'tasks'}</h2>
+     <label className="board-filter">
+       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+         <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+       </svg>
+       <input id="board-search" type="search" aria-label="Search task board" placeholder="Search board" value={query} onChange={event=>setQuery(event.target.value)}/>
+     </label>
+   </header>
+   <div className="board-columns">
+     {boardColumns.map(column=>{
+       const rows=matches.filter(item=>boardState(item)===column.id);
+       return <section className="board-column" key={column.id} data-column={column.id} aria-label={column.title}>
+         <h3><span aria-hidden="true"/>{column.title}<small>{rows.length}</small></h3>
+         {rows.map(item=><button className="board-card" type="button" disabled={disabled}
+             aria-current={current===item.id?'page':undefined} key={item.id} onClick={()=>onOpen(item.id)}>
+           <span className="board-session"><Glyph kind="file"/><strong>{item.title}</strong></span>
+           <span className="board-origin" title={item.projectPath||item.name}>
+             <Glyph kind={item.projectPath?'folder':'activity'}/>{item.name||'Linked run'}
+           </span>
+           <small><span>{taskLabel(item)}</span><LastUpdated at={item.updatedAt} now={now}/></small>
+         </button>)}
+         {!rows.length&&<p className="board-empty">{term?'No matches':'No tasks'}</p>}
+       </section>;
+     })}
+   </div>
+ </section>;
+}

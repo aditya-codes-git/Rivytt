@@ -21,15 +21,21 @@ export function Commands({items,pins,onPin,onTask,onBlocker,actions,files=[],bus
    const next=targets.indexOf(document.activeElement as HTMLElement)+(e.key==='ArrowDown'?1:-1);
    e.preventDefault();targets[(next+targets.length)%targets.length]?.focus();
  }}>
- <input type="search" data-dialog-focus aria-label="Search commands and tasks" value={query} placeholder="Search commands, tasks, projects or files" onChange={e=>setQuery(e.target.value)}
+ <div className="command-filter">
+ <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+ <input type="search" data-dialog-focus aria-label="Search commands and tasks" value={query} placeholder="Search tasks, projects, files and commands" onChange={e=>setQuery(e.target.value)}
   onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();if(options.length)actions[options[0]]();else if(!busy&&tasks.length)(attention&&onBlocker?onBlocker:onTask)(tasks[0].id);else if(!busy&&matches.length)matches[0].open();}}}/>
- <button aria-pressed={attention} onClick={()=>setAttention(!attention)}>Needs you · {items.filter(t=>boardState(t)==='attention').length}</button>
- {options.map(label=><button key={label} onClick={actions[label]}>{label}</button>)}
+ </div>
+ <button className="command-attention" type="button" aria-pressed={attention} onClick={()=>setAttention(!attention)}>Needs you · {items.filter(t=>boardState(t)==='attention').length}</button>
+ {!!options.length&&<h3>Commands</h3>}
+ {options.map(label=><button className="command-action" type="button" key={label} onClick={actions[label]}>{label}</button>)}
  {!tasks.length&&!options.length&&!matches.length&&<p>No matches</p>}
- {tasks.map(t=><div key={t.id}>
-   <button disabled={busy} onClick={()=>(attention&&onBlocker?onBlocker:onTask)(t.id)}><strong>{t.title}</strong><small>{t.name} · {taskLabel(t)}</small></button>
-   <button className="pin" aria-label={(pins.includes(t.id)?'Unpin ':'Pin ')+t.title} aria-pressed={pins.includes(t.id)} onClick={()=>onPin(t.id)}>{pins.includes(t.id)?'Unpin':'Pin'}</button>
+ {!!tasks.length&&<h3>Sessions</h3>}
+ {tasks.map(t=><div className="command-session" key={t.id}>
+   <button disabled={busy} onClick={()=>(attention&&onBlocker?onBlocker:onTask)(t.id)}><span className={'task-indicator '+boardState(t)} aria-hidden="true"/><strong title={t.title}>{t.title}</strong><small>{t.name} · {taskLabel(t)}</small></button>
+   <button className="pin" aria-label={(pins.includes(t.id)?'Unpin ':'Pin ')+t.title} aria-pressed={pins.includes(t.id)} onClick={()=>onPin(t.id)}><svg width="15" height="15" viewBox="0 0 24 24" fill={pins.includes(t.id)?'currentColor':'none'} stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 3 6 6-3 1-5 5v4l-8-8h4l5-5zM9 15l-6 6"/></svg></button>
  </div>)}
- {matches.map(file=><button type="button" key={file.path} disabled={busy} onClick={file.open}><strong>{file.path}</strong><small>Current project file</small></button>)}
+ {!!matches.length&&<h3>Files</h3>}
+ {matches.map(file=><button type="button" className="command-file" key={file.path} disabled={busy} onClick={file.open}><strong>{file.path}</strong></button>)}
  </section>;
 }
