@@ -295,18 +295,25 @@ function App() {
       }catch{/* Diagnostics cannot block sending. */}
     };
     activeTiming.current={requestId,record,partial:false};
-    requestAnimationFrame(()=>{record('acknowledged-frame');requestAnimationFrame(()=>record('acknowledgement-painted'));});
-    return record;
+    const painted=new Promise<void>(resolve=>{
+      const fallback=window.setTimeout(resolve,100);
+      requestAnimationFrame(()=>{
+        record('acknowledged-frame');
+        requestAnimationFrame(()=>{record('acknowledgement-painted');window.clearTimeout(fallback);resolve();});
+      });
+    });
+    return {record,painted};
   }
   async function send(withoutFiles=false,correction?:{id:string;text:string}){
     const body=correction?.text??text;
     if(dictating||!conversation||!body.trim()||sending.current||loading||conversation.busy)return;
     if(auto&&!correction){
       if(scopeDirty.current){setNotice('Review unsaved changes in Context before sending.');openPanel('Context');return;}
-      const id=conversation.id,requestId=crypto.randomUUID(),record=beginTiming(requestId);
+      const id=conversation.id,requestId=crypto.randomUUID(),{record,painted}=beginTiming(requestId);
       sending.current=true;
       try{
         await job('Reviewing goal…',async()=>{
+          await painted;
           const result=await goalCall<Submission>({action:'goal-submit',version:1,id,text:body,requestId,...(autoPin&&{pin:autoPin})});
           record('response-received');
           if(selected.current!==id)return;
@@ -326,7 +333,7 @@ function App() {
     const approved=Boolean(conversation.context?.recipient.id===profile&&!scopeDirty.current);
     if(mode==='ask'&&!conversation.importedScheduler&&!withoutFiles&&!approved&&(scopeDirty.current||conversation.contextRequired||!repo?.empty)){setPreflightError('');setPreflight(true);return;}
     if(scopeDirty.current&&!withoutFiles){setNotice('Review and approve your context changes before sending.');openPanel('Context');return;}const id=conversation.id;
-    const requestId=correction?.id??crypto.randomUUID(),record=beginTiming(requestId);
+    const requestId=correction?.id??crypto.randomUUID(),{record}=beginTiming(requestId);
     sending.current=true;setSendState(mode==='repair'?'Checking repair scope locally…':'Checking the request and selected account…');
     try{await job(mode==='plan'?'Preparing your plan…':'Waiting for the selected account…',async()=>{const current=await turnCall<Conversation>({version:1,action:'send',id,text:body,mode,profile,requestId,correction:correction?.id,...(mode==='split'?{partner:partner||profile}:{}),...(mode==='ask'&&connected?{model:model||undefined,effort:effort||undefined}:{}),native:connected});record('response-received');
       if(selected.current===id){setConversation(current);requestAnimationFrame(()=>record('response-frame'));if(current.contextSuggestion){setSelection(current.contextSuggestion);markContextDirty(true);openPanel('Context');setNotice(mode==='split'?'Review 2–4 files and their matching tests in order. Optionally add one integration test. Nothing was sent.':mode==='repair'?(current.contextSuggestion.checks.length?'Repair cancelled. Review the suggested files or choose others. Nothing was sent.':'Choose one independent Node test and the files to fix. No unique match was found. Nothing was sent.'):'Suggested context is ready. Review and approve it, then send your request. No source was sent to a model.');}else{if(current.messages.at(-1)?.status!=='error'&&current.messages.at(-1)?.id!==conversation.messages.at(-1)?.id)setText(old=>old===body?'':old);if(current.plan?.plan)setTab('Plan');}}await refreshList();});}finally{sending.current=false;activeRequest.current='';setSendState('');requestAnimationFrame(()=>{

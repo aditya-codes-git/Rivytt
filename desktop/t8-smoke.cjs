@@ -116,6 +116,12 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
        await ev(`document.documentElement.dataset.theme=${JSON.stringify(theme)};document.documentElement.dataset.effects='off';true`);
        await delay(150);
        assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth'),true);
+       if(scale===2){
+         assert.equal(await ev('document.querySelector(".rail-search").getClientRects().length===0'),true);
+         await ev('document.querySelector("[aria-controls=project-sidebar]").click();true');
+         await wait('document.querySelector(".rail-search").getClientRects().length>0');
+         await ev('document.querySelector("[aria-controls=project-sidebar]").click();true');
+       }
        assert.equal(await ev('(()=>{const r=document.querySelector(".send-button").getBoundingClientRect();return r.width>0&&r.bottom<=innerHeight+1&&r.right<=innerWidth+1})()'),true);
        const audit=await ev('axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21aa"]}}).then(r=>({violations:r.violations.map(v=>({id:v.id,targets:v.nodes.map(node=>node.target)})),incomplete:r.incomplete.length}))');
        assert.deepEqual(audit.violations,[]);

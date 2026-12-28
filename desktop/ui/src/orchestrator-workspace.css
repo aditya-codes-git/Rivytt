@@ -274,3 +274,12 @@ details[open]>summary::before{transform:translateY(-65%) rotate(135deg)}
     transition: background-color 160ms var(--ease);
   }
 }
+
+.app[data-sidebar-collapsed="true"]:not([data-navigation-open="true"]) :is(.rail-search, .rail-resume, .rail-group) {
+  display: none;
+}
+@media (max-width: 900px) {
+  .app:not([data-navigation-open="true"]) :is(.rail-search, .rail-resume, .rail-group) {
+    display: none;
+  }
+}
