@@ -1,6 +1,24 @@
 # Rivytt desktop UI verification
 
-## Prompt-first workspace, 0.11.0-internal.31
+## Inset desktop workspace, 0.11.0-internal.31 build 2b6fee45
+
+The Windows installation uses a 36 px title bar, a resizable rail, a rounded workspace and a centered composer. The layout follows the inspected Orchestrator desktop home, model menu, project menu and Settings. Rivytt retains its logo, two themes, supported providers and explicit consent for source sharing and changes.
+
+![Installed home in dark mode](design/assets/desktop-workspace/home-dark.png)
+
+| Try this | Expected result |
+| --- | --- |
+| Open Settings from the gear. Change the theme, then go back. | [General](design/assets/desktop-workspace/general.png) fills the workspace. [Light mode](design/assets/desktop-workspace/home-light.png) retains the draft and layout. |
+| Open the account avatar. Use Ctrl+Shift+M in the composer. | [Agents](design/assets/desktop-workspace/agents.png) separates the two providers. The [model picker](design/assets/desktop-workspace/home-picker.png) exposes supported choices and returns focus on dismissal. |
+| Enter a draft. Open Standalone session and select New project. Cancel the folder chooser. | The [project chooser](design/assets/desktop-workspace/project-picker.png) keeps the draft. Standalone chat has no project tools. |
+| Open Workspace, compare workers and reopen a saved discussion. | The [comparison view](design/assets/desktop-workspace/comparison.png) keeps the private preview separate. Focus, split width and draft survive restart. |
+| Reproduce the mobile expense form failure and review the change. | [Repair review](design/assets/desktop-workspace/repair-review.png) shows evidence and a diff before applying. The same private workspace retains its SQLite rows. |
+
+Six installed fixture runs passed. T8 covered Settings, keyboard access, 100 view switches, 96 rapid panel toggles per theme, reduced motion and zoom through 200%. P02 covered account changes, model selection, cancellation, queued corrections and draft retention. UX exercised context consent and manual Git actions against a local remote. T13 covered workspace restart. T10 covered mobile repair. The empty-folder walkthrough built, reviewed, published privately, previewed, applied and restored a counter app.
+
+The 36 automated accessibility scans reported no violations. Two checks remained inconclusive in local file preview and desktop Source Control. The empty-folder preview screenshot returned `UnknownVizError`. Counter interaction, persistence, sandboxing and network isolation passed. Provider processes, folder dialogs and voice input used fixtures. These runs do not measure live provider latency or replace a first-time user walkthrough.
+
+## Earlier prompt-first workspace, 0.11.0-internal.31
 
 The Windows installation passed four isolated scenarios. The tests used disposable projects, synthetic provider processes and a simulated voice transcript. Native folder dialogs returned fixture paths. No subscription or API key was used.
 
