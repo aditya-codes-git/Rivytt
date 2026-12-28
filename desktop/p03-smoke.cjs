@@ -20,7 +20,7 @@ module.exports=async({window,smokeFile,setupSmoke,conversations,app})=>{
   await wait('document.querySelector(".project-group nav button:not([disabled])")');await evaluate('document.querySelector(".project-group nav button:not([disabled])").click();true');await wait('!document.querySelector("#composer").disabled');
   if(setupSmoke.accountSwap)await chooseAccount('fixture');
   await evaluate('document.querySelector("#mode").value="ask";document.querySelector("#mode").dispatchEvent(new Event("change",{bubbles:true}));true');
-  await evaluate('document.querySelector("[aria-controls=workspace-inspector][aria-expanded=false]")?.click();true');await click('Review project context');await wait('document.querySelector(".context-selection")');await fill('#composer','Where validation happens?');await wait('[...document.querySelectorAll("button")].some(b=>b.textContent==="Suggest ranges for my question"&&!b.disabled)');await click('Suggest ranges for my question');await wait('document.querySelectorAll(".range-card").length>=2');
+  await evaluate('document.querySelector("[aria-controls=workspace-inspector][aria-expanded=false]")?.click();true');await click('Review project context');await wait('document.querySelector(".context-selection")');await fill('#composer',setupSmoke.t6?'What does this project do? Where does validation happen?':'Where validation happens?');await wait('[...document.querySelectorAll("button")].some(b=>b.textContent==="Suggest ranges for my question"&&!b.disabled)');await click('Suggest ranges for my question');await wait('document.querySelectorAll(".range-card").length>=2');
   await chooseRange('validation.js');await chooseRange('validation.test.js');await wait('document.querySelector(".context-budget").textContent.includes("2/24")');
   await wait('(()=>{const card=[...document.querySelectorAll(".range-card")].find(card=>card.querySelector("strong").textContent.startsWith("S2 ·")),button=card&&[...card.querySelectorAll("button")].find(b=>b.textContent==="Remove range");if(!button||button.disabled)return false;button.click();return true;})()');
   await wait('document.querySelector(".context-budget").textContent.includes("1/24")');assert.equal(existsSync(setupSmoke.capture),false);
@@ -43,6 +43,51 @@ module.exports=async({window,smokeFile,setupSmoke,conversations,app})=>{
   const input=readFileSync(setupSmoke.capture,'utf8'),payload=JSON.parse(input.split('\n\n').slice(1).join('\n\n'));
   assert.equal(payload.sources.length,1);assert.equal(payload.sources[0].path,'validation.js');assert.ok(payload.sources[0].text.includes('function validation'));assert.ok(!input.includes('dummy-secret'));assert.ok(!input.includes('ignored body'));assert.ok(!input.includes('independent fixture check'));
   await evaluate('document.querySelector(".source-citation").click();true');await wait('document.querySelector(".modal pre")?.textContent.includes("1500  export function validation")');await capture('citation');await evaluate('document.querySelector(".modal header button").click();true');phases.push('exact-request-capture-approved-citation');
+  if(setupSmoke.t6){
+   const sent=()=>JSON.parse(readFileSync(setupSmoke.capture,'utf8').split('\n\n').slice(1).join('\n\n'));
+   const submit=async text=>{
+    const count=conversations.get(setupSmoke.id).messages.length;
+    await fill('#composer',text);
+    await wait('!document.querySelector(".send-button").disabled');
+    await evaluate('document.querySelector(".composer-area").requestSubmit();true');
+    const until=Date.now()+20000;
+    while(Date.now()<until){
+     const messages=conversations.get(setupSmoke.id).messages;
+     if(messages.length>count&&messages.at(-1).status==='complete')return;
+     await new Promise(resolve=>setTimeout(resolve,60));
+    }
+    throw Error('T6 follow-up did not finish');
+   };
+   await submit('How does validation handle empty input?');
+   assert.equal(sent().messages.length,3);
+   assert.equal(sent().note.provenance,'User-reviewed project note');
+   assert.deepEqual(sent().note.sourceIds,['S1']);
+   assert.equal(conversations.get(setupSmoke.id).messages.at(-1).contextReceipt.note,undefined);
+   await capture('follow-up');
+   await chooseAccount('other');
+   await wait('document.querySelector(".context-budget .badge")?.textContent==="Review required"');
+   await evaluate('document.querySelector(".context-advanced").open=true;true');
+   assert.equal(await evaluate('document.querySelector("#context-note").value'),'');
+   await capture('account-switch');
+   await chooseAccount('fixture');
+   await wait('document.querySelector(".context-budget .badge")?.textContent==="Approved scope"');
+   await evaluate('document.querySelector(".context-advanced").open=true;true');
+   await click('Forget project note');
+   await wait('document.querySelector(".context-budget .badge")?.textContent==="Review required"');
+   assert.equal(conversations.get(setupSmoke.id).contextGrant,undefined);
+   phases.push('forget-revokes-note-and-retires-scope');
+   await chooseAccount('other');
+
+   await click('Approve for Other fixture');
+   await wait('document.querySelector(".context-budget .badge")?.textContent==="Approved scope"');
+   await submit('What can you tell me from this reviewed scope?');
+   assert.equal(sent().messages.length,1);
+   assert.equal(sent().note,undefined);
+   await chooseAccount('fixture');
+   await click('Approve for Fixture account');
+   await wait('document.querySelector(".context-budget .badge")?.textContent==="Approved scope"');
+   phases.push('same-scope-history-new-account-no-history-or-note');
+  }
   const calls=readFileSync(setupSmoke.capture+'.calls','utf8');appendFileSync(join(setupSmoke.project,'validation.js'),'\n// external edit');await fill('#composer','Recheck validation');await new Promise(r=>setTimeout(r,60));await evaluate('document.querySelector(".composer-area").requestSubmit();true');await wait('document.querySelector(".message.failed")?.textContent.includes("changed after approval")');
   assert.equal(readFileSync(setupSmoke.capture+'.calls','utf8'),calls);await wait('document.querySelector(".context-budget .badge").textContent==="Review required"');await capture('stale');phases.push('external-edit-invalidates-before-provider');
   await wait('[...document.querySelectorAll("button")].some(b=>b.textContent==="Review range"&&!b.disabled)');await click('Review range');await wait('document.querySelector(".context-preview pre")');await click('Add reviewed range');await wait('[...document.querySelectorAll("button")].some(b=>b.textContent==="Approve for Fixture account"&&!b.disabled)');await click('Approve for Fixture account');await wait('document.querySelector(".context-budget .badge").textContent==="Approved scope"');
