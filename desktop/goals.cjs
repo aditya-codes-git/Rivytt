@@ -155,7 +155,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
           const conversation=await dispatch({action:'dev',version:1,id:task,requestId:id,op:'fix',profile:goal.profile,
             ...(goal.flow.expected&&{expected:goal.flow.expected})},goal,check);
           state=conversation?'complete':'blocked';
-          return conversation?{conversation,profile:goal.profile,...(conversation.privateRepairReady&&{localPreview:true})}:{reason:'Correction cancelled.'};
+          return conversation?{conversation,profile:goal.profile}:{reason:'Correction cancelled.'};
         }finally{await call('goal-finish',{id,state});}
       }
       const info=!brief.reason&&brief.intent==='change'?await operation({action:'repository',repository}):null;

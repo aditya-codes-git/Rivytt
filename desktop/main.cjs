@@ -219,8 +219,14 @@ function registerDesktopActions() {
     resourceUsage:()=>app.getAppMetrics().find(metric=>metric.pid===window.webContents.getOSProcessId())?.memory.workingSetSize*1024||undefined,
     previewApp: (bundle,attach,log,api,hidden,viewport) => previewService.previewApp(BrowserWindow,bundle,false,attach,log,api,hidden,viewport),
     projects: join(app.getPath('userData'), 'projects'),
-    chooseProject: async () => {
-      const result = await dialog.showOpenDialog(window, { title: 'Choose a project folder', properties: ['openDirectory'] });
+    chooseProject: async kind => {
+      if(kind==='create'){
+        const result=await dialog.showSaveDialog(window,{title:'Create a project folder',buttonLabel:'Create folder',defaultPath:'New project'});
+        if(result.canceled||!result.filePath)return null;
+        mkdirSync(result.filePath);
+        return result.filePath;
+      }
+      const result = await dialog.showOpenDialog(window, { title: kind==='git'?'Open a Git repository':'Open a local folder', properties: ['openDirectory'] });
       return result.canceled ? null : result.filePaths[0];
     },
     confirm: async (message, detail) => (await dialog.showMessageBox(window, { type: 'question', message, detail,

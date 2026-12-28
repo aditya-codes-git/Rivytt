@@ -101,12 +101,13 @@ function development(services,captures){
    if(op==='repair-apply'||op==='repair-discard'){
      const proposal=current?.repair;
      if(!proposal||input.revision!==proposal.id)throw Error('Review the current repair before proceeding.');
-     if(op==='repair-discard'){delete current.repair;return view();}
+     if(op==='repair-discard'){delete current.repair;services.onChange?.(row.id);return view();}
      pending.add(id);
      try{
        await require('./dev-copy.cjs').editCopy(row,services,current,{op:'save',path:proposal.path,text:proposal.after,revision:proposal.base},
          ()=>sessions.get(id)===current&&current.repair===proposal);
        delete current.repair;
+       services.onChange?.(row.id);
        return view();
      }finally{pending.delete(id);}
    }

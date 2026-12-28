@@ -20,7 +20,7 @@ export type WorkspaceCommand = {
   "turnId": string;
 } | {
   "version": 1;
-  "id": string;
+  "id"?: string;
   "action": "provider-capabilities";
   "profile": string;
   "requestId": string;

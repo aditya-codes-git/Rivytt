@@ -86,12 +86,23 @@ module.exports = function workspace(services) {
     input = validateCommand(input);
     const { action } = input;
     if (action === 'list') return conversations.list();
+    if(action==='provider-capabilities'&&!input.id){
+      const profile=Object.hasOwn(profiles(),input.profile)?profiles()[input.profile]:undefined;
+      if(!profile)throw Error('Select a connected account');
+      return operation({action:'chat-capabilities',profile,sessionId:'home',traceId:input.requestId});
+    }
     if (action === 'new') {
-      const project = input.from ? conversations.get(input.from).project : await services.chooseProject();
+      if(input.kind!==undefined&&(!['folder','git','create','standalone'].includes(input.kind)||input.from))
+        throw Error('Choose one way to start the task.');
+      if(input.kind==='standalone'||input.from&&conversations.get(input.from).standalone){
+        const row=conversations.create('',item=>{item.name='Standalone';item.standalone=true;});
+        return {conversation:view(row),repository:null};
+      }
+      const project = input.from ? conversations.get(input.from).project : await services.chooseProject(input.kind);
       if (!project) return null;
       const info = await operation({ action: 'repository', repository: project });
-      const row = conversations.create(info.root);
-      row.projectKind = info.kind || 'git'; conversations.save();
+      if(input.kind==='git'&&!info.git)throw Error('Choose a Git repository, or use Open local folder.');
+      const row = conversations.create(info.root,item=>{item.projectKind=info.kind||'git';});
       return { conversation: view(row), repository: info };
     }
     if (action === 'import') {
@@ -107,6 +118,9 @@ module.exports = function workspace(services) {
       return view(row);
     }
     const row = conversations.get(input.id);
+    if(row.standalone&&(!['get','repository','transcript-sync','provider-capabilities','send','interrupt','reset-thread'].includes(action)||
+      action==='send'&&(input.mode!=='ask'||input.proposal||input.partner||input.correction)))
+      throw Error('Open a project for files, tools or changes.');
     if(action==='advanced-workspace'){
       const isBusy=id=>busy.has(id)||preparing.has(id)||turns.has(id);
       return require('./advanced-workspace.cjs')({store:conversations,row,input,active:isBusy(row.id)||projectBusy.has(row.project),
@@ -299,7 +313,7 @@ module.exports = function workspace(services) {
       conversations.save();notify(row.id);return view(row);
     }
     if (action === 'repository') {
-      if (row.importedScheduler) return null;
+      if (row.importedScheduler||row.standalone) return null;
       const info = await operation({ action: 'repository', repository: row.project });
       if (!row.run && row.projectKind !== info.kind) { row.projectKind = info.kind; conversations.save(); }
       return info;
@@ -391,10 +405,11 @@ module.exports = function workspace(services) {
             require('./stack-repair.cjs').proposeStackRepair(repairInputs(session,active)));
           if(!proposal)return false;
           conversations.message(row,'user',auto.text,'plan');
-          conversations.message(row,'assistant','**Private repair verified**\n\nBefore · '+proposal.evidence[0]+
-            '\n\nAfter · '+proposal.evidence[1]+'\n\nOpen Browser to review and apply the replacement to this workspace.','notice');
+          const note=conversations.message(row,'assistant','**Private repair verified**\n\nBefore · '+proposal.evidence[0]+
+            '\n\nAfter · '+proposal.evidence[1],'notice');
+          note.workspaceRepair=proposal.id;
           row.turn.status='complete';row.turn.stage='Private repair ready for review';
-          return {...view(row),privateRepairReady:true};
+          return view(row);
         }
         if(auto?.flow&&(row.privateCopy||status?.ready))
           throw Error('Use a fresh task for a browser repair against the project snapshot.');

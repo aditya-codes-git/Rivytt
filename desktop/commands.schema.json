@@ -112,7 +112,6 @@
     "required": [
       "version",
       "action",
-      "id",
       "profile",
       "requestId"
     ],
