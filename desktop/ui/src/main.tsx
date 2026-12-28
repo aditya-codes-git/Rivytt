@@ -290,9 +290,19 @@ function App() {
     const id=result.conversation.id;
     const version=++taskLoad.current;
     selected.current=id;
-    localStorage.setItem('rivytt-auto:'+id,'on');setAutoTask(id);setOptionsTask('');setOpenDiffs([]);
+    setAutoTask('');setOptionsTask('');setOpenDiffs([]);
     nearBottom.current=true;chatScroll.current=0;setSidebarView('projects');setInspector(false);
     setConversation(result.conversation);setRepo(result.repository);setSelection(emptySelection);setRun(null);setPacket(null);setText('');setMode(result.repository.empty?'build':'ask');setNavigationOpen(false);if(overlayInspector.matches)setInspector(false);setTab('Summary');setCenterView('Chat');history.current={ids:[...history.current.ids.slice(0,history.current.at+1),result.conversation.id],at:history.current.at+1};refreshHistory(value=>value+1);await refreshList();focusView(id,version,'#composer');});}
+  function chooseMode(next:SendCommand['mode']|'auto'){
+    if(!conversation)return;
+    const id=conversation.id;
+    localStorage.setItem('rivytt-auto:'+id,next==='auto'?'on':'off');
+    setAutoTask(next==='auto'?id:'');
+    setOptionsTask('');
+    if(next==='auto'){setMode('ask');return;}
+    setMode(next);
+    localStorage.setItem('rivytt-mode:'+id,next);
+  }
   async function continueWithoutFiles(){
     if(!conversation||!profile||loading)return;const id=conversation.id,account=profile;setLoading('Confirming empty context…');setPreflightError('');
     try{const state=await contextCall<{conversation:Conversation}>({version:1,action:'context-state',id,profile:account});
@@ -334,7 +344,11 @@ function App() {
           const result=await goalCall<Submission>({action:'goal-submit',version:1,id,text:body,requestId,...(autoPin&&{pin:autoPin})});
           record('response-received');
           if(selected.current!==id)return;
-          if(result.reason){setNotice(result.reason);return;}
+          if(result.reason){
+            setNotice(result.reason);
+            if(!profiles.length&&result.reason.startsWith('Connect the selected'))setModal('accounts');
+            return;
+          }
           if(result.conversation){
             setConversation(result.conversation);
             requestAnimationFrame(()=>record('response-frame'));
@@ -556,7 +570,12 @@ function App() {
       {notice&&<div className={`notice ${/^(Context approved|Suggested context|Backup saved|Exported to)/.test(notice)?'':'error'}`} role={/^(Context approved|Suggested context|Backup saved|Exported to)/.test(notice)?'status':'alert'}><Icon name={/^(Context approved|Suggested context|Backup saved|Exported to)/.test(notice)?'check':'warning'}/>{notice}<Button className="icon-only" icon="close" aria-label="Dismiss notice" onClick={()=>setNotice('')}/></div>}
       <div className="message-scroll" id="main-panel-Chat" hidden={centerView!=='Chat'} role="tabpanel" aria-labelledby="main-tab-Chat" aria-live="polite" aria-relevant="additions" ref={scroller} onScroll={()=>{if(centerView!=='Chat')return;const node=scroller.current!;chatScroll.current=node.scrollTop;nearBottom.current=node.scrollHeight-node.scrollTop-node.clientHeight<100;if(nearBottom.current)setActivity(false);}}>
         {!conversation&&<section className="welcome"><img src="./rivytt-glass.png" alt="Rivytt glass mark"/><h2>What should we build?</h2><p>Start a task in any project folder. Discuss the change, approve a focused plan, and review the verified result.</p><Button className="primary" icon="folder" onClick={()=>void newTask()} disabled={working}>Choose a project</Button><div className="welcome-points"><span><Icon name="agent"/>Google or ChatGPT login</span><span><Icon name="branches"/>Isolated execution</span><span><Icon name="check"/>Explicit approvals</span></div></section>}
-        {conversation&&!conversation.messages.length&&<div className="empty-thread"><h2>{repo?.empty?"Describe the app you want to build.":"Tell Rivytt what should change."}</h2><p>{repo?.empty?"Start with an interactive browser app. Rivytt prepares the files and checks; you review before applying.":"Ask a question or plan a change. Rivytt will help you choose the right source before sharing."}</p>{repo?.dirty&&mode!=='ask'&&<p className="warning">Uncommitted work stays untouched. The task uses your latest commit.</p>}</div>}
+        {conversation&&!conversation.messages.length&&<div className="empty-thread"><h2>{repo?.empty?"Describe the app you want to build.":"Tell Rivytt what should change."}</h2><p>{auto?'Type or dictate your goal. Rivytt picks a supported workflow and asks before sharing or applying changes.':repo?.empty?'Build a browser app, or try Auto to start a private workspace.':'Ask a question, plan a change, or try Auto.'}</p>
+          {!conversation.importedScheduler&&(!auto||!profiles.length)&&<div className="empty-thread-actions">
+            {!auto&&<Button onClick={()=>{chooseMode('auto');document.getElementById('composer')?.focus();}} disabled={working}>Try Auto</Button>}
+            {!profiles.length&&<Button icon="agent" onClick={()=>setModal('accounts')} disabled={working}>Connect AI account</Button>}
+          </div>}
+          {repo?.dirty&&mode!=='ask'&&<p className="warning">Uncommitted work stays untouched. The task uses your latest commit.</p>}</div>}
         {conversation&&conversation.messages.length>messageCount&&<Button onClick={()=>{const node=scroller.current,previous=node?.scrollHeight||0;setMessageCount(messageCount+100);requestAnimationFrame(()=>{if(node)node.scrollTop+=node.scrollHeight-previous;});}}>Load earlier messages</Button>}
         {conversation?.messages.slice(-messageCount).map(message=><article key={message.id} className={`message ${message.role} ${message.status==='error'?'failed':''}`} data-message-kind={message.kind}>
           <div className="message-avatar">{message.role==='assistant'?<img src="./rivytt-glass.png" alt=""/>:<Icon name={message.role==='user'?'chat':'check'}/>}</div><div className="message-body"><div className="message-meta"><strong>{message.role==='user'?'You':message.role==='system'?'Run activity':'Rivytt'}</strong><time>{new Date(message.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</time>{message.status==='pending'&&<span className="thinking">{conversation.turn?.output==='live'?'Provisional':'Waiting'}</span>}{message.role==='assistant'&&message.provider&&<span className="badge">{message.provider==='antigravity'?'Antigravity':message.provider==='imported'?'Imported proposal':'Codex'}</span>}{message.status==='interrupted'&&<span className="badge">Interrupted · incomplete</span>}{message.accountName&&<details className="message-details"><summary>Details</summary><p>{message.accountName}{message.model?` · ${message.model}`:''}</p>{message.delivery&&<p className="reply-delivery">
@@ -619,14 +638,7 @@ function App() {
               else localStorage.removeItem('rivytt-account:'+conversation.id);
               refreshPin(v=>v+1);setProfile(id);return;
             }setProfile(id);if(conversation)localStorage.setItem('rivytt-account:'+conversation.id,id);localStorage.setItem('rivytt-last-account',id);}}/>
-          <label className="sr-only" htmlFor="mode">Request mode</label><select id="mode" value={auto?'auto':mode} onChange={event=>{
-            if(conversation){
-              const enable=event.target.value==='auto';
-              localStorage.setItem('rivytt-auto:'+conversation.id,enable?'on':'off');
-              setAutoTask(enable?conversation.id:'');
-              if(enable){setMode('ask');return;}
-            }
-            setMode(event.target.value as SendCommand['mode']);if(conversation)localStorage.setItem('rivytt-mode:'+conversation.id,event.target.value);}} disabled={working}>{conversation&&!conversation.importedScheduler&&<option value="auto">Auto</option>}<option value="plan">Plan change</option>{repo&&<option value="node">{repo.empty?"Expense tracker · UI + API":"Locked Node project"}</option>}{repo&&!repo.empty&&<><option value="repair">Fix failing test</option><option value="split">Split 2–4 tasks</option></>}{repo?.empty&&<><option value="build">Build browser app</option><option value="vite">Vite task list · TypeScript</option><option value="http">Node JSON endpoint</option></>}<option value="ask">Ask / discuss</option></select>
+          <label className="sr-only" htmlFor="mode">Request mode</label><select id="mode" value={auto?'auto':mode} onChange={event=>chooseMode(event.target.value as SendCommand['mode']|'auto')} disabled={working}>{conversation&&!conversation.importedScheduler&&<option value="auto">Auto</option>}<option value="plan">Plan change</option>{repo&&<option value="node">{repo.empty?"Expense tracker · UI + API":"Locked Node project"}</option>}{repo&&!repo.empty&&<><option value="repair">Fix failing test</option><option value="split">Split 2–4 tasks</option></>}{repo?.empty&&<><option value="build">Build browser app</option><option value="vite">Vite task list · TypeScript</option><option value="http">Node JSON endpoint</option></>}<option value="ask">Ask / discuss</option></select>
           {!auto&&mode==='ask'&&connected&&Boolean(capabilities?.models.length)&&<><label className="sr-only" htmlFor="provider-model">Model</label><select id="provider-model" aria-label="Model" title={capabilities?.reason||'Models reported by the selected provider'} value={model} disabled={working||!connected||!capabilities?.models.length} onChange={event=>{setModel(event.target.value);setEffort('');}}><option value="">Provider default</option>{capabilities?.models.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select>{Boolean(capabilities?.models.find(item=>item.id===model)?.efforts.length)&&<><label className="sr-only" htmlFor="provider-effort">Reasoning effort</label><select id="provider-effort" aria-label="Reasoning effort" value={effort} disabled={working||!connected||!capabilities?.models.find(item=>item.id===model)?.efforts.length} onChange={event=>setEffort(event.target.value as SendCommand['effort'])}><option value="">Default effort</option>{capabilities?.models.find(item=>item.id===model)?.efforts.map(value=><option value={value} key={value}>{label(value)}</option>)}</select></>}</>}
           </div>{conversation?.busy&&conversation.turn?<Button className="stop-turn" icon="stop" disabled={conversation.turn.status==='stopping'} onClick={()=>void interrupt()}>{conversation.turn.status==='stopping'?'Stopping…':'Stop response'}</Button>:<button className="send-button" type="submit" title={!auto&&!profile?'Choose an AI account before sending':contextDirty?'Review context before sending':'Send message'} disabled={working||!conversation||!text.trim()||Boolean(conversation.importedScheduler&&run?.localOnly)} aria-label="Send message"><Icon name="send"/></button>}</div></div><div className="composer-foot"><div className="composer-context">{auto&&optionsVisible&&<button type="button" disabled={working||dictating} onClick={()=>void dictate('settings')}>{dictating?'Voice active...':'Voice setup'}</button>}{optionsVisible&&<Button icon="file" disabled={!conversation||working} onClick={()=>{openPanel('Context');}}>{mode==='ask'?(contextReady?`${conversation?.context?.ranges.length||0} source ranges approved`:'Review project context'):repo?.empty?'Browser app starter':'Choose execution context'}</Button>}{!auto&&mode==='ask'&&(capabilities||!connected)&&<details className="connection-note"><summary>Connection details</summary><p>{connected&&capabilities?.transport==='codex-app-server'?`Codex ${capabilities.versionLabel} · Connected threads available. Replies can arrive provisionally.`:(connected&&capabilities?.reason)||'Buffered replies. Context is reconstructed for each request.'}</p>
           {connected&&Boolean(capabilities?.models.length)&&<p>Changing model or effort starts a new thread on your next send. Only eligible history is included.</p>}

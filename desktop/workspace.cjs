@@ -150,6 +150,8 @@ module.exports = function workspace(services) {
       const prior=row.messages.find(message=>message.requestId===input.requestId);
       if(prior){
         if(prior.text!==input.text.trim())throw Error('Request ID already used for a different goal.');
+        if(!(await dev(row,{op:'status'})).ready)
+          return {reason:'The private workspace stopped. Send a new request to start it again.'};
         return {conversation:view(row),localPreview:true};
       }
       if(busy.has(row.id)||preparing.has(row.id)||projectBusy.has(row.project))throw Error('Wait for the current operation.');

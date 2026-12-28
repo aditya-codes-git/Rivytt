@@ -3,7 +3,7 @@ const {BrowserWindow}=require('electron');
 const {readFileSync,readdirSync,writeFileSync}=require('node:fs');
 const {join}=require('node:path');
 const {setTimeout:delay}=require('node:timers/promises');
-module.exports=async({window,dialog,app,smokeFile,setupSmoke})=>{
+module.exports=async({window,dialog,app,smokeFile,setupSmoke,conversations})=>{
  const phases=[],approvals=[];
  const old=dialog.showMessageBox;
  dialog.showMessageBox=async(_owner,options)=>{approvals.push(options.message);return {response:0};};
@@ -53,8 +53,10 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke})=>{
    await wait(view,'document.body.innerText.includes('+JSON.stringify(description)+')');
  }
  try{
-   await ev('localStorage.setItem('+JSON.stringify('rivytt-auto:'+setupSmoke.blank)+',"on");true');
    await openTask('Empty expense folder');
+   await clickButton('Try Auto');
+   assert.equal(await ev('document.activeElement.id'),'composer');
+   assert.equal(await ev('document.querySelector("#mode").value'),'auto');
    await ev('document.querySelector("#composer").focus();true');
    await window.webContents.insertText('Build an expense tracker using React and SQLite');
    await ev('document.querySelector(".composer-area").requestSubmit();true');
@@ -73,6 +75,10 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke})=>{
    await command(setupSmoke.blank,'renew');
    assert.deepEqual(readdirSync(setupSmoke.empty),[]);
    await command(setupSmoke.blank,'stop');
+   const {text,requestId}=conversations.get(setupSmoke.blank).messages.find(message=>message.role==='user');
+   const replay=await terminal(setupSmoke.blank,'goal-submit',{text,requestId});
+   assert.match(replay.reason,/workspace stopped/);
+   assert.equal((await command(setupSmoke.blank,'status')).ready,false);
    phases.push('typed request, private SQLite restart and hot component reload');
 
    await openTask('Multi-package fixture');
