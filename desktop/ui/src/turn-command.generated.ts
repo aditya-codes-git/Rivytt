@@ -229,6 +229,17 @@ export type WorkspaceCommand = {
   "stamp"?: string;
 } | {
   "version": 1;
+  "action": "automation";
+  "id": string;
+  "op": "view" | "preview" | "create" | "disable" | "revoke" | "stop";
+  "trigger"?: "daily" | "check";
+  "clock"?: string;
+  "zone"?: string;
+  "budget"?: number;
+  "schedule"?: string;
+  "stop"?: boolean;
+} | {
+  "version": 1;
   "id": string;
   "action": "goal-submit";
   "requestId": string;

@@ -78,6 +78,11 @@ process.on('message', async message => {
     }else if(message.action==='check-review'||message.action==='check-run'){
       const {isolatedCheck}=await import('./isolated-check.mjs');
       result=await isolatedCheck(message,cancellation.signal);
+    }else if(['repository-report','repository-report-scope'].includes(message.action)){
+      const {repositoryReport,reportBinding}=await import('./repository-report.mjs');
+      cancellation.signal.throwIfAborted();
+      result=message.action==='repository-report-scope'?reportBinding(message.repository,message.excluded):
+        repositoryReport(message.repository,message.binding,message.excluded);
     }else if(message.action==='context-index'){
       const index=contextIndex(message.repository,message.excluded),query=String(message.query||'').toLowerCase();
       const matching=index.files.filter(entry=>entry.path.toLowerCase().includes(query));

@@ -2,6 +2,7 @@ import {terminals} from './terminal.mjs';
 import operations from './core-operations.cjs';
 import goals from './goals.cjs';
 import steps from './agent-steps.cjs';
+import {automationStore} from './automations.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
@@ -11,7 +12,7 @@ const migration="CREATE TABLE effects(id TEXT PRIMARY KEY, task TEXT NOT NULL, a
 const checksum=createHash('sha256').update(migration).digest('hex');
 export function ledger(root){
  const db=new DatabaseSync(join(root,'desktop-effects.sqlite'));
- let goalCommand,agentStep;
+ let goalCommand,agentStep,automations;
  try{
   db.exec('PRAGMA busy_timeout=1000;PRAGMA synchronous=FULL;BEGIN IMMEDIATE');
   db.exec('CREATE TABLE IF NOT EXISTS versions(version INTEGER PRIMARY KEY,checksum TEXT NOT NULL) STRICT');
@@ -22,10 +23,13 @@ export function ledger(root){
   }else if(versions.length!==1||versions[0].version!==1||versions[0].checksum!==checksum)throw Error('Unsupported desktop ledger migration');
   goalCommand=goals.goalLedger(db);
   agentStep=steps.journal(db);
+  automations=automationStore(db,goalCommand);
   db.exec("UPDATE goals_v1 SET state='uncertain' WHERE state='reserved'; UPDATE effects SET state='unknown' WHERE state='dispatched';DELETE FROM effects WHERE state='intent';COMMIT");
  }catch(error){db.close();throw error;}
  function apply(input){
   const {op,id,task,action}=input;
+  if(op.startsWith('automation-'))return automations.apply(input);
+  if(op==='goal-reserve-local')throw Error('Only the local automation controller may reserve this goal.');
   if(op==='goal-history')return goalCommand(input).map(g=>({...g,steps:agentStep(task,g.requestId)}));
   if(op.startsWith('goal-'))return goalCommand(input);
   if(op==='inspect')return db.prepare("SELECT action,at FROM effects WHERE task=? AND state='unknown' ORDER BY at DESC LIMIT 12").all(task);
@@ -38,7 +42,7 @@ export function ledger(root){
   if(!changed.changes)throw Error('Stale receipt');
   return true;
  }
- return {apply,agentStep,close:()=>db.close()};
+ return {apply,agentStep,automations,close:()=>db.close()};
 }
 if(process.send&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const store=ledger(process.argv[2]),running=new Map();
@@ -50,9 +54,31 @@ if(process.send&&import.meta.url===pathToFileURL(process.argv[1]).href){
  }
  const terminal=terminals();
  const broker=operations(process.argv[2],host=>send({host}));
+ let reportLease,closing=false;
+ async function runReport(now){
+   if(reportLease||closing)return;
+   const job=store.automations.claim(now);
+   if(!job)return;
+   const controller=new AbortController();
+   reportLease={job,controller};
+   const watchdog=setTimeout(()=>controller.abort(),15000);
+   try{
+     const report=await broker.operation({action:'repository-report',repository:job.project,binding:job.binding,excluded:JSON.parse(job.excluded)},
+       {signal:controller.signal});
+     store.automations.finish(job,controller.signal.aborted?'interrupted':'complete',controller.signal.aborted?null:report);
+   }catch{
+     if(!closing)store.automations.finish(job,controller.signal.aborted?'interrupted':'failed');
+   }finally{clearTimeout(watchdog);reportLease=undefined;}
+ }
+ const schedule=setInterval(()=>void runReport().catch(()=>{}),5000);
+ schedule.unref();
  process.on('message',input=>{
   const {seq,op}=input;
   if(op==='retire')return broker.retire(input.sessionId);
+  if(op==='automation-test-tick'&&process.env.RIVYTT_DESKTOP_SMOKE&&process.env.RIVYTT_WORKSPACE_SMOKE==='1'){
+    void runReport(input.now).then(()=>send({seq,value:true}),()=>send({seq,error:true}));return;
+  }
+
   if(op==='cancel')return running.get(seq)?.abort();
   if(op==='preview-result')return running.get(seq)?.finish?.(input.ok===true);
   if(op==='execute'){
@@ -70,10 +96,16 @@ if(process.send&&import.meta.url===pathToFileURL(process.argv[1]).href){
       .finally(()=>{controller.finish?.(false);running.delete(seq);});
     return;
   }
-  try{send({seq,value:store.apply(input)});}
+  try{
+    const value=store.apply(input);
+    if(op==='automation-stop'&&input.stop||op==='automation-revoke-task'&&input.task===reportLease?.job.task||['automation-disable','automation-revoke'].includes(op)&&input.id===reportLease?.job.automation)
+      reportLease?.controller.abort();
+    send({seq,value});
+  }
   catch{send({seq,error:true});}
  });
  process.on('disconnect',async()=>{
+   closing=true;clearInterval(schedule);reportLease?.controller.abort();
    for(const controller of running.values())controller.abort();
    broker.close();store.close();await terminal.close();process.exit(0);
  });

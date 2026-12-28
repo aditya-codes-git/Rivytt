@@ -10,7 +10,7 @@ const chatHosts=new Map();
 const ownedChatHelpers=new Set();
 let operationQuarantined=false;
 const acquire=require('./admission.cjs')();
-const passiveOperations=new Set(['repository','chat-capabilities','context-index','context-suggest','context-preview','context-citation','context-approve','context-execution-approve']);
+const passiveOperations=new Set(['repository-report','repository-report-scope','repository','chat-capabilities','context-index','context-suggest','context-preview','context-citation','context-approve','context-execution-approve']);
 async function operation(message,options={}) {
   const sourceStatus=message.action==='source-control'&&message.input?.command==='status';
   const release=await acquire(message.repository||message.sessionId||'desktop',passiveOperations.has(message.action)||sourceStatus,options.signal);

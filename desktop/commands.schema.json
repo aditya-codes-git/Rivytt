@@ -1222,6 +1222,23 @@
       }
     }
   },
+  "automation": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["version", "action", "id", "op"],
+    "properties": {
+      "version": {"const": 1},
+      "action": {"const": "automation"},
+      "id": {"type": "string", "minLength": 1, "maxLength": 128},
+      "op": {"enum": ["view", "preview", "create", "disable", "revoke", "stop"]},
+      "trigger": {"enum": ["daily", "check"]},
+      "clock": {"type": "string", "maxLength": 5},
+      "zone": {"type": "string", "maxLength": 80},
+      "budget": {"type": "integer", "minimum": 1, "maximum": 30},
+      "schedule": {"type": "string", "pattern": "^[a-f0-9-]{36}$"},
+      "stop": {"type": "boolean"}
+    }
+  },
   "goal-submit": {
     "type": "object",
     "additionalProperties": false,

@@ -107,6 +107,35 @@ module.exports = function workspace(services) {
       return view(row);
     }
     const row = conversations.get(input.id);
+    if(action==='automation'){
+      if(!row.project||row.importedScheduler||!services.core)throw Error('Choose a local project task.');
+      const {op}=input;
+      const task=row.id;
+      if(['view','preview','disable','revoke'].includes(op))
+        return services.core.goal({op:'automation-'+op,task,id:input.schedule,clock:input.clock,zone:input.zone});
+      if(op==='stop'){
+        if(typeof input.stop!=='boolean')throw Error('Invalid automation stop request.');
+        if(!input.stop&&!await services.confirm('Resume local automations?', 'Resume future runs for previously approved schedules.'))
+          return false;
+        return services.core.goal({op:'automation-stop',stop:input.stop});
+      }
+      if(op!=='create'||!['daily','check'].includes(input.trigger)||!Number.isInteger(input.budget)||input.budget<1||input.budget>30)
+        throw Error('Choose a trigger and a budget from 1 to 30 reports.');
+      const {reportTool}=await import('./automations.mjs');
+      const project=row.project,revision=row.contextRevision||0,excluded=[...(row.contextExcluded||[])];
+      const review=()=>operation({action:'repository-report-scope',repository:project,excluded});
+      const binding=await review();
+      const next=input.trigger==='daily'?await services.core.goal({op:'automation-preview',clock:input.clock,zone:input.zone}):null;
+      const recurrence=next===null?'After an independent local check completes.':
+        'Daily at '+input.clock+' · '+input.zone+'\nNext · '+new Date(next).toISOString();
+      if(!await services.confirm('Approve a local repository report?',project+'\n'+recurrence+'\n'+input.budget+
+         ' total reports. Read workspace metadata only. Zero model calls. No network, microphone or publishing.'))return null;
+      const current=await review();
+      if(row.project!==project||(row.contextRevision||0)!==revision||current!==binding)
+        throw Error('Project scope changed. Review again.');
+      return services.core.goal({op:'automation-create',task,project,binding,excluded,trigger:input.trigger,
+        clock:input.clock,zone:input.zone,budget:input.budget,manifest:reportTool});
+    }
     if(action.startsWith('goal-')){
       if(action==='goal-submit'&&(busy.has(row.id)||preparing.has(row.id)||projectBusy.has(row.project)))throw Error('Wait for the current operation.');
       return goals(row,input,handle);
@@ -173,7 +202,10 @@ module.exports = function workspace(services) {
             const status=await operation({action:'source-control',repository:row.project,input:{command:'status'},projects:services.projects}).catch(()=>null);
             if(status?.head&&!status.files.length)row.lastCheck={...result.receipt,head:status.head,paths:previous.request.paths};
           }
-          conversations.save();return result;
+          conversations.save();
+          if(services.core&&['exited','failed'].includes(result.receipt.status))
+            await services.core.goal({op:'automation-event',project:row.project,event:previous.token}).catch(()=>{});
+          return result;
         }catch(error){
           row.lastCheck={...row.lastCheck,status:'unconfirmed'};conversations.save();throw error;
         }
@@ -187,7 +219,12 @@ module.exports = function workspace(services) {
       if(input.excluded!==undefined&&(!Array.isArray(input.excluded)||input.excluded.length>200||input.excluded.some(path=>typeof path!=='string'||path.length>240)))throw Error('Invalid exclusions');
       const turn=turns.get(row.id);if(turn){turn.revoked=true;turn.cancelled=true;turn.controller.abort();}
       delete row.leadCheckpoint;row.contextGrant=undefined;row.executionGrant=undefined;row.providerBinding=undefined;row.contextRevision=(row.contextRevision||0)+1;row.contextRequired=true;
-      if(input.excluded!==undefined)row.contextExcluded=[...new Set(input.excluded)];
+      if(input.excluded!==undefined){
+        const excluded=[...new Set(input.excluded)];
+        if(JSON.stringify([...excluded].sort())!==JSON.stringify([...(row.contextExcluded||[])].sort()))
+          await services.core?.goal({op:'automation-revoke-task',task:row.id});
+        row.contextExcluded=excluded;
+      }
       services.retireContext?.(row.id);conversations.save();notify(row.id);return view(row);
     }
     if(action==='context-state'){

@@ -59,6 +59,11 @@ function goalLedger(db){
   return ({op,task,project,scope,id,digest,summary,decision,state})=>{
     const get=()=>db.prepare('SELECT * FROM goals_v1 WHERE task=? AND id=?').get(task,id);
     const rule=()=>db.prepare('SELECT remaining,expires FROM goal_grants_v1 WHERE project=? AND scope=? AND expires>? AND remaining>0').get(project,scope,Date.now());
+    if(op==='goal-reserve-local'){
+      db.prepare("INSERT INTO goals_v1 SELECT ?,?,?,coalesce(max(revision),0)+1,?,'reserved' FROM goals_v1 WHERE task=?")
+        .run(task,id,'repository-report',JSON.stringify(summary),task);
+      return true;
+    }
     if(op==='goal-history')return db.prepare('SELECT revision,summary,state FROM goals_v1 WHERE task=? ORDER BY revision DESC LIMIT 12').all(task).map(r=>({...JSON.parse(r.summary),revision:r.revision,state:r.state}));
     if(op==='goal-permissions'){
       const grant=db.prepare('SELECT scope,remaining,expires FROM goal_grants_v1 WHERE project=? AND remaining>0 AND expires>?').get(project,Date.now());
