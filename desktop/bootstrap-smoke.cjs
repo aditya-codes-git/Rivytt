@@ -36,7 +36,7 @@ module.exports=async({window,setupSmoke,smokeFile,wait,evaluate,click,fill,captu
   await click('Approve private publication');await wait('[...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Approve private publication"&&b.disabled)&&![...document.querySelectorAll("button")].find(b=>b.textContent.trim()==="Start work")?.disabled');
   await click('Start work');await wait('document.querySelector(".execution-card h2")?.textContent==="Verified result published"');phase('starter-execution-review-publication');
   await click('Preview browser app');await wait('!document.querySelector("#composer").disabled');
-  const preview=BrowserWindow.getAllWindows().find(w=>w!==window&&w.webContents.getURL().includes('browser-previews'));
+  const preview=BrowserWindow.getAllWindows().find(w=>w!==window&&w.webContents.getURL().startsWith('rivytt-preview:'));
   if(!preview)throw Error('No isolated app preview');
   const run=code=>preview.webContents.executeJavaScript(code);
   if(!await run('typeof require==="undefined"&&document.querySelector("#count").textContent==="0"'))throw Error('Preview sandbox or initial count failed');

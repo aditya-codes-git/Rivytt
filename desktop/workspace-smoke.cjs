@@ -37,25 +37,24 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
     if(!setupSmoke?.repository)throw new Error('Workspace smoke requires a safe fixture');
     const owner = snapshot();
     await wait('document.querySelector("#composer")!==null');
-    await wait('[...document.querySelectorAll("button")].some(item=>item.textContent.trim()==="Choose a project"&&!item.disabled)');
+    await wait('[...document.querySelectorAll("button")].some(item=>item.textContent.trim()==="Standalone session"&&!item.disabled)');
     if(window.isMenuBarVisible())throw new Error('Native menu bar is visible');
     if(!await evaluate('getComputedStyle(document.querySelector(".topbar")).webkitAppRegion==="drag"&&getComputedStyle(document.querySelector(".topbar button")).webkitAppRegion==="no-drag"'))throw new Error('Integrated header hit regions changed');
     if(await evaluate('typeof require !== "undefined"'))throw new Error('Renderer has Node access');
-    if(!await evaluate('document.fonts.ready.then(()=>document.fonts.check("16px Urbanist"))'))throw new Error('Urbanist font did not load');
+    if(!await evaluate('document.fonts.ready.then(()=>getComputedStyle(document.documentElement).fontFamily.includes("Segoe UI"))'))throw new Error('Desktop typeface missing');
     await capture('home'); phase('shell-fonts-sandbox');
     await audit('home');
     window.webContents.setZoomFactor(2);await new Promise(resolve=>setTimeout(resolve,300));
     if(await evaluate('document.documentElement.scrollWidth>innerWidth'))throw new Error('Zoomed workspace overflows');
     await capture('zoom');window.webContents.setZoomFactor(1);
     phase('zoom-home');
-    await evaluate('document.querySelector("button[aria-label=\\"Settings\\"]").click();true');await wait('document.querySelector(".modal[open]")!==null');
+    await click('Standalone session');await click('New project');await wait('document.querySelector(".modal[open]")!==null');
     if(!await evaluate('matchMedia("(prefers-reduced-motion: reduce)").matches||document.documentElement.dataset.effects==="off"||getComputedStyle(document.querySelector(".modal")).animationName==="dialog-open"'))throw new Error('Dialog motion is missing');
     await evaluate('document.documentElement.dataset.effects="off";true');
     if(!await evaluate('getComputedStyle(document.querySelector(".modal")).animationName==="none"'))throw new Error('Effects-off did not disable motion');
     await evaluate('document.documentElement.dataset.effects="on";document.querySelector(".modal button[aria-label=\\"Close dialog\\"]").click();true');
     phase('integrated-header-motion-controls');
     if (setupSmoke.appearance) {
-      await evaluate('document.querySelector("[aria-controls=workspace-inspector][aria-expanded=false]")?.click();true');
       const settings = async theme => {
         await evaluate('document.querySelector("button[aria-label=\\"Settings\\"]").click();true');
         await wait('document.querySelector("#color-theme")!==null');
@@ -63,29 +62,15 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
         await wait(`document.documentElement.dataset.theme===${JSON.stringify(theme)}`);
         await evaluate('document.querySelector(".modal button[aria-label=\\"Close dialog\\"]").click();true');
       };
-      if(!await evaluate('getComputedStyle(document.querySelector(".topbar")).height==="40px"&&document.querySelector(".wordmark").closest(".sidebar")!==null&&parseFloat(getComputedStyle(document.querySelector(".sidebar")).borderBottomLeftRadius)===0&&getComputedStyle(document.querySelector(".app")).columnGap==="0px"'))throw new Error('Approved contiguous shell geometry changed');
+      if(!await evaluate('getComputedStyle(document.querySelector(".topbar")).height==="36px"&&document.querySelector(".wordmark").closest(".sidebar")!==null&&parseFloat(getComputedStyle(document.querySelector(".sidebar")).borderBottomLeftRadius)===0&&getComputedStyle(document.querySelector(".app")).columnGap==="0px"'))throw new Error('Approved contiguous shell geometry changed');
       await settings('light');await audit('light-home');await capture('light');
       await settings('dark');await audit('dark-home');await capture('dark');
-      if(!await evaluate('getComputedStyle(document.querySelector(".app")).backgroundColor==="rgb(8, 8, 8)"'))throw new Error('Dark canvas is not black');
-      await evaluate('window.__fixtureInspector=document.querySelector(".inspector");document.querySelector("button[aria-label=\\"Hide inspector\\"]").click();true');
-      await wait('document.querySelector(".inspector").inert===true');
-      await evaluate('document.querySelector("button[aria-label=\\"Show inspector\\"]").click();true');
-      await wait('document.querySelector(".inspector").inert===false');
-      if(!await evaluate('window.__fixtureInspector===document.querySelector(".inspector")'))throw new Error('Inspector remounted while toggling');
+      if(!await evaluate('getComputedStyle(document.querySelector(".app")).backgroundColor==="rgb(29, 28, 27)"'))throw new Error('Unexpected dark chrome color');
       await evaluate('document.querySelector("button[aria-label=\\"Collapse sidebar\\"]").click();true');
       await wait('document.querySelector(".app").dataset.sidebarCollapsed==="true"');
       await capture('collapsed');
       await window.reload();await wait('document.querySelector("button[aria-label=\\"Expand sidebar\\"]")!==null&&document.documentElement.dataset.theme==="dark"');
       await evaluate('document.querySelector("button[aria-label=\\"Expand sidebar\\"]").click();true');
-      await evaluate('document.querySelector("[aria-controls=workspace-inspector][aria-expanded=false]")?.click();true');
-      for (const name of await evaluate('[...document.querySelectorAll(".inspector-tabs [role=tab]")].map(tab=>tab.textContent)')) {
-        await evaluate(`[...document.querySelectorAll('.inspector-tabs [role=tab]')].find(item=>item.textContent===${JSON.stringify(name)}).click();true`);
-        await new Promise(resolve=>setTimeout(resolve,320));
-        const point=await evaluate('(()=>{const tab=document.querySelector(".inspector-tabs [role=tab][aria-selected=true]"),r=tab.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2),color:getComputedStyle(tab).color};})()');
-        window.webContents.sendInputEvent({type:'mouseMove',x:point.x,y:point.y});
-        if(!await evaluate(`getComputedStyle(document.querySelector('.inspector-tabs [role=tab][aria-selected=true]')).color===${JSON.stringify(point.color)}`))throw new Error('Selected tab hover changes text color');
-      }
-      await evaluate('[...document.querySelectorAll(".inspector-tabs [role=tab]")].find(item=>item.textContent==="Summary").click();true');
       window.webContents.debugger.attach('1.3');
       try {
         await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
@@ -98,9 +83,25 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
     await capture('narrow');window.setSize(1440,960);
     dialog.showOpenDialog = async () => ({canceled:false,filePaths:[setupSmoke.repository]});
     dialog.showMessageBox = async () => ({response:0});
-    await click('Choose a project');await click('Open a local folder');
-    await wait('document.querySelector("#composer")&&!document.querySelector("#composer").disabled');
+    await click('Standalone session');await click('New project');await click('Open a local folder');
+    await wait('document.querySelector(".app").dataset.home==="false"&&document.querySelector("#composer")&&!document.querySelector("#composer").disabled');
     await evaluate('document.querySelector("[aria-controls=workspace-inspector][aria-expanded=false]")?.click();true');
+    if(setupSmoke.appearance){
+      await wait('document.querySelector(".inspector").inert===false');
+      await evaluate('window.__fixtureInspector=document.querySelector(".inspector");document.querySelector("button[aria-label=\\"Hide inspector\\"]").click();true');
+      await wait('document.querySelector(".inspector").inert===true');
+      await evaluate('document.querySelector("button[aria-label=\\"Show inspector\\"]").click();true');
+      await wait('document.querySelector(".inspector").inert===false');
+      if(!await evaluate('window.__fixtureInspector===document.querySelector(".inspector")'))throw new Error('Inspector remounted while toggling');
+      for (const name of await evaluate('[...document.querySelectorAll(".inspector-tabs [role=tab]")].map(tab=>tab.textContent)')) {
+        await evaluate(`[...document.querySelectorAll('.inspector-tabs [role=tab]')].find(item=>item.textContent===${JSON.stringify(name)}).click();true`);
+        await new Promise(resolve=>setTimeout(resolve,320));
+        const point=await evaluate('(()=>{const tab=document.querySelector(".inspector-tabs [role=tab][aria-selected=true]"),r=tab.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2),color:getComputedStyle(tab).color};})()');
+        window.webContents.sendInputEvent({type:'mouseMove',x:point.x,y:point.y});
+        if(!await evaluate(`getComputedStyle(document.querySelector('.inspector-tabs [role=tab][aria-selected=true]')).color===${JSON.stringify(point.color)}`))throw new Error('Selected tab hover changes text color');
+      }
+      await evaluate('[...document.querySelectorAll(".inspector-tabs [role=tab]")].find(item=>item.textContent==="Summary").click();true');
+    }
     const tabs=await evaluate('[...document.querySelectorAll(".inspector-tabs [role=tab]")].map(tab=>tab.textContent)');
     for(const [key,name] of [['ArrowRight',tabs[1]],['ArrowLeft',tabs[0]]]){
       await evaluate(`document.querySelector(".inspector-tabs [role=tab][aria-selected=true]").dispatchEvent(new KeyboardEvent("keydown",{key:"${key}",bubbles:true}));true`);
@@ -121,7 +122,7 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
     if(setupSmoke.googleProvider){
       if((await evaluate('window.rivyttDesktop.profiles()')).length)throw new Error('Google-only fixture must begin with no account profiles');
       if(setupSmoke.noCodexExecutable){const ready=await evaluate('window.rivyttDesktop.readiness()');if(ready.codex||!ready.antigravity)throw new Error('Fixture must have Antigravity available and no Codex executable');}
-      await click('Connect accounts');await evaluate('document.querySelector("#account-tab-antigravity").click();true');await click('Connect Google');
+      await evaluate('document.querySelector(".profile-avatar").click();true');await wait('document.querySelector("#account-tab-codex")');await evaluate('document.querySelector("#account-tab-antigravity").click();true');await click('Connect Google');
       await wait('document.querySelectorAll(".account-row").length===1&&![...document.querySelectorAll("button")].find(item=>item.textContent.trim()==="Connect Google")?.disabled');
       const accounts=await evaluate('window.rivyttDesktop.profiles()');
       if(accounts.length!==1||accounts[0].provider!=='antigravity')throw new Error('Google-only fixture registered another provider');
@@ -139,7 +140,7 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
       await capture('google-reply');phase('google-login-live-reply-zero-codex');
       await click('New task');await wait('document.querySelector(".conversation-head h1")?.textContent==="New task"&&!document.querySelector("#composer").disabled');
     }else if (setupSmoke.importProfiles) {
-      await click('Connect accounts');await evaluate('document.querySelector(".account-advanced").open=true;true');await click('Find existing logins');
+      await evaluate('document.querySelector(".profile-avatar").click();true');await wait('document.querySelector("#account-tab-codex")');await evaluate('document.querySelector(".account-advanced").open=true;true');await click('Find existing logins');
       await wait('document.querySelectorAll(".account-row").length===2');
       await evaluate('document.querySelector(".modal button[aria-label=\\"Close dialog\\"]").click();true');
     }
