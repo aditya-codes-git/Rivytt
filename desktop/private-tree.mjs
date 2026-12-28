@@ -3,6 +3,7 @@ import {terminalExec} from './isolated-check.mjs';
 import {safeText} from '../src/security.ts';
 
 export const stackPath=path=>/^(?:index\.html|styles\.css|server\.cjs|(?:src|packages\/[a-z][\w-]*\/src)(?:\/[a-zA-Z][\w-]*){0,4}\/[a-zA-Z][\w-]*\.(?:jsx?|tsx?|css|cjs|mjs))$/.test(path);
+export const nextPath=path=>/^(?:pages\/index\.jsx|pages\/_app\.jsx|(?:components|lib|styles)(?:\/[a-zA-Z][\w-]*){0,3}\/[a-zA-Z][\w-]*(?:\.module)?\.(?:jsx?|css))$/.test(path);
 export const stackFileLimit=16384;
 export const stackTotalLimit=160*1024;
 export const fingerprint=files=>createHash('sha256').update(JSON.stringify(files.map(({path,text})=>[path,text]))).digest('hex');
@@ -55,7 +56,7 @@ export async function tree(session,edit={}){
  if(session.saving)throw Error('Private save in progress. Retry shortly.');
  const names=session.names;
  const limit=session.stack?stackFileLimit:8192,total=session.stack?stackTotalLimit:65536;
- const valid=session.stack?stackPath:p=>/^[a-zA-Z][\w-]*\.(css|js|cjs|html|ts)$/.test(p);
+ const valid=session.next?nextPath:session.stack?stackPath:p=>/^[a-zA-Z][\w-]*\.(css|js|cjs|html|ts)$/.test(p);
  if(!names?.length||names.length>(session.stack?32:8)||names.some(p=>!valid(p)))throw Error('Invalid workspace manifest.');
  if(edit.path&&(!names.includes(edit.path)||typeof edit.text!=='string'||!safeText(edit.text)||Buffer.byteLength(edit.text)>limit))
    throw Error('Choose a tracked file and safe text within the profile limit.');

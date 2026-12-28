@@ -416,7 +416,7 @@ function App() {
   const availableTabs=[{id:'Summary',name:'Summary'},
     ...(conversation&&!conversation.importedScheduler?[
       ...(!repo?.empty?[{id:'Files',name:'Files'}]:[]),
-      ...((!repo?.empty||conversation.browserApp||tab==='Browser')?[{id:'Browser',name:'Browser'}]:[]),
+      {id:'Browser',name:'Browser'},
       {id:'Terminal',name:'Terminal'},
     ]:[]),
     ...(conversation&&(['Context','Agents','Plan'].includes(tab)||Boolean(conversation.plan?.plan))?

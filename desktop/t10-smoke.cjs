@@ -11,12 +11,18 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke})=>{
  async function wait(view,code,seconds=32){
    const deadline=Date.now()+seconds*1000;
    while(Date.now()<deadline){
-     if(await view.webContents.executeJavaScript('Boolean('+code+')'))return;
+     try{if(await view.webContents.executeJavaScript('Boolean('+code+')'))return;}
+     catch(error){if(!error.message.includes('Render frame was disposed'))throw error;}
      await delay(90);
    }
    throw Error('T10 deadline '+code+' · '+(await view.webContents.executeJavaScript('document.body.innerText')).slice(-600));
  }
  const command=(id,op,data)=>ev('window.rivyttDesktop.workspace('+JSON.stringify({version:1,action:'dev',id,op,...data})+')');
+ const terminal=(id,action,data)=>ev('window.rivyttDesktop.workspace('+JSON.stringify({version:1,id,action,...data})+')');
+ const clickButton=async label=>{
+   const match='[...document.querySelectorAll("button")].find(button=>button.textContent.trim()==='+JSON.stringify(label)+'&&!button.disabled)';
+   await wait(window,match);await ev('('+match+').click();true');
+ };
  const openTask=async label=>{
    const target='[...document.querySelectorAll(".project-group nav button")].find(button=>button.title==='+JSON.stringify(label)+'&&!button.disabled)';
    await wait(window,target);await ev('('+target+').click();true');
@@ -79,11 +85,61 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke})=>{
    await delay(600);await second.webContents.reload();
    await wait(second,'document.body.innerText.includes("Train")&&document.body.innerText.includes("Total $21.05")');
    await shot(second,'multi-package');
+   await ev(`document.querySelector('button[aria-label="Show inspector"]')?.click();true`);
+   await clickButton('Terminal');
+   await clickButton('Add terminal');
+   await wait(window,'document.querySelector(".task-terminal")?.innerText.includes("Terminal 2")');
+   const term=await terminal(setupSmoke.existing,'term-status');
+   const two=term.shells[0].key;
+   await terminal(setupSmoke.existing,'term-write',{key:term.key,data:"echo shared-fixture > shared.txt\r"});
+   await delay(200);
+   await terminal(setupSmoke.existing,'term-write',{key:two,data:"cat shared.txt\r"});
+   for(let i=0;i<20;i++){
+     if((await terminal(setupSmoke.existing,'term-read',{key:two,cursor:0})).text.includes('shared-fixture'))break;
+     await delay(100);
+   }
+   assert.match((await terminal(setupSmoke.existing,'term-read',{key:two,cursor:0})).text,/shared-fixture/);
+   await shot(window,'terminals');
+   await clickButton('Close terminal');
+   await wait(window,'!document.querySelector(".task-terminal")?.innerText.includes("Terminal 2")');
+   assert.equal((await terminal(setupSmoke.existing,'term-status')).key,term.key);
+   assert.equal((await second.webContents.executeJavaScript('document.querySelector("strong")?.textContent')),'Total $21.05');
+   phases.push('two terminal tabs share files and closing one preserves the preview');
    await ev('window.rivyttDesktop.workspace('+JSON.stringify({version:1,action:'context-revoke',id:setupSmoke.existing})+')');
    assert.ok(second.isDestroyed());
    assert.match(readFileSync(join(setupSmoke.project,'src/Expenses.jsx'),'utf8'),/Project expenses/);
    assert.equal(approvals.filter(title=>title.includes('Prepare approved')).length,0);
    phases.push('offline locked multi-package profile, isolated data and revocation');
+   await openTask('Native Vite HMR');
+   await command(setupSmoke.hot,'vite-hot');
+   const hot=await preview();
+   await wait(hot,'document.querySelector("h1")?.textContent==="Private hot counter"');
+   await hot.webContents.executeJavaScript('window.marker=Date.now();document.querySelector("button").click();true');
+   const marker=await hot.webContents.executeJavaScript('window.marker');
+   const hotTree=await command(setupSmoke.hot,'tree');
+   const module=hotTree.files.find(file=>file.path==='main.ts');
+   await command(setupSmoke.hot,'save',{path:module.path,text:module.text.replace('Private hot counter','Module updated in place'),revision:hotTree.revision});
+   await wait(hot,'document.querySelector("h1")?.textContent==="Module updated in place"');
+   const cssTree=await command(setupSmoke.hot,'tree');
+   await command(setupSmoke.hot,'save',{path:'styles.css',text:'body{color:rgb(20,40,60);font:20px system-ui;padding:2rem}',revision:cssTree.revision});
+   await wait(hot,'getComputedStyle(document.body).color==="rgb(20, 40, 60)"');
+   assert.equal(await hot.webContents.executeJavaScript('window.marker'),marker);
+   assert.equal(await hot.webContents.executeJavaScript('document.querySelector("button").textContent'),'Count 1');
+   await shot(hot,'vite-hmr');
+   await command(setupSmoke.hot,'stop');
+   phases.push('native Vite module and CSS HMR preserved the document and count');
+
+   await openTask('Next.js Pages fixture');
+   await command(setupSmoke.next,'next');
+   const next=await preview();
+   await wait(next,'document.querySelector("h1")?.textContent==="Next.js private preview"');
+   await wait(next,'window.next?.router?.isReady',12);
+   await next.webContents.executeJavaScript('document.querySelector("button").click();true');
+   await wait(next,'document.querySelector("button")?.textContent==="Count 1"');
+   await shot(next,'next-pages');
+   assert.deepEqual(readdirSync(setupSmoke.nextPath),[]);
+   await command(setupSmoke.next,'stop');
+   phases.push('Next.js static export hydrated and responded in the installed browser');
    writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,phases,approvals},null,2));app.quit();
  }catch(error){
    writeFileSync(smokeFile,JSON.stringify({passed:false,error:error.stack,phases,approvals},null,2));

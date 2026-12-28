@@ -1,7 +1,7 @@
 import {request} from 'node:http';
 import {randomUUID} from 'node:crypto';
 import {StringDecoder} from 'node:string_decoder';
-import {stackPath} from './private-tree.mjs';
+import {nextPath,stackPath} from './private-tree.mjs';
 import {terminalExec,withTerminal} from './isolated-check.mjs';
 
 // Routes are composed only from engine-issued identities and validated sizes.
@@ -41,7 +41,8 @@ function monitor(session,channel,socket,ready){
  return new Promise(resolve=>{
    const end=()=>{
      signal.removeEventListener('abort',end);
-     channel.closed=true;socket.destroy();resolve();
+     if(channel!==session)channel.closed=true;
+     socket.destroy();resolve();
    };
    socket.on('error',end);socket.once('close',end);signal.addEventListener('abort',end,{once:true});
    socket.on('data',chunk=>{
@@ -69,11 +70,11 @@ async function stopShell(session,channel){
 
 export function terminals(leaseMs=600000){
  const sessions=new Map();
- async function open(task,files,vite,base,stack=false,stackAliases=[]){
+ async function open(task,files,vite,base,stack=false,stackAliases=[],next=false){
    for(const [key,value] of sessions)if(value.closed&&!value.error)sessions.delete(key);
    if(sessions.has(task)||sessions.size>=2)throw Error('Terminal already open or capacity reached.');
    const controller=new AbortController(),signal=controller.signal;
-   const state={controller,vite,stack,stackAliases,names:files.map(f=>f.path).filter(p=>stack?stackPath(p):!p.includes("/")&&/\.(html|css|js|cjs|ts)$/.test(p)),key:randomUUID(),shells:new Map(),text:'',offset:0,started:false};
+   const state={controller,vite,stack,next,stackAliases,names:files.map(f=>f.path).filter(p=>next?nextPath(p):stack?stackPath(p):!p.includes("/")&&/\.(html|css|js|cjs|ts)$/.test(p)),key:randomUUID(),shells:new Map(),text:'',offset:0,started:false};
    sessions.set(task,state);
    let ready;
    const connected=new Promise(resolve=>{ready=resolve;});
@@ -99,7 +100,7 @@ for(const {path,text} of old){
      const socket=await engine('/containers/'+id+'/attach?stream=1&stdin=1&stdout=1&stderr=1',signal,{upgrade:true});
      state.id=id;
      await monitor(state,state,socket,ready);
-   },!!vite,stack).catch(error=>{state.error=error.message;}).finally(()=>{
+   },!!vite,stack,next).catch(error=>{state.error=error.message;}).finally(()=>{
      clearTimeout(timer);state.closed=true;ready();
    });
    await connected;
@@ -108,7 +109,7 @@ for(const {path,text} of old){
  }
  async function command(input){
    const {task,action,key,files=[],cursor=0,data,rows,cols}=input;
-   if(action==='term-open')return open(task,files,input.vite,input.base,input.stack===true,input.stackAliases);
+   if(action==='term-open')return open(task,files,input.vite,input.base,input.stack===true,input.stackAliases,input.next===true);
    const s=sessions.get(task);
    if(action==='term-status')return s?{key:s.key,closed:s.closed,error:s.error,development:!!s.development,multi:!!s.stack,revision:s.revision,expires:s.expires,
      ...(s.shells.size?{shells:[...s.shells.values()].map(({key,closed})=>({key,closed}))}:{})}:null;
@@ -129,7 +130,7 @@ for(const {path,text} of old){
        if(!identity(result.Id))throw Error('Invalid exec terminal identity.');
        shell.exec=result.Id;
        const socket=await engine('/exec/'+shell.exec+'/start',signal,{upgrade:true,body:{Detach:false,Tty:true}});
-       signal.throwIfAborted();
+       if(signal.aborted){socket.destroy();signal.throwIfAborted();}
        s.shells.set(shell.key,shell);
        void monitor(s,shell,socket,()=>{});
        return {key:shell.key};

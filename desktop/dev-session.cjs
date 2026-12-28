@@ -19,7 +19,7 @@ function development(services,captures){
    const id=row.id;
    if(!row.project||row.importedScheduler)throw Error('Choose a local project.');
    const current=sessions.get(id);
-   if(op==='revoke'){if(current?.copy?.kind==='stack')await current.stop();return;}
+   if(op==='revoke'){if(current?.live)await current.stop();return;}
    if(pending.has(id)&&op!=='status')throw Error('Preview operation in progress.');
    const view=()=>{
      const session=sessions.get(id);
@@ -51,12 +51,12 @@ function development(services,captures){
      }finally{pending.delete(id);}
    }
    if(op==='restart'||op==='renew'){
-     if(current?.copy?.kind!=='stack')throw Error('Start the private React and Express workspace first.');
+     if(!['stack','next'].includes(current?.copy?.kind)||op==='restart'&&current.copy.kind!=='stack')throw Error('Start a supported private workspace first.');
      pending.add(id);
      try{
        if(op==='renew'){
          current.copy.check();
-         if(!await services.confirm('Renew this private lease once?', 'Keep this isolated workspace and its SQLite data for up to ten more minutes.'))return view();
+         if(!await services.confirm('Renew this private lease once?', 'Keep this isolated workspace for up to ten more minutes.'))return view();
          current.copy.check();
          await current.renew();
        }else{await current.restart();current.log('Restarting Express and keeping private SQLite data.');}
@@ -77,10 +77,10 @@ function development(services,captures){
    if(!current&&new Set([...sessions.keys(),...pending]).size>=2)throw Error('Stop an existing preview first.');
    pending.add(id);
    try{
-     if(['live','vite','stack'].includes(op)){
+     if(['live','vite','vite-hot','stack','next'].includes(op)){
        if(current||sessions.size>=2)throw Error('Stop an existing preview first.');
        const {prepareCopy,prepareStackCopy}=require('./dev-copy.cjs');
-       const copy=op==='stack'?await prepareStackCopy(row,services):await prepareCopy(row,services,op==='live'?'node':'vite');
+       const copy=['stack','next'].includes(op)?await prepareStackCopy(row,services,op):await prepareCopy(row,services,op==='live'?'node':op);
        if(!copy)return view();
        const {files}=copy;
        let entry;

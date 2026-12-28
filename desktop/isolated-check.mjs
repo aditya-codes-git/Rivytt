@@ -48,6 +48,8 @@ async function query(args,signal){
   if(code!==0)throw Error(missing);
   return output.trim();
 }
+const nextTerminal={memory:768,pids:64,tools:'rw,exec,nosuid,nodev,size=448m,uid=1000,gid=1000,mode=0700',
+  scratch:'rw,noexec,nosuid,nodev,size=64m,uid=1000,gid=1000,mode=0700'};
 const toolsMount='rw,exec,nosuid,nodev,size=128m,uid=1000,gid=1000,mode=0700';
 export function verifyContainer(info,id,configId,vite=false,adapter){
   const memory=adapter?.memory?adapter.memory*1048576:profile.memory;
@@ -56,9 +58,9 @@ export function verifyContainer(info,id,configId,vite=false,adapter){
      c.Entrypoint?.[0]!==(adapter?.executable||executable)||!h.ReadonlyRootfs||h.Privileged||h.NetworkMode!=='none'||
      h.IpcMode!=='private'||h.PidMode||h.PublishAllPorts||Object.keys(h.PortBindings||{}).length||h.Binds?.length||h.Devices?.length||h.DeviceRequests?.length||
      info.Mounts?.some(m=>m.Type!=='tmpfs'||(m.Destination!=='/work'&&(!vite||m.Destination!=='/tools')))||
-     Object.keys(h.Tmpfs||{}).length!==(vite?2:1)||(vite&&h.Tmpfs['/tools']!==toolsMount)||h.Tmpfs['/work']!==(adapter?.scratch||profile.scratch)||
+     Object.keys(h.Tmpfs||{}).length!==(vite?2:1)||(vite&&h.Tmpfs['/tools']!==(adapter?.tools||toolsMount))||h.Tmpfs['/work']!==(adapter?.scratch||profile.scratch)||
      h.CapAdd?.length||!h.CapDrop?.includes('ALL')||!h.SecurityOpt?.some(x=>/^no-new-privileges(?::true)?$/.test(x))||
-     h.Memory!==memory||h.MemorySwap!==memory||h.PidsLimit!==profile.pids||
+     h.Memory!==memory||h.MemorySwap!==memory||h.PidsLimit!==(adapter?.pids||profile.pids)||
      h.NanoCpus!==(adapter===go?2000000000:profile.cpus)||h.LogConfig?.Type!=='none'||h.RestartPolicy?.Name!=='no')
     throw Error('Container isolation could not be verified');
 }
@@ -159,14 +161,14 @@ async function supervisor(){
 }
 async function container(payload,configId,signal,onCreated,terminal,adapter,terminalLimit=600){
   const memory=(adapter?.memory||256)+'m';
-  const stdin=adapter?runtimeInput(payload.files,payload.check):JSON.stringify(payload);
+  const stdin=adapter&&!terminal?runtimeInput(payload.files,payload.check):JSON.stringify(payload);
   const name='rivytt-'+randomUUID();
   signal.throwIfAborted();
   const release=recordLease(name);
   const id=await query(['create','--name',name,'--label','rivytt.lease='+name,'--pull=never','-i',...(terminal?['-t']:[]),'--network=none','--read-only',
     '--cap-drop=ALL','--security-opt=no-new-privileges','--ipc=private','--user',profile.user,
-    '--memory='+memory,'--memory-swap='+memory,'--pids-limit=32',adapter===go?'--cpus=2':'--cpus=1','--log-driver=none',
-    ...(payload.archives?['--tmpfs','/tools:'+toolsMount]:[]),
+    '--memory='+memory,'--memory-swap='+memory,'--pids-limit='+(adapter?.pids||profile.pids),adapter===go?'--cpus=2':'--cpus=1','--log-driver=none',
+    ...(payload.archives?['--tmpfs','/tools:'+(adapter?.tools||toolsMount)]:[]),
     '--tmpfs','/work:'+(adapter?.scratch||profile.scratch),'--workdir=/work','--entrypoint',adapter?.executable||executable,adapter?.image||image,
     ...(adapter?.args||[
     '-e',terminal?"process.execve('/usr/bin/timeout',['timeout','-k','1','"+terminalLimit+"','/bin/sh','-i'],{HOME:'/work',TERM:'xterm-256color',PATH:'/usr/local/bin:/usr/bin:/bin'})":'('+supervisor.toString()+')().catch(()=>process.exit(1))'])],signal);
@@ -311,8 +313,8 @@ export async function terminalExec(id,flags,script,signal,stdin='',deadline){
   if(result.code!==0)throw Error('Private server unavailable.');
   return result.output;
 }
-export async function withTerminal(signal,attach,vite=false,stack=false){
+export async function withTerminal(signal,attach,vite=false,stack=false,next=false){
   if(process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Private terminal disabled.');
   const {configId}=await diagnose(signal);
-  return container(vite?{archives:[]}: {},configId,signal,undefined,attach,undefined,stack?1200:600);
+  return container(vite?{archives:[]}: {},configId,signal,undefined,attach,next?nextTerminal:undefined,stack?1200:600);
 }

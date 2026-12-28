@@ -34,15 +34,18 @@ export function DevPreview({id,checks,profile,correct,review}:Props){
  const target=state?.target;
  return <section className="scope-summary"><h3>Private preview</h3>
  <fieldset disabled={!!busy}>
- {state?.kind==='stack'&&<><button onClick={()=>void run('restart')}>Restart API</button><button onClick={()=>void run('renew')}>Renew private lease</button></>}
+ {state?.kind==='stack'&&<button onClick={()=>void run('restart')}>Restart API</button>}
+ {['stack','next'].includes(state?.kind||'')&&<button onClick={()=>void run('renew')}>Renew private lease</button>}
  {!state?.ready?<><button onClick={()=>void run('live')}>Start Node server</button>
  <button onClick={()=>void run('vite')}>Start Vite server</button>
+ <button onClick={()=>void run('vite-hot')}>Start Vite with HMR</button>
  <button onClick={()=>void run('stack')}>Start React and Express</button>
+ <button onClick={()=>void run('next')}>Start Next.js Pages</button>
  {state?.saved&&<p>Saved revision {state.saved.slice(0,12)} · Restart its server to resume. <button onClick={()=>void run('discard')}>Discard saved edits</button></p>}
- <p>Use server.cjs or the Rivytt Vite starter. Private edits refresh automatically. Docker stops after 10 minutes. Save terminal edits before stopping.</p>
+ <p>Next.js Pages builds one static page. Vite HMR supports the pinned TypeScript starter. Docker stops after 10 minutes. Save private edits before stopping.</p>
  <button onClick={()=>void run('start')}>Start static preview</button>
  <p>Open index.html, styles.css and app.js for 15 minutes.</p></>:<>
- <strong>{state.live?state.serving?(state.kind==='vite'?'Vite server running':'Node server running'):'Waiting for server':'Static preview'}</strong>
+ <strong>{state.live?state.serving?(state.kind==='next'?'Next.js export ready':state.kind==='stack'?'React and Express running':state.kind==='vite-hot'?'Vite HMR running':state.kind==='vite'?'Vite server running':'Node server running'):'Waiting for server':'Static preview'}</strong>
  <button onClick={()=>void run('show')}>Reconnect</button><button onClick={()=>void run('stop')}>{state.live?'Stop server and terminal':'Stop preview'}</button>
  <button onClick={()=>void run('status')}>Refresh status</button>
  {state.live&&state.revision&&<PrivateEditor key={state.instance} instance={state.instance} planned={state.planned} id={id} revision={state.revision} profile={profile} checks={checks} review={review}/>}

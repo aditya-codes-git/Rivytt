@@ -1,14 +1,21 @@
 const {randomUUID}=require('node:crypto');
 const types={'index.html':'text/html','styles.css':'text/css','app.js':'text/javascript'};
+const hotTypes={'index.html':'text/html','styles.css':'text/css','main.ts':'text/javascript','@vite/client':'text/javascript','@vite/env':'text/javascript'};
 const scheme='rivytt-preview';
 function grant(bundle,now=Date.now,api){
   const origin=scheme+'://'+randomUUID();
   const assets=new Map();
   function replace(bundle){
   const next=new Map();
-  for(const [path,type] of Object.entries(types)){
+  const entries=api?.next?Object.keys(bundle).map(path=>[path,path==='index.html'?'text/html':path.endsWith('.css')?'text/css':'text/javascript']):Object.entries(api?.hot?hotTypes:types);
+  if(api?.next&&(!Object.hasOwn(bundle,'index.html')||entries.length>24))throw Error('Invalid Next.js preview');
+  let total=0;
+  for(const [path,type] of entries){
+    if(api?.next&&path!=='index.html'&&!/^_next\/static\/(?:[a-zA-Z0-9_-]+\/){1,5}[a-zA-Z0-9_.-]+\.(?:js|css)$/.test(path))
+      throw Error('Unexpected Next.js asset');
     const body=bundle[path];
-    if(typeof body!=='string'||Buffer.byteLength(body)>(api?.stack?(path==='app.js'?280*1024:16384):api?32768:8192))throw Error('Invalid app preview');
+    const limit=api?.hot?(path==='@vite/client'?96*1024:32768):api?.next?280*1024:api?.stack?(path==='app.js'?280*1024:16384):api?32768:8192;
+    if(typeof body!=='string'||Buffer.byteLength(body)>limit||(total+=Buffer.byteLength(body))>1024*1024)throw Error('Invalid app preview');
     next.set(origin+'/'+path,{body,type});
   }
   assets.clear();
@@ -16,8 +23,13 @@ function grant(bundle,now=Date.now,api){
   }
   replace(bundle);
   const expires=now()+(api?.stack?1200000:900000);
-  const route=url=>api&&url.startsWith(origin+'/api/')&&/^\/api\/[a-zA-Z0-9_-]{1,64}$/.test(url.slice(origin.length));
-  const allowed=url=>now()<expires&&assets.size>0&&(assets.has(url)||!!route(url));
+  const route=url=>api&&!api.next&&url.startsWith(origin+'/api/')&&/^\/api\/[a-zA-Z0-9_-]{1,64}$/.test(url.slice(origin.length));
+  const asset=url=>{
+    if(assets.has(url))return assets.get(url);
+    if(api?.hot&&url.startsWith(origin+'/')&&/^\/(?:main\.ts|styles\.css)\?(?:import&)?t=\d{1,16}$/.test(url.slice(origin.length)))
+      return assets.get(url.split('?')[0]);
+  };
+  const allowed=url=>now()<expires&&assets.size>0&&(asset(url)||!!route(url));
   async function respondApi(request){
     try{
       if(!['GET','POST'].includes(request.method))throw Error();
@@ -45,10 +57,10 @@ function grant(bundle,now=Date.now,api){
     const {url,method}=request;
     if(allowed(url)&&route(url))return respondApi(request);
     if(!allowed(url)||!['GET','HEAD'].includes(method))return new Response(null,{status:403});
-    const {body,type}=assets.get(url);
+    const {body,type}=asset(url);
     return new Response(method==='HEAD'?null:body,{headers:{
       'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
-      'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'; connect-src "+(api?"'self'":"'none'")
+      'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'; connect-src "+(api&&!api.next?"'self'":"'none'")
     }});
   }};
 }
@@ -131,6 +143,10 @@ async function previewApp(BrowserWindow,bundle,probe=false,attach,log=()=>{},api
     await preview.loadURL(access.url);
     if(!probe){
       preview.replaceAssets=async next=>{invalidate();access.replace(next);await preview.loadURL(access.url);};
+      if(api?.hot)preview.applyHotAssets=async(next,message)=>{
+        invalidate();access.replace(next);
+        await contents.executeJavaScript('window.dispatchEvent(new CustomEvent("rivytt:vite",{detail:'+JSON.stringify(message)+'}))');
+      };
       return preview;
     }
     if(probe){
