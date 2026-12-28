@@ -1,4 +1,22 @@
-# Approved workspace implementation: 0.10.0
+# Rivytt desktop UI verification
+
+## Prompt-first workspace, 0.11.0-internal.31
+
+The Windows installation passed four isolated scenarios. The tests used disposable projects, synthetic provider processes and a simulated voice transcript. Native folder dialogs returned fixture paths. No subscription or API key was used.
+
+| Area | Installed check |
+|---|---|
+| Home | The composer receives focus after startup. A dictated draft survives folder cancellation and selection. Standalone Send delivers once. Project tools reject standalone requests. |
+| Model picker | Search, Enter, Escape, model and effort selection, account switching, stale option rejection and a 200% zoom check passed. |
+| Projects | Opened a folder, an unborn Git repository and a new empty folder. Verified context consent, citations, drafts, board navigation and Git operations against a local bare remote. |
+| Review | Opened Changes from chat. Reproduced a mobile failure at 392 px, verified the fix at 392 and 1280 px, rejected a stale repair and applied the reviewed change in the same private workspace. SQLite data survived. |
+| Interaction | Ran 96 rapid sidebar and inspector toggles per theme, plus 100 keyboard view switches. The composer stayed mounted across panel toggles. The draft survived. Checked both themes at 100%, 125%, 150% and 200%. |
+
+The 24 automated accessibility scans reported no violations. Five scans had incomplete checks for manual review. These runs do not establish full accessibility conformance or replace the [independent first-time walkthrough](architecture-next/t15-acceptance.md). Auto remains opt-in.
+
+The fixture entry points are `test/t8-setup.mjs`, `test/p02-setup.mjs`, `test/ux-prepare.mjs` and `test/t10-setup.mjs --repair-only`. Use a fresh directory as the first argument to each script, before any flags. The repair fixture requires Docker Desktop and the pinned dependency cache.
+
+## Earlier workspace, 0.10.0
 
 The [approved mockup](design/assets/rivytt-orchestrator-approved.png) is implemented as an actual desktop workspace. It replaces the floating-pane presentation with contiguous navigation, conversation and inspector regions. The original logo file, Urbanist font and dark/light color tokens remain unchanged. The logo now displays its original blue artwork in dark mode as shown in the mockup.
 
