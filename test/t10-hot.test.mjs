@@ -30,6 +30,7 @@ test('Vite emits native module and CSS updates in the networkless workspace',{sk
  assert.match(first.bundle['main.ts'],/createHotContext/);
  await run('term-dev-save',{revision:first.revision,path:'main.ts',text:hotSource.replace('Private hot counter','Updated counter')});
  const second=await readUntil(result=>result.hot?.message.updates.some(update=>update.type==='js-update'));
+ assert.equal(second.bundle['index.html'],first.bundle['index.html']);
  assert.match(second.bundle['main.ts'],/Updated counter/);
  await run('term-dev-save',{revision:second.revision,path:'styles.css',text:'body{color:rgb(20,40,60)}'});
  await readUntil(result=>result.hot?.message.updates.some(update=>update.type==='css-update'));

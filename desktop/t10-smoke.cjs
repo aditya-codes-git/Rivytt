@@ -120,10 +120,11 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke})=>{
    const module=hotTree.files.find(file=>file.path==='main.ts');
    await command(setupSmoke.hot,'save',{path:module.path,text:module.text.replace('Private hot counter','Module updated in place'),revision:hotTree.revision});
    await wait(hot,'document.querySelector("h1")?.textContent==="Module updated in place"');
+   assert.equal(await hot.webContents.executeJavaScript('window.marker'),marker,'Module edit replaced the document');
    const cssTree=await command(setupSmoke.hot,'tree');
    await command(setupSmoke.hot,'save',{path:'styles.css',text:'body{color:rgb(20,40,60);font:20px system-ui;padding:2rem}',revision:cssTree.revision});
    await wait(hot,'getComputedStyle(document.body).color==="rgb(20, 40, 60)"');
-   assert.equal(await hot.webContents.executeJavaScript('window.marker'),marker);
+   assert.equal(await hot.webContents.executeJavaScript('window.marker'),marker,'CSS edit replaced the document');
    assert.equal(await hot.webContents.executeJavaScript('document.querySelector("button").textContent'),'Count 1');
    await shot(hot,'vite-hmr');
    await command(setupSmoke.hot,'stop');

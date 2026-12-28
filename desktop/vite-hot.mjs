@@ -17,7 +17,9 @@ export async function viteHotServer(){
          if(req.method!=='GET')throw Error();
          let text;
          if(req.url==='/'){
-           text=await instance.transformIndexHtml('/index.html',fs.readFileSync('/work/index.html','utf8'));
+           const html=await instance.transformIndexHtml('/index.html',fs.readFileSync('/work/index.html','utf8'));
+           // Vite stamps the initial script tag after invalidation. Live imports carry their own timestamp.
+           text=html.replace(/(\bsrc=["'](?:\.\/|\/)?main\.ts)\?t=\d+(?=["'])/g,'$1');
          }else if(req.url==='/main.ts'){
            const source=fs.readFileSync('/work/main.ts','utf8');
            if(/\b(?:import(?!\s*\.meta)|export)\s*(?:["'({*]|[a-zA-Z_$])/.test(source.replaceAll('import.meta.hot','')))throw Error();
