@@ -22,7 +22,7 @@ function cli(path,method='GET',data,signal){
  });
 }
 function github(services,api=cli){
- const locks=new Set();
+ const locks=new Map();
  return async(row,input,{signal,watch}={})=>{
    const {repo,branch,issue,op,comment}=input;
    if(offline(row,services))throw Error('GitHub unavailable in local-only mode.');
@@ -33,8 +33,12 @@ function github(services,api=cli){
      return api(path,method,data,signal);
    };
    const root='repos/'+repo,baseKey=repo.toLowerCase()+'/'+branch;
-   if(locks.has(baseKey))throw Error('GitHub action in progress.');
-   locks.add(baseKey);
+   while(locks.has(baseKey)){
+     if(signal)return null;
+     await locks.get(baseKey);
+   }
+   const lock=Promise.withResolvers();
+   locks.set(baseKey,lock.promise);
    try{
      const local=()=>services.operation({action:'source-control',repository:row.project,input:{command:'status'},projects:services.projects});
      const read=async()=>{
@@ -129,7 +133,7 @@ function github(services,api=cli){
        throw Error('Unsupported GitHub operation.');
      },key);
      return (await read()).view;
-   }finally{locks.delete(baseKey);}
+   }finally{locks.delete(baseKey);lock.resolve();}
  };
 }
 module.exports={github,cli,offline};

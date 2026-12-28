@@ -205,7 +205,10 @@ function registerDesktopActions() {
       }catch{current.state='failed';}
     });return {state:current.state};
   });
+  const githubFixture=workspaceSmoke&&setupSmoke?.t7?require('./t7-fixture.cjs').fixture(setupSmoke.t7):undefined;
   const workspace = createWorkspace({ core, conversations, runStore, operation, open, profiles: () => profiles,
+    ...(githubFixture&&{githubApi:githubFixture.api,githubInterval:500}),
+    onGithubChange:()=>{if(!window.isDestroyed())window.webContents.send('desktop:conversation-changed','!github-change');},
     approveGoal:async (brief,detail)=>{
       const buttons=['Allow once','Allow up to 5 requests · 1 hour','Cancel'];
       const result=await dialog.showMessageBox(window,{type:'question',message:brief,detail,buttons,defaultId:2,cancelId:2});
@@ -232,6 +235,7 @@ function registerDesktopActions() {
         ...(payload !== undefined && { body: JSON.stringify(payload) }) });
       const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Local runtime request failed'); return result;
     } });
+  app.once('before-quit',workspace.closeGithub);
   let voice;
   withInput('voice',input=>(voice??=require('./voice.cjs').voiceService(window)).command(input));
   withInput('workspace', input => {
@@ -540,6 +544,7 @@ async function start() {
   if(smokeFile&&workspaceSmoke&&setupSmoke?.ux){await require('./ux-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app,dialog});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.repairDemo){await require('./repair-smoke.cjs')({window,smokeFile,app,dialog,kind:setupSmoke.kind,id:setupSmoke.id});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.restrictedCheck){await require('./check-smoke.cjs')({window,smokeFile,app,positive:setupSmoke.positive,core,trayCheck:()=>{keepRunning();if(!tray)throw Error('Missing background controls');showWindow();},recovery:setupSmoke.recovery,task:conversations.rows[0]?.id});return;}
+  if(githubFixture){await require('./t7-fixture.cjs').demo({window,dialog,app,smokeFile,setupSmoke,conversations,fixture:githubFixture});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.p03){await require('./p03-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.p02){await require('./p02-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app,chatHosts:core.hosts});return;}
   if (smokeFile && workspaceSmoke) { await require('./workspace-smoke.cjs')({ window, dialog, smokeFile, setupSmoke, conversations, closeRuntime, app }); return; }

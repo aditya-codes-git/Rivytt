@@ -137,3 +137,24 @@ test('CI retry binds the workflow attempt and suppresses duplicate effects after
  assert.equal(state.writes,1);
  assert.match(state.lastWrite.path,/runs\/9\/rerun-failed-jobs$/);
 });
+
+test('stop fences a poll that ignores cancellation and delivers a late failure',async t=>{
+ const {row,state,services,call,run}=fixture();
+ row.turn.profile='one';
+ let finish;
+ const watcher=watchService({services:{...services,conversations:{rows:[row],save(){}}},
+   read:(...args)=>finish?new Promise(resolve=>{finish=resolve;}):call(...args),locked:async(_row,work)=>work(),
+   owner:id=>({id,name:'Worker A',generation:'one'}),notify:()=>{}});
+ t.after(()=>watcher.close());
+ const initial=await run();
+ await watcher.enable(row,{criterion:'Exact check',stamp:initial.stamp},initial);
+ finish=()=>{};
+ const inFlight=watcher.tick();
+ watcher.stop(row);
+ finish({...initial,checks:'failed',fingerprint:'late'});
+ await inFlight;
+ assert.equal(row.githubWatch.enabled,false);
+ assert.equal(row.githubWatch.latest.checks,'passed');
+ assert.equal(row.githubLink.attention,false);
+ assert.equal(state.writes,0);
+});

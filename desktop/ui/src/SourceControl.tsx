@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { SourceStatus } from './types';
+import type { GitHubWatch, SourceStatus } from './types';
 
 import {GitHub} from './GitHub';
-type Props = {issue?:number;route:(text:string,owner?:string)=>void; id?:string;disabled:boolean;onBusy:(busy:boolean)=>void;onChanged:()=>Promise<void> };
-export function SourceControl({issue,route,id,disabled,onBusy,onChanged}:Props) {
+type Props = {issue?:number;watch?:GitHubWatch;route:(text:string,owner?:string)=>void; id?:string;disabled:boolean;onBusy:(busy:boolean)=>void;onChanged:()=>Promise<void> };
+export function SourceControl({issue,watch,route,id,disabled,onBusy,onChanged}:Props) {
   const [status,setStatus]=useState<SourceStatus>(),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false),[refreshing,setRefreshing]=useState(false),[message,setMessage]=useState(''),[branch,setBranch]=useState('');
   const [remote,setRemote]=useState(''),[target,setTarget]=useState(''),[url,setUrl]=useState(''),[remoteName,setRemoteName]=useState('origin');
@@ -54,7 +54,7 @@ export function SourceControl({issue,route,id,disabled,onBusy,onChanged}:Props) 
   return <section className="source-control" aria-label="Manual Source Control" aria-busy={locked}>
     <header><h2>Source Control</h2><button disabled={!id||locked} aria-label="Refresh Source Control" title="Refresh" onClick={()=>{setError('');void refresh();}}>↻</button></header>
     <p className="source-scope">Your project folder · Manual actions</p>
-    {id&&status?.git&&<GitHub initial={issue} key={id+status.token} id={id} status={status} route={route}/>}
+    {id&&status?.git&&<GitHub watch={watch} initial={issue} key={id+status.token} id={id} status={status} route={route}/>}
     {status&&<p className="source-location" title={status.root}>{status.root}</p>}
     {error&&<p className="source-error" role="alert">{error}</p>}{notice&&<p className="source-notice" role="status">{notice}</p>}
     {!id?<p>Open a project folder first.</p>:!status?<p role="status">Reading project…</p>:!status.git?<>

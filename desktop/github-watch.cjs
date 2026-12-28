@@ -46,7 +46,7 @@ function watchService({services,read,locked,owner,notify,interval=60000}){
      await locked(row,async()=>{
        const view=await read(row,{...grant,op:'read'},{watch:grant,signal:controller.signal});
        if(owner(grant.ownerProfile)?.generation!==grant.generation)throw Error('Assigned account changed.');
-       if(!offline(row,services))record(row,grant,view);
+       if(view&&!offline(row,services))record(row,grant,view);
      },true);
    }catch{
      if(!controller.signal.aborted&&row.githubWatch===grant&&!offline(row,services))

@@ -166,6 +166,7 @@ function App() {
     const unsubscribe=api.onConversationChanged?.(id=>{
       if(id==='!core-paused')setNotice('Recovery paused after repeated Core exits. Restart Rivytt.');
       else if(id==='!core-restarting')setNotice('Core reconnecting. Inspect Recovery in Checks before retrying.');
+      else if(id==='!github-change')void call<Recent[]>('list').then(setList,()=>{});
       else watcher.changed(id);
     });
     return()=>{watcher.stop();unsubscribe?.();};
@@ -382,7 +383,7 @@ function App() {
     <aside id="project-sidebar" className="sidebar" aria-label="Projects and conversations"><div className="wordmark"><img src="./rivytt-glass.png" alt=""/><span>Rivytt</span></div>
       <div className="sidebar-switcher"><Button icon="chat" aria-pressed={sidebarView==='projects'} onClick={()=>setSidebarView('projects')}>Projects</Button><Button icon="branches" aria-pressed={sidebarView==='source'} onClick={()=>{setSidebarView('source');setSidebarCollapsed(false);setNavigationOpen(false);if(compact)setInspector(false);}}>Source Control</Button></div>
       {sidebarView==='projects'&&<div className="sidebar-search"><Icon name="search" size={16}/><label className="sr-only" htmlFor="task-search">Find projects and tasks</label><input id="task-search" type="search" placeholder="Search tasks" value={taskQuery} onChange={event=>setTaskQuery(event.target.value)}/></div>}
-      {sidebarView==='source'?<SourceControl issue={conversation?.githubLink?.issue} route={(value,owner)=>{
+      {sidebarView==='source'?<SourceControl issue={conversation?.githubLink?.issue} watch={conversation?.githubWatch} route={(value,owner)=>{
         if(owner&&!profiles.some(p=>p.id===owner)){setNotice('The assigned account is disconnected. Reconnect it before routing this issue.');setModal('accounts');return;}
         if(text.length+value.length+1>4096){setNotice('Save or shorten the current draft before adding this issue.');return;}
         setSidebarView('projects');openCenter('Chat');setMode('plan');if(owner)setProfile(owner);setText(old=>[old,value].filter(Boolean).join('\n'));document.getElementById('composer')?.focus()}} key={conversation?.id||'empty'} id={conversation?.importedScheduler?undefined:conversation?.id} disabled={Boolean(loading||conversation?.busy)} onBusy={setSourceWorking} onChanged={refreshAfterGit}/>:<><Button icon="plus" className="new-task" onClick={()=>void newTask(conversation?.importedScheduler?undefined:conversation?.id)} disabled={working}>New task</Button>
