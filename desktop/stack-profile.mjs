@@ -17,7 +17,7 @@ import {Expenses} from './Expenses.jsx';
 createRoot(document.querySelector('#root')).render(<Expenses/>);
 `,
  'src/Expenses.jsx':`import React,{useEffect,useState} from 'react';
-import {total,money} from '../packages/totals/src/money.js';
+import {total,money} from '@workspace/totals';
 export function Expenses(){
  const [rows,setRows]=useState([]),[description,setDescription]=useState(''),[amount,setAmount]=useState(''),[notice,setNotice]=useState('');
  const read=async()=>{const response=await fetch('/api/expenses');if(!response.ok)throw Error('Could not load expenses');setRows(await response.json());};
@@ -38,6 +38,7 @@ export function Expenses(){
    <ul>{rows.map(row=><li key={row.id}>{row.description} · {money(row.cents)}</li>)}</ul></>;
 }
 `,
+ 'packages/totals/package.json':JSON.stringify({name:'@workspace/totals',type:'module',exports:'./src/money.js'},null,2)+'\n',
  'packages/totals/src/money.js':"export const total=rows=>rows.reduce((sum,row)=>sum+row.cents,0);\nexport const money=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);\n",
  'server.cjs':`const express=require('express');
 const {DatabaseSync}=require('node:sqlite');
@@ -75,17 +76,36 @@ function validateLock(files){
    throw Error('Use the approved React and Express lockfile. Custom dependencies, scripts and workspaces are unsupported.');
 }
 
+const localManifest=/^packages\/([a-z][\w-]*)\/package\.json$/;
+function aliases(files){
+ const names=new Set(files.map(file=>file.path));
+ return files.filter(file=>localManifest.test(file.path)).map(file=>{
+   const [,folder]=localManifest.exec(file.path);
+   const expected='@workspace/'+folder;
+   const entry=JSON.parse(file.text);
+   if(Object.keys(entry).some(key=>!['name','type','exports'].includes(key))||entry.name!==expected||entry.type!=='module'||
+      typeof entry.exports!=='string'||!entry.exports.startsWith('./src/'))throw Error('Local packages require an approved workspace name and one source entry.');
+   const path='packages/'+folder+'/'+entry.exports.slice(2);
+   if(!stackPath(path)||!names.has(path))throw Error('Local package entry is missing or excluded.');
+   return {find:expected,replacement:'/work/'+path};
+ });
+}
+
 export function selectStack(project,excluded=[]){
  const index=contextIndex(project,excluded);
- if(readdirSync(index.root).length===0)return {seeded:true,files:Object.entries(seeds).map(([path,text])=>({path,text})),lock:stackLockDigest};
+ if(readdirSync(index.root).length===0){
+   const files=Object.entries(seeds).map(([path,text])=>({path,text}));
+   return {seeded:true,files,aliases:aliases(files),lock:stackLockDigest};
+ }
  if(otherLocks.some(path=>lstatSync(join(index.root,path),{throwIfNoEntry:false}))||
    index.files.some(({path})=>/(^|\/)(next|vite)\.config\./.test(path)))
    throw Error('Only the approved React and Express profile is supported. Custom build configs and other locks are disabled.');
  const paths=index.files.map(file=>file.path).filter(stackPath);
  if(required.some(path=>!paths.includes(path))||paths.length>32)throw Error('Choose the supported stack layout with up to 32 source files.');
- const files=[...workspaceSources(index,paths,stackFileLimit),...workspaceSources(index,['package.json','package-lock.json'],96*1024)];
+ const manifests=index.files.map(file=>file.path).filter(path=>localManifest.test(path));
+ if(manifests.length>8)throw Error('Use at most eight local packages.');
+ const files=[...workspaceSources(index,[...paths,...manifests],stackFileLimit),...workspaceSources(index,['package.json','package-lock.json'],96*1024)];
  validateLock(files);
  if(files.reduce((size,file)=>size+Buffer.byteLength(file.text),0)>stackTotalLimit)throw Error('Stack inputs exceed 160 KiB.');
- return {seeded:false,files,lock:stackLockDigest};
+ return {seeded:false,files,aliases:aliases(files),lock:stackLockDigest};
 }
-

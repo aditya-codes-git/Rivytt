@@ -5,7 +5,7 @@ type Goal={intent:string;criterion:string;account?:string;constraint?:string;rea
 type Step={n:number;kind:string;started:number;finished?:number;outcome:{status:string;counts?:{tests:number;pass:number}}};
 type Receipt=Goal&{revision:number;objective:string;state:string;assignments?:string[];steps?:Step[]};
 export const goalCall=<T,>(command:Extract<WorkspaceCommand,{action:'goal-submit'|'goal-preview'|'goal-history'|'goal-revoke'|'goal-permissions'}>)=>window.rivyttDesktop.workspace(command) as Promise<T>;
-export type Submission={conversation?:Conversation;profile?:string;reason?:string};
+export type Submission={localPreview?:boolean;conversation?:Conversation;profile?:string;reason?:string};
 
 export function AutoGoal({id,text,pin,refresh,disabled,showDetails=true,notify}:{id:string;text:string;pin:string;refresh:number;disabled:boolean;showDetails?:boolean;notify:(value:string)=>void}){
  const [goal,setGoal]=useState<Goal>(),[history,setHistory]=useState<Receipt[]>([]);

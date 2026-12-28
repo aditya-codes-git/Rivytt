@@ -322,6 +322,7 @@ function App() {
           if(result.conversation){
             setConversation(result.conversation);
             requestAnimationFrame(()=>record('response-frame'));
+            if(result.localPreview){openPanel('Browser');setText(old=>old===body?'':old);}
             if(result.conversation.turn?.status==='complete')setText(old=>old===body?'':old);
             if(result.conversation.plan?.plan)openPanel('Plan');
             await refreshList();

@@ -69,6 +69,44 @@ async function prepareCopy(row,services,kind){
  return {files,base,cache,seed,check,kind,planned:!!draft};
 }
 
+async function prepareStackCopy(row,services){
+ const {selectStack}=await import('./stack-profile.mjs');
+ const {fingerprint,stackFileLimit,stackTotalLimit,stackPath}=await import('./private-tree.mjs');
+ const {viteCache}=await import('./vite-cache.mjs');
+ const {safeText}=await import('../src/security.ts');
+ if(row.run||row.draft||row.pendingGoal)throw Error('Open a fresh task for this private stack.');
+ const {files:inputs,lock,seeded,aliases}=selectStack(row.project,row.contextExcluded);
+ const base=inputs.filter(file=>stackPath(file.path));
+ const approved=hash(inputs),revision=row.revision,scope=row.contextRevision,project=row.project;
+ const seed=hash(['stack',approved,scope]);
+ const prior=row.privateCopy;
+ if(prior&&(prior.kind!=='stack'||prior.seed!==seed))throw Error('Owner source or scope changed. Discard the saved private copy and review again.');
+ const sources=prior?.files||base;
+ if(sources.length!==base.length||sources.some((file,i)=>file.path!==base[i].path||typeof file.text!=='string'||!safeText(file.text)||Buffer.byteLength(file.text)>stackFileLimit)||
+    sources.reduce((sum,file)=>sum+Buffer.byteLength(file.text),0)>stackTotalLimit||prior&&fingerprint(sources)!==prior.revision)
+   throw Error('Saved stack revision changed.');
+ const authorized=()=>row.project===project&&row.revision===revision&&row.contextRevision===scope&&!row.run&&!row.draft;
+ const check=()=>{
+   if(!authorized()||hash(selectStack(project,row.contextExcluded).files)!==approved)
+     throw Error('Private stack inputs changed. Review again.');
+ };
+ if(!await services.confirm('Start the private React and Express workspace?',
+   (seeded?'Build the expense starter in a private copy.':'Copy approved workspace files.')+'\n'+inputs.map(file=>file.path).join('\n')+
+   '\nTwo loopback services. SQLite data stays inside this lease. No network, owner mounts, credentials or automatic publication.'))return;
+ check();
+ const cache={directory:services.projects,lock};
+ const signal=AbortSignal.timeout(120000);
+ try{await viteCache(cache.directory,signal,false,true);}
+ catch(error){
+   if(!error.message.includes('incomplete'))throw error;
+   if(!await services.confirm('Prepare approved stack dependencies?',
+     'Fetch pinned public Vite, React and Express archives from registry.npmjs.org. Verify SHA-512. No project uploads or lifecycle scripts.'))return;
+   check();await viteCache(cache.directory,signal,true,true);
+ }
+ check();
+ return {files:sources,base,cache,seed,aliases,authorized,check,kind:'stack'};
+}
+
 async function editCopy(row,services,entry,input,active){
  const {safeText}=await import('../src/security.ts');
  const {path,op}=input;
@@ -108,4 +146,4 @@ async function editCopy(row,services,entry,input,active){
  services.onChange?.(row.id);
  return updated;
 }
-module.exports={prepareCopy,editCopy};
+module.exports={prepareCopy,prepareStackCopy,editCopy};

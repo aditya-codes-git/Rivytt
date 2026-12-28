@@ -34,8 +34,10 @@ export function DevPreview({id,checks,profile,correct,review}:Props){
  const target=state?.target;
  return <section className="scope-summary"><h3>Private preview</h3>
  <fieldset disabled={!!busy}>
+ {state?.kind==='stack'&&<><button onClick={()=>void run('restart')}>Restart API</button><button onClick={()=>void run('renew')}>Renew private lease</button></>}
  {!state?.ready?<><button onClick={()=>void run('live')}>Start Node server</button>
  <button onClick={()=>void run('vite')}>Start Vite server</button>
+ <button onClick={()=>void run('stack')}>Start React and Express</button>
  {state?.saved&&<p>Saved revision {state.saved.slice(0,12)} · Restart its server to resume. <button onClick={()=>void run('discard')}>Discard saved edits</button></p>}
  <p>Use server.cjs or the Rivytt Vite starter. Private edits refresh automatically. Docker stops after 10 minutes. Save terminal edits before stopping.</p>
  <button onClick={()=>void run('start')}>Start static preview</button>

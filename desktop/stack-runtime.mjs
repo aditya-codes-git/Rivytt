@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {terminalExec} from './isolated-check.mjs';
 
-function services(nonce){
+function services(nonce,aliases){
  const fs=require('node:fs'),http=require('node:http'),{spawn}=require('node:child_process');
  const state='/work/.rivytt-state',restart=state+'/restart';
  const log=value=>fs.writeFileSync(state+'/status',String(value).slice(0,1200));
@@ -30,7 +30,7 @@ function services(nonce){
    build=(async()=>{
      const {build}=await import('/tools/node_modules/vite/dist/node/index.js');
      const result=await build({root:'/work',configFile:false,envFile:false,publicDir:false,cacheDir:'/tools/cache',logLevel:'silent',
-       define:{'process.env.NODE_ENV':JSON.stringify('production')},
+       define:{'process.env.NODE_ENV':JSON.stringify('production')},resolve:{alias:aliases},
        build:{write:false,minify:true,lib:{entry:'/work/src/main.jsx',name:'RivyttApp',formats:['iife'],fileName:()=>'app.js'},
          rolldownOptions:{output:{inlineDynamicImports:true,entryFileNames:'app.js'}}}});
      const output=(Array.isArray(result)?result:[result]).flatMap(value=>value.output||[]);
@@ -86,7 +86,7 @@ export async function launchStack(session){
  const exec=(args,script,input)=>terminalExec(session.id,args,script,session.controller.signal,input);
  await exec([],probe).catch(()=>{throw Error('Private frontend or API port occupied.');});
  await exec([],"require('node:fs').symlinkSync('/tools/node_modules','/work/node_modules')");
- await exec(['-d'],'('+services.toString()+')('+JSON.stringify(nonce)+')');
+ await exec(['-d'],'('+services.toString()+')('+JSON.stringify(nonce)+','+JSON.stringify(session.stackAliases)+')');
  session.stackNonce=nonce;
 }
 
@@ -107,4 +107,3 @@ export async function restartStackApi(session){
  await terminalExec(session.id,[],script,session.controller.signal);
 
 }
-

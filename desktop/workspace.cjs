@@ -1,5 +1,5 @@
 const { join, basename } = require('node:path');
-const { readFileSync, existsSync } = require('node:fs');
+const { readFileSync, readdirSync, existsSync } = require('node:fs');
 const { createHash,randomUUID } = require('node:crypto');
 const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 const historyPacket=require('./context-history.cjs');
@@ -136,6 +136,25 @@ module.exports = function workspace(services) {
       return services.core.goal({op:'automation-create',task,project,binding,excluded,trigger:input.trigger,
         clock:input.clock,zone:input.zone,budget:input.budget,manifest:reportTool});
     }
+    const localStack=['goal-submit','goal-preview'].includes(action)&&row.project&&!row.importedScheduler&&
+      /^(?:please )?(?:build|create) (?:an? )?expense tracker (?:using|with) react(?:,? express)? and sqlite[.!]?$/i.test(input.text.trim())&&
+      readdirSync(row.project).length===0;
+    if(localStack&&action==='goal-preview')
+      return {intent:'change',account:'Local',criterion:'Start the private React and SQLite expense tracker.',checks:[]};
+    if(localStack){
+      const prior=row.messages.find(message=>message.requestId===input.requestId);
+      if(prior){
+        if(prior.text!==input.text.trim())throw Error('Request ID already used for a different goal.');
+        return {conversation:view(row),localPreview:true};
+      }
+      if(busy.has(row.id)||preparing.has(row.id)||projectBusy.has(row.project))throw Error('Wait for the current operation.');
+      const result=await dev(row,{op:'stack'});
+      if(!result.ready)return {reason:'Private workspace cancelled.'};
+      conversations.message(row,'user',input.text.trim(),'text',input.requestId);
+      conversations.message(row,'assistant','The private expense tracker is ready. Open Browser to inspect or edit it.','notice');
+      notify(row.id);
+      return {conversation:view(row),localPreview:true};
+    }
     if(action.startsWith('goal-')){
       if(action==='goal-submit'&&(busy.has(row.id)||preparing.has(row.id)||projectBusy.has(row.project)))throw Error('Wait for the current operation.');
       return goals(row,input,handle);
@@ -225,6 +244,7 @@ module.exports = function workspace(services) {
           await services.core?.goal({op:'automation-revoke-task',task:row.id});
         row.contextExcluded=excluded;
       }
+      await dev(row,{op:'revoke'});
       services.retireContext?.(row.id);conversations.save();notify(row.id);return view(row);
     }
     if(action==='context-state'){

@@ -28,11 +28,11 @@ function control(id,action,signal,rows,cols){
 }
 export function terminals(leaseMs=600000){
  const sessions=new Map();
- async function open(task,files,vite,base,stack=false){
+ async function open(task,files,vite,base,stack=false,stackAliases=[]){
    for(const [key,value] of sessions)if(value.closed&&!value.error)sessions.delete(key);
    if(sessions.has(task)||sessions.size>=2)throw Error('Terminal already open or capacity reached.');
    const controller=new AbortController(),signal=controller.signal;
-   const state={controller,vite,stack,names:files.map(f=>f.path).filter(p=>stack?stackPath(p):!p.includes("/")&&/\.(html|css|js|cjs|ts)$/.test(p)),key:randomUUID(),text:'',offset:0,started:false};
+   const state={controller,vite,stack,stackAliases,names:files.map(f=>f.path).filter(p=>stack?stackPath(p):!p.includes("/")&&/\.(html|css|js|cjs|ts)$/.test(p)),key:randomUUID(),text:'',offset:0,started:false};
    sessions.set(task,state);
    let ready;
    const connected=new Promise(resolve=>{ready=resolve;});
@@ -79,7 +79,7 @@ for(const {path,text} of old){
  }
  async function command(input){
    const {task,action,key,files=[],cursor=0,data,rows,cols}=input;
-   if(action==='term-open')return open(task,files,input.vite,input.base,input.stack===true);
+   if(action==='term-open')return open(task,files,input.vite,input.base,input.stack===true,input.stackAliases);
    const s=sessions.get(task);
    if(action==='term-status')return s?{key:s.key,closed:s.closed,error:s.error,development:!!s.development,revision:s.revision,expires:s.expires}:null;
    if(!s||s.key!==key)throw Error('Terminal expired. Reconnect to this task.');

@@ -6,7 +6,13 @@ async function startLive(services,row,files,attach,changed,copy){
  let key,window,timer,running=false,closed=false,stopping;
  const command=(action,data={})=>services.core.execute({action,task,key,...data});
  const entry={live:true,logs:[],ready:false,stop,refresh,log(line){this.logs=[...this.logs.slice(-9),line];}};
- const api=(route,body)=>command('term-dev-read',{route,body});
+ const api=(route,body)=>{
+   if(closed||copy?.authorized&&!copy.authorized())throw Error('Private preview grant changed.');
+   return command('term-dev-read',{route,body});
+ };
+ api.stack=copy?.kind==='stack';
+ entry.restart=()=>command('term-dev-restart');
+ entry.renew=()=>command('term-renew');
  entry.api=api;
  entry.copy=copy;
  entry.tree=()=>command('term-dev-tree');
@@ -25,6 +31,7 @@ async function startLive(services,row,files,attach,changed,copy){
  }
  async function refresh(){
    if(closed||running)return;
+   if(copy?.authorized&&!copy.authorized()){await stop();return;}
    running=true;
    try{
      const result=await command('term-dev-read');
@@ -62,10 +69,10 @@ async function startLive(services,row,files,attach,changed,copy){
  try{
    const prior=await command('term-status');
    if(prior)throw Error('Stop or clear the existing terminal first.');
-   key=(await command('term-open',{files,base:copy?.base,vite:copy?.cache})).key;
+   key=(await command('term-open',{files,base:copy?.base,vite:copy?.cache,stack:api.stack,stackAliases:copy?.aliases})).key;
    await command('term-dev-start');
-   for(let n=0;n<10&&!entry.ready;n++){await sleep(250);await refresh();}
-   if(!entry.ready)throw Error('Server must listen on PORT and serve /, /styles.css and /app.js. '+(entry.output||'').slice(-400));
+   for(let n=0;n<(api.stack?16:10)&&!entry.ready;n++){await sleep(250);await refresh();}
+   if(!entry.ready)throw Error(api.stack?'The approved React build or Express health check failed.':'Server must listen on PORT and serve /, /styles.css and /app.js. '+(entry.output||'').slice(-400));
    timer=setTimeout(poll,1800);
    return entry;
  }catch(error){await stop();throw error;}

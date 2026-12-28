@@ -8,14 +8,14 @@ function grant(bundle,now=Date.now,api){
   const next=new Map();
   for(const [path,type] of Object.entries(types)){
     const body=bundle[path];
-    if(typeof body!=='string'||Buffer.byteLength(body)>(api?32768:8192))throw Error('Invalid app preview');
+    if(typeof body!=='string'||Buffer.byteLength(body)>(api?.stack?(path==='app.js'?280*1024:16384):api?32768:8192))throw Error('Invalid app preview');
     next.set(origin+'/'+path,{body,type});
   }
   assets.clear();
   for(const [path,file] of next)assets.set(path,file);
   }
   replace(bundle);
-  const expires=now()+900000;
+  const expires=now()+(api?.stack?1200000:900000);
   const route=url=>api&&url.startsWith(origin+'/api/')&&/^\/api\/[a-zA-Z0-9_-]{1,64}$/.test(url.slice(origin.length));
   const allowed=url=>now()<expires&&assets.size>0&&(assets.has(url)||!!route(url));
   async function respondApi(request){
@@ -75,7 +75,7 @@ async function previewApp(BrowserWindow,bundle,probe=false,attach,log=()=>{},api
     webPreferences:{partition:'rivytt-preview-'+randomUUID(),sandbox:true,contextIsolation:true,
       nodeIntegration:false,webviewTag:false,webSecurity:true,disableDialogs:true}});
   const contents=preview.webContents,session=contents.session;
-  const timer=setTimeout(()=>preview.destroy(),probe?9500:viewport?45000:900000);
+  const timer=setTimeout(()=>preview.destroy(),probe?9500:viewport?45000:api?.stack?1200000:900000);
   if(viewport){
     contents.setBackgroundThrottling(false);
     preview.setContentSize(viewport.width,viewport.height);
