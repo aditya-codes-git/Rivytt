@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import Conversations from '../desktop/conversations.cjs';
 
 const directory=resolve(process.argv[2]);
@@ -8,6 +9,8 @@ const data=join(directory,'smoke-user-data');
 const project=join(directory,'expense-demo');
 const other=join(directory,'other-demo');
 for(const folder of [data,project,other])mkdirSync(folder,{recursive:true});
+const git=join(directory,'git-demo'),create=join(directory,'created-demo');
+execFileSync('git',['init','--quiet',git]);
 const source='module.exports=(amount,min)=>amount>min;\n';
 writeFileSync(join(project,'pricing.cjs'),source);
 writeFileSync(join(project,'pricing.test.cjs'),"require('node:assert/strict').equal(require('./pricing.cjs')(100,100),true);\n");
@@ -22,7 +25,7 @@ blocker.title='Review the stalled check';
 blocker.lastCheck={status:'failed',check:'pending.test.cjs',at:Date.now(),environment:'fixture',digest:'fixture'};
 store.save();
 writeFileSync(join(directory,'setup.json'),JSON.stringify({
- t8:true,project,blockerId:blocker.id,fixtureHash:createHash('sha256').update(source).digest('hex'),
+ t8:true,project,git,create,blockerId:blocker.id,fixtureHash:createHash('sha256').update(source).digest('hex'),
  axePath:resolve('node_modules/axe-core/axe.min.js')
 }));
 console.log(directory);

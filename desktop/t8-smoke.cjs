@@ -1,14 +1,15 @@
 const assert=require('node:assert/strict');
-const {writeFileSync,readFileSync}=require('node:fs');
+const {writeFileSync,readFileSync,readdirSync}=require('node:fs');
 const {setTimeout:delay}=require('node:timers/promises');
 
 module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversations})=>{
  const wc=window.webContents;
  const phases=[],audits=[];
  const transcript='The minimum expense filter hides amounts equal to the cutoff. Fix the boundary.';
- const originalPicker=dialog.showOpenDialog,originalConfirm=dialog.showMessageBox;
- let recordings=0;
- dialog.showOpenDialog=async()=>({canceled:false,filePaths:[setupSmoke.project]});
+ const originalPicker=dialog.showOpenDialog,originalSave=dialog.showSaveDialog,originalConfirm=dialog.showMessageBox;
+ let recordings=0,picks=0;
+ dialog.showOpenDialog=async(_window,options)=>++picks===1?{canceled:true,filePaths:[]}:{canceled:false,filePaths:[options.title==='Open a Git repository'?setupSmoke.git:setupSmoke.project]};
+ dialog.showSaveDialog=async()=>({canceled:false,filePath:setupSmoke.create});
  dialog.showMessageBox=async()=>({response:0});
  ipcMain.removeHandler('desktop:voice');
  ipcMain.handle('desktop:voice',(_event,action)=>{if(action==='open'){recordings++;return transcript;}return null;});
@@ -36,30 +37,48 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await wc.insertText(query);
  }
  async function shot(name){
-   await delay(120);
+   await delay(260);
    const image=await wc.capturePage(undefined,{stayHidden:true,stayAwake:true});
    writeFileSync(smokeFile+'.'+name+'.png',image.toPNG());
  }
  const command=(action,data)=>ev('window.rivyttDesktop.workspace('+JSON.stringify({version:1,action,...data})+')');
+ const click=async label=>{
+   const button='[...document.querySelectorAll("button")].find(b=>b.textContent.trim()==='+JSON.stringify(label)+'&&!b.disabled&&b.getClientRects().length)';
+   await wait(button);await ev('('+button+').click();true');
+ };
  try{
    await wait('document.querySelector(".project-group nav button:enabled")');
-   await palette('New task');key('Return');
-   await wait('document.activeElement.id==="composer"&&!document.querySelector("#composer").disabled');
+   await wait('document.activeElement.id==="composer"&&document.querySelector(".app").dataset.home==="true"');
+   assert.equal(await ev('document.querySelector("#workspace-inspector").inert'),true);
+   await ev('document.documentElement.dataset.theme="dark";true');await shot('home-dark');
+   await ev('document.documentElement.dataset.theme="light";true');await shot('home-light');
+   wc.setZoomFactor(2);await delay(250);
+   assert.ok(await ev('["#composer",".send-button",".composer-context button"].every(selector=>{const r=document.querySelector(selector).getBoundingClientRect();return r.width>0&&r.top>=0&&r.bottom<=innerHeight&&r.right<=innerWidth})'));
+   await shot('home-zoom');wc.setZoomFactor(1);await delay(250);
+   await ev('document.documentElement.dataset.theme="dark";document.querySelector(".voice-open").click();true');
+   await wait('document.querySelector("#composer").value==='+JSON.stringify(transcript));
+   await click('Choose a project');await click('Open a local folder');
+   await wait('document.querySelector("dialog[open] .project-choices button:enabled")');
+   assert.equal(picks,1);
+   assert.equal(await ev('document.querySelector("#composer").value'),transcript);
+   key('Escape');await wait('!document.querySelector("dialog[open]")');
+   await click('Choose a project');await shot('project-picker');await click('Open a local folder');
+   await wait('document.activeElement.id==="composer"&&!document.querySelector("#composer").disabled&&document.querySelector(".app").dataset.home==="false"');
    const row=conversations.rows.find(item=>item.project===setupSmoke.project);
    assert.ok(row);const id=row.id;
+   await click('Try Auto');
    assert.equal(await ev('document.querySelector("#mode").value==="auto"&&document.querySelector("#mode").getClientRects().length===0'),true);
    assert.equal(await ev('document.querySelector("#workspace-inspector").inert'),true);
    await shot('first-run');
-   await palette('Dictate request');key('Return');
-   await wait('document.querySelector("#composer").value==='+JSON.stringify(transcript));
+   assert.equal(await ev('document.querySelector("#composer").value'),transcript);
    assert.equal(recordings,1);assert.equal(row.messages.length,0);
    await shot('dictated-draft');
-   phases.push('keyboard open project and offline transcript handoff');
+   phases.push('focused home, 200% zoom, cancel and offline transcript handoff');
 
    await command('local-draft',{id,revision:row.revision,check:'pricing.test.cjs',
      edits:[{path:'pricing.cjs',fileHash:setupSmoke.fixtureHash,after:'module.exports=(amount,min)=>amount>=min;\n'}]});
    await wait('document.querySelector("#main-tab-Changes")?.innerText.includes("1")');
-   key('2',['alt']);
+   await click('Review changes');phases.push('review local changes from chat');
    await wait('document.activeElement.id==="changes-heading"');
    key('Tab');
    await wait('document.activeElement.matches(".change-task summary")');key('Return');
@@ -104,6 +123,29 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    const switchesMs=performance.now()-start;
    assert.equal(await ev('document.querySelector("#composer").value'),transcript);
    phases.push('100 alternating keyboard switches with focus and draft intact');
+   for(const theme of ['dark','light']){
+   await ev('document.documentElement.dataset.theme='+JSON.stringify(theme)+';true');
+   const toggles=await ev(`(async()=>{
+     const app=document.querySelector('.app');
+     const controls=['project-sidebar','workspace-inspector'].map(id=>document.querySelector('[aria-controls="'+id+'"]'));
+     let frames=0;
+     const initial=controls.map(button=>button.getAttribute('aria-expanded'));
+     const composer=document.querySelector('#composer'),value=composer.value;
+     for(let i=0;i<24;i++){
+       for(const button of controls){
+         for(let pass=0;pass<2;pass++){
+           const previous=button.getAttribute('aria-expanded');
+           button.click();await new Promise(requestAnimationFrame);
+           if(previous!==button.getAttribute('aria-expanded')&&composer===document.querySelector('#composer')&&composer.value===value&&composer.getClientRects().length&&getComputedStyle(app).opacity==='1')frames++;
+         }
+       }
+     }
+     return {frames,stable:frames===96&&composer===document.querySelector('#composer')&&composer.value===value&&
+       controls.every((button,i)=>button.getAttribute('aria-expanded')===initial[i]),initial,final:controls.map(button=>button.getAttribute('aria-expanded')),width:app.scrollWidth,viewport:innerWidth,doc:document.documentElement.scrollWidth,panes:[...app.children].map(el=>[el.className,el.getBoundingClientRect().right])};
+   })()`);
+   assert.ok(toggles.stable&&toggles.width<=toggles.viewport,JSON.stringify(toggles));
+   phases.push(theme+' · 96 rapid panel toggles retain the composer and final rail state');
+   }
 
    await ev(readFileSync(setupSmoke.axePath,'utf8')+';true');
    wc.debugger.attach('1.3');
@@ -111,7 +153,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
      await wc.debugger.sendCommand('Accessibility.enable');
      await wc.debugger.sendCommand('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
      assert.equal(await ev('matchMedia("(prefers-reduced-motion: reduce)").matches'),true);
-     for(const [scale,theme] of [[1.25,'dark'],[1.5,'light'],[2,'dark'],[2,'light']]){
+     for(const scale of [1,1.25,1.5,2])for(const theme of ['dark','light']){
        wc.setZoomFactor(scale);
        await ev(`document.documentElement.dataset.theme=${JSON.stringify(theme)};document.documentElement.dataset.effects='off';true`);
        await delay(150);
@@ -123,7 +165,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
          await ev('document.querySelector("[aria-controls=project-sidebar]").click();true');
        }
        assert.equal(await ev('(()=>{const r=document.querySelector(".send-button").getBoundingClientRect();return r.width>0&&r.bottom<=innerHeight+1&&r.right<=innerWidth+1})()'),true);
-       const audit=await ev('axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21aa"]}}).then(r=>({violations:r.violations.map(v=>({id:v.id,targets:v.nodes.map(node=>node.target)})),incomplete:r.incomplete.length}))');
+       const audit=await ev('axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21aa"]}}).then(r=>({violations:r.violations.map(v=>({id:v.id,targets:v.nodes.map(node=>node.target)})),incomplete:r.incomplete.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))}))');
        assert.deepEqual(audit.violations,[]);
        const {nodes}=await wc.debugger.sendCommand('Accessibility.getFullAXTree');
        for(const name of ['Message Rivytt','Dictate request','Send message'])assert.ok(nodes.some(node=>!node.ignored&&node.name?.value===name),name);
@@ -151,10 +193,29 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    const stopMs=confirmed&&stop?confirmed.ms-stop.ms:Infinity;
    assert.ok(stopMs<250,'Stop confirmation: '+stopMs);
    phases.push('Auto acknowledgement and Stop meet local budgets');
+   const home=async()=>{
+     await ev('document.querySelector(".home-link").click();true');
+     await wait('document.activeElement.id==="composer"&&document.querySelector(".app").dataset.home==="true"');
+   };
+   await home();
+   await wc.insertText('What is a leap year?');key('Return');
+   await click('Send as standalone chat');
+   await wait('document.body.innerText.includes("Google fixture answer.")&&!document.querySelector("#composer").disabled');
+   const standalone=conversations.rows.find(item=>item.standalone);
+   assert.equal(standalone.project,'');assert.equal(standalone.messages.length,2);
+   await assert.rejects(command('dev',{id:standalone.id,version:1,op:'status'}),/Open a project/);
+   await shot('standalone');
+   phases.push('home Send delivers once to standalone chat with project tools blocked');
+   await home();await click('Choose a project');await click('Open a Git repository');
+   await wait('document.querySelector(".project-picker").textContent.trim()==="git-demo"&&!document.querySelector("#composer").disabled');
+   await home();await click('Choose a project');await click('Start a new folder');
+   await wait('document.querySelector(".project-picker").textContent.trim()==="created-demo"&&!document.querySelector("#composer").disabled');
+   assert.deepEqual(readdirSync(setupSmoke.create),[]);
+   phases.push('Git repository and new empty folder');
    writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,phases,audits,switchesMs,ack,stopMs},null,2));
    app.exit(0);
  }catch(error){
    writeFileSync(smokeFile,JSON.stringify({passed:false,error:error.stack,phases,audits},null,2));
    await shot('failure').catch(()=>{});app.exit(1);
- }finally{dialog.showOpenDialog=originalPicker;dialog.showMessageBox=originalConfirm;}
+ }finally{dialog.showOpenDialog=originalPicker;dialog.showSaveDialog=originalSave;dialog.showMessageBox=originalConfirm;}
 };

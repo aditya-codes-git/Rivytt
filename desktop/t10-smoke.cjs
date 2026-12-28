@@ -80,6 +80,8 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,conversations})=>{
      await ev('document.querySelector(".composer-area").requestSubmit();true');
      await wait(window,'document.body.innerText.includes("Private repair verified")||document.querySelector(".notice.error")',110);
      assert.equal(await ev('document.querySelector(".notice.error")?.textContent??null'),null);
+     await clickButton('Review repair');
+     await wait(window,'document.activeElement.getAttribute("aria-label")==="Verified private repair"');
      const {repair}=await command(id,'status');
      assert.match(repair.evidence[0],/Mobile 392px failed.*Desktop 1280px passed/);
      assert.match(repair.evidence[1],/Mobile 392px passed.*Desktop 1280px passed/);
@@ -88,7 +90,7 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,conversations})=>{
      await ev('document.querySelector("[aria-label=\\"Verified private repair\\"] summary").click();true');
      await shot(window,'repair-review');
      await clickButton('Apply to private workspace');
-     await wait(window,'!document.body.innerText.includes("Apply to private workspace")');
+     await wait(window,'!document.body.innerText.includes("Apply to private workspace")&&!document.body.innerText.includes("Review repair")');
      assert.equal((await command(id,'status')).instance,start.instance);
      assert.equal((await command(id,'tree')).files.find(file=>file.path===source.path).text,source.text);
      await wait(page,'document.body.innerText.includes("Lunch")&&document.body.innerText.includes("Total $15.00")');
@@ -99,7 +101,7 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,conversations})=>{
      await command(id,'stop');
      phases.push('mobile repair checked in an isolated build, explicitly applied to the same lease with SQLite rows preserved');
      writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,phases,approvals},null,2));
-     return;
+     app.quit();return;
    }
    await command(setupSmoke.blank,'save',{path:source.path,text:source.text.replace('Expense tracker','Private expense ledger'),revision:tree.revision});
    await wait(page,'document.querySelector("h1")?.textContent==="Private expense ledger"&&document.body.innerText.includes("Total $15.00")');

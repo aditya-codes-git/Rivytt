@@ -43,8 +43,13 @@ module.exports=async({window,smokeFile,setupSmoke,conversations,app,chatHosts})=
    phases.push('late-options-discarded-old-account-retired');
    await choose('codex');
   }
+  await evaluate('document.querySelector("#account").click();true');
   await wait('document.querySelector("#provider-model option[value=fixture-model]")');
   await evaluate('document.querySelector("#provider-model").value="fixture-model";document.querySelector("#provider-model").dispatchEvent(new Event("change",{bubbles:true}));true');await wait('!document.querySelector("#provider-effort").disabled');
+  await evaluate('document.querySelector("#provider-effort").value="high";document.querySelector("#provider-effort").dispatchEvent(new Event("change",{bubbles:true}));true');
+  await wait('document.querySelector("#account").textContent.includes("high")');
+  await capture('model-picker');
+  await evaluate('document.querySelector("#account-search").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));true');
   if(setupSmoke.race){
    await fill('Interrupt identity verification');await wait('document.querySelector(".working-note")?.textContent.includes("Checking selected account")');
    await capture('identity-check');const stopStarted=performance.now();await click('Stop response');await wait('!document.querySelector("#composer").disabled');shutdownSamples.push(performance.now()-stopStarted);
@@ -112,6 +117,32 @@ module.exports=async({window,smokeFile,setupSmoke,conversations,app,chatHosts})=
   await wait('document.querySelector("dialog")?.textContent.includes("Turn or context changed")');
   assert.ok(await evaluate('[...document.querySelectorAll("dialog button")].some(b=>b.textContent.trim()==="Send correction"&&b.disabled)'));
   phases.push('queue-during-turn-reset-reload-stale-correction');
+  if(!setupSmoke.googleOnly){
+    await press('Escape');await wait('!document.querySelector("dialog[open]")');
+    window.setSize(1400,900);
+    await evaluate('document.querySelector(".home-link").click();true');
+    await wait('document.querySelector(".app").dataset.home==="true"&&document.activeElement.id==="composer"');
+    await audit('home');
+    await choose('codex');
+    await evaluate('document.querySelector("#account").click();true');
+    await wait('document.activeElement.id==="account-search"&&document.querySelector("#provider-model option[value=fixture-model]")');
+    await window.webContents.insertText('fixture-model');
+    await wait('!document.querySelector(".account-picker-panel [role=option]")');
+    await press('Return');
+    await wait('document.activeElement.id==="account"&&document.querySelector("#account").textContent.includes("Fixture model")');
+    await evaluate('document.querySelector("#account").click();true');
+    await wait('document.querySelector("#provider-effort")');
+    await evaluate('Promise.all(document.querySelector("#account-picker-panel").getAnimations().map(a=>a.finished)).then(()=>true)');
+    await audit('home-picker');await capture('home-picker');
+    window.webContents.setZoomFactor(2);await new Promise(r=>setTimeout(r,250));
+    assert.ok(await evaluate('(()=>{const r=document.querySelector("#account-picker-panel").getBoundingClientRect();return r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&r.left>=0})()'));
+    await capture('home-picker-zoom');window.webContents.setZoomFactor(1);
+    await press('Escape');await wait('document.activeElement.id==="account"');
+    await choose('google');await evaluate('document.querySelector("#account").click();true');
+    await wait('document.querySelector("#account-search")');
+    assert.ok(await evaluate('!document.querySelector("#provider-effort,#provider-model")&&!document.querySelector("#account").textContent.includes("Fixture model")'));
+    phases.push('home model search, keyboard selection, focus return and capability reset');
+  }
   assert.ok(shutdownSamples.every(ms=>ms<5000),'Provider shutdown exceeded five seconds');
   const userTurns=conversations.get(setupSmoke.id).messages.filter(message=>message.role==='user').length;
   assert.equal(userTurns,setupSmoke.googleOnly?2:setupSmoke.race?5:4,'Rapid submit must create one user turn');

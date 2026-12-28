@@ -43,16 +43,11 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
     if(await evaluate('typeof require !== "undefined"'))throw new Error('Renderer has Node access');
     if(!await evaluate('document.fonts.ready.then(()=>document.fonts.check("16px Urbanist"))'))throw new Error('Urbanist font did not load');
     await capture('home'); phase('shell-fonts-sandbox');
-    await evaluate('document.querySelector("[aria-controls=workspace-inspector][aria-expanded=false]")?.click();true');
     await audit('home');
     window.webContents.setZoomFactor(2);await new Promise(resolve=>setTimeout(resolve,300));
     if(await evaluate('document.documentElement.scrollWidth>innerWidth'))throw new Error('Zoomed workspace overflows');
     await capture('zoom');window.webContents.setZoomFactor(1);
-    await evaluate('document.querySelector(".inspector-tabs [role=tab][aria-selected=true]").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));true');
-    await wait('document.querySelector(".inspector-tabs [role=tab][aria-selected=true]")?.textContent==="Files"');
-    await evaluate('document.querySelector(".inspector-tabs [role=tab][aria-selected=true]").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true}));true');
-    await wait('document.querySelector(".inspector-tabs [role=tab][aria-selected=true]")?.textContent==="Summary"');
-    phase('zoom-keyboard-tabs');
+    phase('zoom-home');
     await evaluate('document.querySelector("button[aria-label=\\"Settings\\"]").click();true');await wait('document.querySelector(".modal[open]")!==null');
     if(!await evaluate('matchMedia("(prefers-reduced-motion: reduce)").matches||document.documentElement.dataset.effects==="off"||getComputedStyle(document.querySelector(".modal")).animationName==="dialog-open"'))throw new Error('Dialog motion is missing');
     await evaluate('document.documentElement.dataset.effects="off";true');
@@ -103,11 +98,17 @@ module.exports = async ({ window, dialog, smokeFile, setupSmoke, conversations, 
     await capture('narrow');window.setSize(1440,960);
     dialog.showOpenDialog = async () => ({canceled:false,filePaths:[setupSmoke.repository]});
     dialog.showMessageBox = async () => ({response:0});
-    await click('Choose a project');
+    await click('Choose a project');await click('Open a local folder');
     await wait('document.querySelector("#composer")&&!document.querySelector("#composer").disabled');
     await evaluate('document.querySelector("[aria-controls=workspace-inspector][aria-expanded=false]")?.click();true');
+    const tabs=await evaluate('[...document.querySelectorAll(".inspector-tabs [role=tab]")].map(tab=>tab.textContent)');
+    for(const [key,name] of [['ArrowRight',tabs[1]],['ArrowLeft',tabs[0]]]){
+      await evaluate(`document.querySelector(".inspector-tabs [role=tab][aria-selected=true]").dispatchEvent(new KeyboardEvent("keydown",{key:"${key}",bubbles:true}));true`);
+      await wait('document.querySelector(".inspector-tabs [role=tab][aria-selected=true]")?.textContent==='+JSON.stringify(name));
+    }
+    phase('zoom-keyboard-tabs');
     if(!setupSmoke.bootstrap&&!setupSmoke.folderOpenOnly&&!setupSmoke.googleProvider)await evaluate('document.querySelector("#mode").value="plan";document.querySelector("#mode").dispatchEvent(new Event("change",{bubbles:true}));true');
-    await evaluate('document.querySelector(".composer-context>button")?.click();true');
+    await evaluate('document.querySelector(".composer-toolbar .icon-only")?.click();true');
     if(setupSmoke.bootstrap){await require('./bootstrap-smoke.cjs')({window,setupSmoke,smokeFile,wait,evaluate,click,fill,capture,audit,phase,phases,accessibility,captureWarnings});return;}
     if(setupSmoke.folderOpenOnly){
       if(existsSync(join(setupSmoke.repository,'.git')))throw new Error('Opening a folder initialized Git');
