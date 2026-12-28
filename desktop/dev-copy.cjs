@@ -106,7 +106,7 @@ async function prepareStackCopy(row,services,kind='stack'){
    check();await viteCache(cache.directory,signal,true,profile);
  }
  check();
- return {files:sources,base,cache,seed,aliases,authorized,check,kind};
+ return {files:sources,base,cache,seed,seeded,aliases,authorized,check,kind};
 }
 
 async function editCopy(row,services,entry,input,active){

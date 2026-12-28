@@ -1168,6 +1168,8 @@
           "checkpoint",
           "stage",
           "discard",
+          "repair-apply",
+          "repair-discard",
           "fix"
         ]
       },

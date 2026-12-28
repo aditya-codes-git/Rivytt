@@ -56,4 +56,24 @@ async function render(services,kind,files,signal){
    throw Error('Private server did not serve the three reviewed assets.');
  }finally{if(key)await command('term-stop');}
 }
-module.exports={profileFor,render};
+async function probeStack(services,copy,files,signal,probe){
+ const task='probe-'+randomUUID();
+ let key;
+ const command=(action,extra)=>services.core.execute({action,task,key,...extra});
+ const api=(route,body)=>command('term-dev-read',{route,body});
+ api.stack=true;
+ try{
+   signal.throwIfAborted();
+   key=(await command('term-open',{files,base:copy.base,vite:copy.cache,stack:true,stackAliases:copy.aliases})).key;
+   signal.throwIfAborted();
+   await command('term-dev-start');
+   for(let i=0;i<16;i++){
+     signal.throwIfAborted();
+     const {bundle}=await command('term-dev-read');
+     if(bundle)return await probe(bundle,api);
+     await delay(250,undefined,{signal});
+   }
+   throw Error('Isolated expense workspace did not serve a checked build.');
+ }finally{if(key)await command('term-stop');}
+}
+module.exports={profileFor,render,probeStack};

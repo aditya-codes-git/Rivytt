@@ -11,8 +11,8 @@ function observe(){
  };
 }
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-async function discover(services,bundle,request,signal,interact){
- const win=await services.previewApp(bundle,undefined,undefined,undefined,true,{width:1280,height:800});
+async function discover(services,bundle,request,signal,interact,api){
+ const win=await services.previewApp(bundle,undefined,undefined,api,true,{width:1280,height:800});
  const close=()=>{if(!win.isDestroyed())win.destroy();};
  signal?.addEventListener('abort',close,{once:true});
  const run=code=>win.webContents.executeJavaScriptInIsolatedWorld(101,[{code}]);

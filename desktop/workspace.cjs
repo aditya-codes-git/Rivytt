@@ -379,14 +379,26 @@ module.exports = function workspace(services) {
       row.turn={version:1,id:turn.id,profile:input.profile,accountName:recipient.name,provider:profile.provider||'codex',status:'waiting',stage:'Checking selected control',output:'buffered',continuity:'reconstructed',model:'Provider default'};
       notify(row.id);
       try{
-        const repair=(session,active)=>require('./visual-fix.cjs').visualFix({
+        const repairInputs=(session,active)=>({
           flow:auto?.flow,
           row,input,session,services,profile,recipient,signal:turn.controller.signal,replay:require('./dev-session.cjs').replay,
           valid:()=>{checkGoal?.();return active()&&!turn.cancelled&&row.revision===revision&&row.contextRevision===scope&&!row.run&&!row.draft&&
             profiles()[input.profile]===profile&&recipientFor(input.profile,profile).generation===recipient.generation;}
         });
-        if(auto?.flow&&(row.privateCopy||(await dev(row,{op:'status'})).ready))
+        const status=auto?.flow&&await dev(row,{op:'status'});
+        if(status?.kind==='stack'){
+          const proposal=await dev(row,{op:'stack-fix'},(session,active)=>
+            require('./stack-repair.cjs').proposeStackRepair(repairInputs(session,active)));
+          if(!proposal)return false;
+          conversations.message(row,'user',auto.text,'plan');
+          conversations.message(row,'assistant','**Private repair verified**\n\nBefore · '+proposal.evidence[0]+
+            '\n\nAfter · '+proposal.evidence[1]+'\n\nOpen Browser to review and apply the replacement to this workspace.','notice');
+          row.turn.status='complete';row.turn.stage='Private repair ready for review';
+          return {...view(row),privateRepairReady:true};
+        }
+        if(auto?.flow&&(row.privateCopy||status?.ready))
           throw Error('Use a fresh task for a browser repair against the project snapshot.');
+        const repair=(session,active)=>require('./visual-fix.cjs').visualFix(repairInputs(session,active));
         const result=auto?.flow?await repair({},()=>!row.privateCopy):await dev(row,input,repair);
         if(!result)return false;
         row.draft={...result,checkedScope:row.contextRevision,hash:digest(result.file)};row.revision++;
@@ -424,7 +436,7 @@ module.exports = function workspace(services) {
       if(row.privateCopy!==copy)throw Error('Saved revision changed.');
       return handle({version:1,action:'local-draft',id:row.id,revision,check:input.path,edits});
     }
-    if(action==='dev'&&['save','worker','checkpoint','live','vite','discard'].includes(input.op)){
+    if(action==='dev'&&['save','worker','checkpoint','live','vite','discard','repair-apply','repair-discard'].includes(input.op)){
       if(busy.has(row.id)||preparing.has(row.id)||projectBusy.has(row.project))throw Error('Wait for this project operation.');
       preparing.add(row.id);
       try{return await dev(row,input);}finally{preparing.delete(row.id);}

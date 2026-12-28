@@ -68,14 +68,17 @@ function interact(step){
      const choices=[...el.options].filter(o=>!o.disabled&&normalize(o.text)===normalize(step.value));
      if(choices.length!==1)return 'blocked';
      el.value=choices[0].value;
-   }else el.value=step.value;
+   }else{
+     const prototype=el.localName==='textarea'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
+     Object.getOwnPropertyDescriptor(prototype,'value').set.call(el,step.value);
+   }
    if(!el.value)return 'blocked';
    for(const type of ['input','change'])el.dispatchEvent(new Event(type,{bubbles:true}));
  }
  return 'ok';
 }
 
-async function diagnose(services,bundle,flow,signal){
+async function diagnose(services,bundle,flow,signal,api){
  const reports=[];
  for(const [name,width,height] of sizes){
    signal?.throwIfAborted();
@@ -85,7 +88,7 @@ async function diagnose(services,bundle,flow,signal){
        errors=Math.min(99,errors+1);
        diagnostic??=detail;
      }
-   },undefined,true,{width,height});
+   },api,true,{width,height});
    const close=()=>{if(!win.isDestroyed())win.destroy();};
    signal?.addEventListener('abort',close,{once:true});
    const wc=win.webContents;
@@ -131,5 +134,5 @@ async function verifyCommit(services,bundle,proof){
  const result=await diagnose(services,bundle,proof.flow);
  if(!result.passed)throw Error('Browser verification failed. Publication blocked. '+summary(result));
 }
-const discover=(...args)=>require('./browser-discovery.cjs').discover(...args,interact);
+const discover=(services,bundle,request,signal,api)=>require('./browser-discovery.cjs').discover(services,bundle,request,signal,interact,api);
 module.exports={compile,discover,diagnose,summary,digest,verifyCommit};

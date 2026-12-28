@@ -25,7 +25,7 @@ function development(services,captures){
      const session=sessions.get(id);
      return {instance:session?.instance,planned:session?.copy?.planned,revision:session?.revision,kind:session?.copy?.kind,saved:row.privateCopy?.revision,
        paths:session?.copy?.base.map(f=>f.path),ready:!!session,live:!!session?.live,serving:session?.ready??!!session,
-       logs:[...(session?.logs||[]),...(session?.output?[session.output]:[])],target:session?.target};
+       logs:[...(session?.logs||[]),...(session?.output?[session.output]:[])],target:session?.target,repair:session?.repair};
    };
    if(op==='frame'){
      if(!current?.ready&&current?.live||!current?.window||current.window.isDestroyed())return null;
@@ -88,6 +88,28 @@ function development(services,captures){
      }finally{pending.delete(id);}
    }
    if(op==='clear'){if(current)current.target=undefined;captures.delete(id);return view();}
+   if(op==='stack-fix'){
+     if(!current?.live||current.copy?.kind!=='stack'||!fix)throw Error('Start the private expense workspace first.');
+     pending.add(id);
+     try{
+       const proposal=await fix(current,()=>sessions.get(id)===current);
+       if(!proposal)return false;
+       current.repair=proposal;
+       return proposal;
+     }finally{pending.delete(id);}
+   }
+   if(op==='repair-apply'||op==='repair-discard'){
+     const proposal=current?.repair;
+     if(!proposal||input.revision!==proposal.id)throw Error('Review the current repair before proceeding.');
+     if(op==='repair-discard'){delete current.repair;return view();}
+     pending.add(id);
+     try{
+       await require('./dev-copy.cjs').editCopy(row,services,current,{op:'save',path:proposal.path,text:proposal.after,revision:proposal.base},
+         ()=>sessions.get(id)===current&&current.repair===proposal);
+       delete current.repair;
+       return view();
+     }finally{pending.delete(id);}
+   }
    if(op==='fix'){
      if(!current?.target||!fix||current.live&&!current.ready)throw Error('Select a control in a ready preview.');
      pending.add(id);

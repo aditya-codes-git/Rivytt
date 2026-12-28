@@ -69,6 +69,38 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,conversations})=>{
    await wait(page,'document.body.innerText.includes("Lunch")&&document.body.innerText.includes("Total $15.00")');
    const tree=await command(setupSmoke.blank,'tree');
    const source=tree.files.find(file=>file.path==='src/Expenses.jsx');
+   if(setupSmoke.repairOnly){
+     const id=setupSmoke.blank;
+     const start=await command(id,'status');
+     const broken=source.text.replace('event.preventDefault();','event.preventDefault();\n   if(innerWidth<500){setNotice("Mobile submission blocked");return;}');
+     await command(id,'save',{path:source.path,text:broken,revision:tree.revision});
+     await shot(page,'before');
+     await ev('document.querySelector("#composer").focus();true');
+     await window.webContents.insertText('Fix mobile Add expense button, expect Saved.');
+     await ev('document.querySelector(".composer-area").requestSubmit();true');
+     await wait(window,'document.body.innerText.includes("Private repair verified")||document.querySelector(".notice.error")',110);
+     assert.equal(await ev('document.querySelector(".notice.error")?.textContent??null'),null);
+     const {repair}=await command(id,'status');
+     assert.match(repair.evidence[0],/Mobile 392px failed.*Desktop 1280px passed/);
+     assert.match(repair.evidence[1],/Mobile 392px passed.*Desktop 1280px passed/);
+     assert.equal((await command(id,'tree')).files.find(file=>file.path===source.path).text,broken);
+     await assert.rejects(command(id,'repair-apply',{revision:'0'.repeat(64)}),/Review the current repair/);
+     await ev('document.querySelector("[aria-label=\\"Verified private repair\\"] summary").click();true');
+     await shot(window,'repair-review');
+     await clickButton('Apply to private workspace');
+     await wait(window,'!document.body.innerText.includes("Apply to private workspace")');
+     assert.equal((await command(id,'status')).instance,start.instance);
+     assert.equal((await command(id,'tree')).files.find(file=>file.path===source.path).text,source.text);
+     await wait(page,'document.body.innerText.includes("Lunch")&&document.body.innerText.includes("Total $15.00")');
+     assert.doesNotMatch(readFileSync(join(require('node:path').dirname(smokeFile),'capture'),'utf8'),/Lunch|Tea|server\.cjs|styles\.css/);
+     assert.equal(approvals.filter(text=>text.includes('to repair the private expense preview')).length,1);
+     assert.deepEqual(readdirSync(setupSmoke.empty),[]);
+     await shot(page,'repaired');
+     await command(id,'stop');
+     phases.push('mobile repair checked in an isolated build, explicitly applied to the same lease with SQLite rows preserved');
+     writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,phases,approvals},null,2));
+     return;
+   }
    await command(setupSmoke.blank,'save',{path:source.path,text:source.text.replace('Expense tracker','Private expense ledger'),revision:tree.revision});
    await wait(page,'document.querySelector("h1")?.textContent==="Private expense ledger"&&document.body.innerText.includes("Total $15.00")');
    await shot(page,'empty-expense');

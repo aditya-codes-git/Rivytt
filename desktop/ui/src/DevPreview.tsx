@@ -1,11 +1,13 @@
 import {PrivateEditor} from './LocalEditor';
 import React,{useEffect,useRef,useState} from 'react';
-type Session={instance?:string;planned?:boolean;revision?:string;kind?:string;saved?:string;paths?:string[];ready:boolean;live:boolean;serving:boolean;logs:string[];target?:{tag:string;index:number};passed?:boolean};
+type Repair={id:string;path:string;before:string;after:string;evidence:string[]};
+type Session={instance?:string;planned?:boolean;revision?:string;kind?:string;saved?:string;paths?:string[];ready:boolean;live:boolean;serving:boolean;logs:string[];target?:{tag:string;index:number};passed?:boolean;repair?:Repair};
 type Props={id:string;checks:string[];profile:string;correct:(text:string)=>void;review:()=>Promise<void>};
 export function DevPreview({id,checks,profile,correct,review}:Props){
  const [state,set]=useState<Session>(),[error,fail]=useState(''),[expected,change]=useState(''),[busy,lock]=useState(''),[result,report]=useState('');
  const flight=useRef(0),working=useRef(false);
- const send=(op:string)=>window.rivyttDesktop.workspace({version:1,action:'dev',id,op,...(op==='verify'?{expected}:{})}) as Promise<Session>;
+ const send=(op:string)=>window.rivyttDesktop.workspace({version:1,action:'dev',id,op,...(op==='verify'?{expected}:{}),
+   ...(op.startsWith('repair-')&&state?.repair?{revision:state.repair.id}:{})}) as Promise<Session>;
  async function run(op:string){
    if(working.current)return;
    working.current=true;flight.current++;lock(op);fail('');report('');
@@ -48,6 +50,13 @@ export function DevPreview({id,checks,profile,correct,review}:Props){
  <strong>{state.live?state.serving?(state.kind==='next'?'Next.js export ready':state.kind==='stack'?'React and Express running':state.kind==='vite-hot'?'Vite HMR running':state.kind==='vite'?'Vite server running':'Node server running'):'Waiting for server':'Static preview'}</strong>
  <button onClick={()=>void run('show')}>Reconnect</button><button onClick={()=>void run('stop')}>{state.live?'Stop server and terminal':'Stop preview'}</button>
  <button onClick={()=>void run('status')}>Refresh status</button>
+ {state.repair&&<section aria-label="Verified private repair">
+   <h4>Review repair in {state.repair.path}</h4>
+   <p>Before · {state.repair.evidence[0]}</p><p>After · {state.repair.evidence[1]}</p>
+   <details><summary>View source changes</summary><h5>Before</h5><pre>{state.repair.before}</pre><h5>After</h5><pre>{state.repair.after}</pre></details>
+   <button onClick={()=>void run('repair-apply')}>Apply to private workspace</button>
+   <button onClick={()=>void run('repair-discard')}>Discard repair</button>
+ </section>}
  {state.live&&state.revision&&<PrivateEditor key={state.instance} instance={state.instance} planned={state.planned} id={id} revision={state.revision} profile={profile} checks={checks} review={review}/>}
  <pre role="log">{state.logs.join('\n')}</pre>
  {target&&<><label>After clicking {target.tag} #{target.index+1}, show<input value={expected} onChange={e=>{change(e.target.value);report('')}} maxLength={120}/></label>
