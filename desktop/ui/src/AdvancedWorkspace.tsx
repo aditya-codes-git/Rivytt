@@ -81,16 +81,17 @@ export function AdvancedWorkspace({task,profiles,items,working,onPreview,onRevie
  const current=snapshot?.selected.id===selected?snapshot:undefined;
  useEffect(()=>{
    if(!current||!restore.current&&!focusAfterFork.current)return;
-   restore.current=false;
    const saved=focusAfterFork.current?'side-composer':layoutRef.current.focus;
-   focusAfterFork.current=false;
+   if(saved==='artifact-content'&&layout.pane==='Artifacts'&&!artifact&&!error&&
+      current.artifacts.some(item=>item.id===layout.artifact))return;
+   restore.current=false;focusAfterFork.current=false;
    requestAnimationFrame(()=>{
      if(!mounted.current)return;
      const root=focusHost.current;
      const element=root?.querySelector<HTMLElement>('[data-advanced-focus="'+CSS.escape(saved)+'"]');
      (element&&!element.hasAttribute('disabled')?element:root?.querySelector<HTMLElement>('#advanced-heading'))?.focus();
    });
- },[current]);
+ },[current,artifact,error,layout.pane,layout.artifact]);
  async function operate(name:string,work:()=>Promise<void>){
    if(flight.current)return;
    flight.current=true;setBusy(name);setError('');
