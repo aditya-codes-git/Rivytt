@@ -6,10 +6,11 @@ const {setTimeout:delay}=require('node:timers/promises');
 
 module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversations})=>{
  const {tasks:[mixed,serial],goal,capture,accepted,files}=setupSmoke;
- const wc=window.webContents,steps=[],approvals=[];
+ const wc=window.webContents,steps=[],approvals=[],details=[];
+ const t12=setupSmoke.t12;
  const ev=code=>wc.executeJavaScript(code,true);
  const pause=dialog.showMessageBox;
- dialog.showMessageBox=async(_window,options)=>{approvals.push(options.message);return {response:0};};
+ dialog.showMessageBox=async(_window,options)=>{approvals.push(options.message);details.push(options.detail);return {response:0};};
  ipcMain.removeHandler('desktop:voice');
  ipcMain.handle('desktop:voice',(_event,action)=>action==='open'?goal:null);
  async function wait(expression,seconds=12){
@@ -43,25 +44,47 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await wait('document.body.innerText.includes("Resume goal · 1/2 verified")',85);
    assert.equal(row(mixed).draft,undefined);
    await shot('partial');
-   steps.push('transcript intake, parallel dispatch and retained verified change after one worker exited');
+   steps.push(t12?'Capacity denial left one verified change and made no automatic fallback call.':
+     'transcript intake, parallel dispatch and retained verified change after one worker exited');
+   const resumedAt=performance.now();
    await ev('[...document.querySelectorAll(".mode-hint")].find(e=>e.textContent.includes("Resume goal")).click();true');
    await ev('document.querySelector(".composer-area").requestSubmit();true');
    await wait('document.querySelector("#main-tab-Changes")?.innerText.includes("2")',85);
+   const resumeMs=Math.round(performance.now()-resumedAt);
    assert.deepEqual(compare(mixed),accepted);
+   if(t12){
+     const history=await call(mixed.id,'goal-history');
+     assert.match(history[0].assignments.join(' '),/Resume after capacity loss/);
+     assert.match(history[0].assignments.join(' '),/analytics.py · Fixture Google/);
+     assert.equal(history[0].steps.length,1);
+   }
    await ev('document.querySelector("#main-tab-Changes").click();true');await shot('verified');
    await open(serial);
-   const result=await call(serial.id,'goal-submit',{text:goal,pin:'one',requestId:randomUUID()});
+   const coldAt=performance.now();
+   const result=await call(serial.id,'goal-submit',{text:goal,pin:t12?'two':'one',requestId:randomUUID()});
+   const coldMs=Math.round(performance.now()-coldAt);
    assert.equal(result.conversation.turn.status,'complete',result.conversation.messages.at(-1).text);
    assert.deepEqual(compare(serial),compare(mixed));
-   const events=readFileSync(capture+'.events','utf8').trim().split('\n').map(JSON.parse);
-   assert.deepEqual(events.slice(0,4).map(event=>event.status),['start','start','end','end']);
-   assert.deepEqual(events.slice(6).map(event=>event.status),['start','end','start','end']);
-   assert.equal(events.slice(0,6).filter(e=>e.path==='login.cjs'&&e.status==='start').length,1);
-   const overlapMs=Math.min(events[2].at,events[3].at)-Math.max(events[0].at,events[1].at);
-   assert.ok(overlapMs>0);
+   let summary;
+   if(t12){
+     const events=readFileSync(capture+'.routes','utf8').trim().split('\n').map(JSON.parse);
+     assert.equal(events.length,5);
+     const [recovered,...cold]=events.slice(2);
+     assert.equal(recovered.provider,'antigravity');assert.equal(recovered.path,'analytics.py');
+     assert.ok(cold.every(event=>event.provider==='antigravity'));
+     summary={resumed:{calls:1,bytes:recovered.bytes,ms:resumeMs},cold:{calls:cold.length,bytes:cold.reduce((sum,event)=>sum+event.bytes,0),ms:coldMs}};
+     assert.ok(summary.resumed.bytes<summary.cold.bytes);
+   }else{
+     const events=readFileSync(capture+'.events','utf8').trim().split('\n').map(JSON.parse);
+     assert.deepEqual(events.slice(0,4).map(event=>event.status),['start','start','end','end']);
+     assert.deepEqual(events.slice(6).map(event=>event.status),['start','end','start','end']);
+     assert.equal(events.slice(0,6).filter(e=>e.path==='login.cjs'&&e.status==='start').length,1);
+     const overlapMs=Math.min(events[2].at,events[3].at)-Math.max(events[0].at,events[1].at);
+     assert.ok(overlapMs>0);summary={overlapMs};
+   }
    for(const task of [serial,mixed])for(const [path,text] of Object.entries(files))assert.equal(readFileSync(join(task.path,path),'utf8'),text);
    steps.push('resume rechecked the saved result without calling its worker again, and the single account produced identical changes');
-   writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,steps,overlapMs,approvals,voice:'fixture transcript',providers:'offline fixture peers'},null,2));
+   writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,steps,...summary,approvals,...(t12&&{details}),voice:'fixture transcript',providers:'offline fixture peers'},null,2));
  }catch(error){
    writeFileSync(smokeFile,JSON.stringify({passed:false,error:error.stack,steps,approvals},null,2));
    await shot('failed').catch(()=>{});process.exitCode=1;
