@@ -15,11 +15,22 @@ export async function hardenShell(binary){
   }
 }
 export function auditFile(root,path){
-  if(/\.(?:pdb|obj|iobj|ipdb|lib|dmp|pem|key|map|sqlite|db|log|asar)$/i.test(path)||
-    /(?:^|\/)(?:\.env(?:\..*)?|\.git|\.npmrc|auth\.json|profiles\.json|conversations-v1\.json)(?:\/|$)/i.test(path))
+  if(/\.(?:pfx|p12|jks|pdb|obj|iobj|ipdb|lib|dmp|pem|key|map|sqlite|db|log|asar)$/i.test(path)||
+    /(?:^|\/)(?:\.env(?:\..*)?|\.git|\.npmrc|\.netrc|\.git-credentials|\.ssh|\.aws|id_(?:rsa|ed25519|ecdsa|dsa)|credentials?\.json|auth\.json|profiles\.json|conversations-v1\.json)(?:\/|$)/i.test(path))
     throw Error('Unexpected release asset: '+path);
   if(/\.(?:[mc]?js|tsx?|json|css|html|txt)$/i.test(path)&&
-    /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/.test(readFileSync(join(root,path),'utf8')))
+    /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----|\b(?:sk-(?:proj-)?[A-Za-z0-9_-]{24,}|gh[pousr]_[A-Za-z0-9_]{24,}|github_pat_[A-Za-z0-9_]{24,}|AKIA[A-Z0-9]{16})\b/.test(readFileSync(join(root,path),'utf8')))
     throw Error('Review possible private key marker in '+path);
 }
 
+
+
+export function auditLock(packages){
+  for(const [path,entry] of Object.entries(packages)){
+    if(path==='')continue;
+    const address=new URL(entry.resolved);
+    if(address.origin!=='https://registry.npmjs.org'||address.username||address.password||address.search||address.hash||
+       !address.pathname.endsWith('.tgz')||!/^sha512-[A-Za-z0-9+/]{86}==$/.test(entry.integrity))
+      throw Error('Unverified package in release dependency inventory: '+path);
+  }
+}

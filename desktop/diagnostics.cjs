@@ -3,7 +3,7 @@ const { join } = require('node:path');
 const { randomUUID } = require('node:crypto');
 
 // Persist only enumerated metadata. Error messages, stacks, URLs and paths never enter the log.
-const lifecycleEvents = new Set(['shell-start', 'shell-ready', 'renderer-ready', 'renderer-gone', 'renderer-unresponsive', 'shell-quit']);
+const lifecycleEvents = new Set(['shell-start', 'shell-ready', 'renderer-ready', 'renderer-gone', 'renderer-unresponsive', 'core-crash', 'core-paused', 'shell-quit']);
 const errorTypes = new Set(['Error', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'URIError', 'EvalError', 'Unknown']);
 
 module.exports = function createDiagnostics(directory, { enabled = true, now = Date.now, maxBytes = 256 * 1024 } = {}) {

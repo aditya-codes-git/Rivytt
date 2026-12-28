@@ -449,6 +449,8 @@ function registerDesktopActions() {
 async function start() {
   mkdirSync(app.getPath('userData'), { recursive: true });
   core=require('./core-supervisor.cjs')(node,app.getPath('userData'),paused=>{
+    diagnostics.lifecycle('core-crash');
+    if(paused)diagnostics.lifecycle('core-paused');
     if(window&&!window.isDestroyed())window.webContents.send('desktop:conversation-changed',paused?'!core-paused':'!core-restarting');
   },Boolean(workspaceSmoke&&setupSmoke?.t9));
   runStore = new RunStore(join(app.getPath('userData'), 'recent-runs.json'));
@@ -545,6 +547,7 @@ async function start() {
   if(smokeFile&&workspaceSmoke&&setupSmoke?.ux){await require('./ux-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app,dialog});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.repairDemo){await require('./repair-smoke.cjs')({window,smokeFile,app,dialog,kind:setupSmoke.kind,id:setupSmoke.id});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.restrictedCheck){await require('./check-smoke.cjs')({window,smokeFile,app,positive:setupSmoke.positive,core,trayCheck:()=>{keepRunning();if(!tray)throw Error('Missing background controls');showWindow();},recovery:setupSmoke.recovery,task:conversations.rows[0]?.id});return;}
+  if(smokeFile&&workspaceSmoke&&setupSmoke?.t14){await require('./t14-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,core});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.t13){await require('./t13-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.t11){await require('./t11-smoke.cjs')({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversations});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.t10){await require('./t10-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke});return;}

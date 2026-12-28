@@ -1,4 +1,4 @@
-import { hardenShell, auditFile } from './release-audit.mjs';
+import { hardenShell, auditFile, auditLock } from './release-audit.mjs';
 import assert from 'node:assert/strict';
 import { cpSync, unlinkSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -28,6 +28,13 @@ const metadata = JSON.parse(readFileSync('package.json', 'utf8'));
 writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'rivytt', productName: 'Rivytt', version: metadata.version,
   type: 'module', main: 'desktop/main.cjs' }, null, 2));
 const lock=JSON.parse(readFileSync('package-lock.json','utf8'));
+auditLock(lock.packages);
+const runtimeLocks=['vite-lock.json','stack-lock.json','next-lock.json'].map(name=>{
+  const bytes=readFileSync(join('desktop',name));
+  const value=JSON.parse(bytes);
+  auditLock(value.packages||value);
+  return {name,sha256:createHash('sha256').update(bytes).digest('hex')};
+});
 const inputs=Object.entries(lock.packages).filter(([path])=>path).map(([path,value])=>({
   path,version:value.version,license:value.license||'Review required',integrity:value.integrity,developmentOnly:value.dev===true
 }));
@@ -35,7 +42,7 @@ writeFileSync(join(target,'build-inputs.json'),JSON.stringify({
   channel:'internal',publicRelease:false,version:metadata.version,platform:process.platform,arch:process.arch,
   node:process.versions.node,electron:lock.packages['node_modules/electron'].version,
   lockHash:createHash('sha256').update(readFileSync('package-lock.json')).digest('hex'),
-  stores:{conversation:1,scheduler:2,effects:1},inputs
+  stores:{conversation:1,scheduler:2,effects:1},runtimeLocks,inputs
 },null,2));
 writeFileSync(join(target, 'Readme.txt'), 'Open Rivytt.exe and choose a project folder. The folder does not need a Git repository.\r\nConnect Google for Antigravity or ChatGPT for Codex in Accounts. Select Auto and describe a fix for a supported Node, Python or Go project. Review the files before sharing. Private repairs require Docker Desktop in Linux mode and the matching pinned image.\r\nFolder runs use private snapshots. Apply a verified result explicitly; file backups support restore.\r\nUse Source Control for optional repository initialization, staging, commits, branches, push, fetch and fast-forward pull.\r\nKeep this folder together. Git is required for private execution and Source Control; Antigravity CLI is required for Google workers, and Codex CLI only for ChatGPT workers. No API key is required.\r\nThis release is unsigned. Automatic updates are not active.\r\n');
 console.log(join(target, 'Rivytt.exe'));
