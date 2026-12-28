@@ -37,6 +37,31 @@ test('empty folder stays empty and existing projects must match the approved loc
 
 });
 
+function workspaceProject(){
+ const root=project(true);
+ const manifest=JSON.parse(stackSeeds['package.json']);
+ const lock=JSON.parse(stackSeeds['package-lock.json']);
+ manifest.workspaces=['packages/*'];
+ lock.packages[''].workspaces=manifest.workspaces;
+ lock.packages['node_modules/@workspace/totals']={resolved:'packages/totals',link:true};
+ lock.packages['packages/totals']={name:'@workspace/totals'};
+ writeFileSync(join(root,'package.json'),JSON.stringify(manifest));
+ writeFileSync(join(root,'package-lock.json'),JSON.stringify(lock));
+ return {root,lock};
+}
+
+test('npm workspace links are confined and the registry closure is pinned',()=>{
+ const {root,lock}=workspaceProject();
+ assert.deepEqual(selectStack(root).aliases,[{find:'@workspace/totals',replacement:'/work/packages/totals/src/money.js'}]);
+ lock.packages['node_modules/@workspace/totals'].resolved='../totals';
+ writeFileSync(join(root,'package-lock.json'),JSON.stringify(lock));
+ assert.throws(()=>selectStack(root),/npm v3 lock/);
+ lock.packages['node_modules/@workspace/totals'].resolved='packages/totals';
+ lock.packages['node_modules/react'].integrity='sha512-malformed';
+ writeFileSync(join(root,'package-lock.json'),JSON.stringify(lock));
+ assert.throws(()=>selectStack(root),/npm v3 lock/);
+});
+
 test('cache miss requires distinct approval and a damaged archive is refused',async()=>{
  const empty=project(),cache=project();
  const confirmations=[];
@@ -53,7 +78,7 @@ test('cache miss requires distinct approval and a damaged archive is refused',as
 const cache=process.env.RIVYTT_STACK_CACHE;
 test('offline module build, SQLite restart, isolated sessions, revision edits and renewal',{skip:!cache||process.env.RIVYTT_CHECK_DOCKER!=='1',timeout:120000},async t=>{
  const terminal=terminals();t.after(()=>terminal.close());
- const {files,aliases}=selectStack(project(true)),vite={directory:cache,lock:stackLockDigest};
+ const {files,aliases}=selectStack(workspaceProject().root),vite={directory:cache,lock:stackLockDigest};
  const open=async task=>{
    const {key}=await terminal.command({action:'term-open',task,files,stack:true,stackAliases:aliases,vite});
    return (action,data={})=>terminal.command({action,task,key,...data});

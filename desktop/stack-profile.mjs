@@ -66,24 +66,54 @@ app.listen(Number(process.env.PORT),'127.0.0.1');
 
 export const stackSeeds=Object.freeze(seeds);
 
+const localManifest=/^packages\/([a-z][\w-]*)\/package\.json$/;
+const equal=(a,b)=>JSON.stringify(normalize(a))===JSON.stringify(normalize(b));
+function normalize(value){
+ if(Array.isArray(value))return value.map(normalize);
+ if(value&&typeof value==='object')return Object.fromEntries(Object.keys(value).sort().map(key=>[key,normalize(value[key])]));
+ return value;
+}
 function validateLock(files){
  const manifest=JSON.parse(files.find(file=>file.path==='package.json').text);
  const locked=JSON.parse(files.find(file=>file.path==='package-lock.json').text);
- if(Object.keys(manifest).some(key=>!['name','version','private','type','dependencies'].includes(key))||
-   Object.keys(manifest.dependencies||{}).length!==Object.keys(dependencies).length||
-   !Object.entries(dependencies).every(([name,version])=>manifest.dependencies[name]===version)||
-   JSON.stringify(locked)!==JSON.stringify(stackLock))
-   throw Error('Use the approved React and Express lockfile. Custom dependencies, scripts and workspaces are unsupported.');
+ const invalid=()=>{throw Error('Use the approved React and Express versions and an npm v3 lock matching the workspace. Custom dependencies and scripts are unsupported.');};
+ if(!manifest||Object.keys(manifest).some(key=>!['name','version','private','type','dependencies','workspaces'].includes(key))||
+    !equal(manifest.dependencies,dependencies))invalid();
+ if(manifest.workspaces===undefined){
+   if(!equal(locked,stackLock))invalid();
+   return;
+ }
+ const locals=files.filter(file=>localManifest.test(file.path)).map(file=>{
+   const [,folder]=localManifest.exec(file.path);
+   const entry=JSON.parse(file.text);
+   return {path:'packages/'+folder,name:'@workspace/'+folder,version:entry.version};
+ });
+ const names=locals.map(({path})=>path).sort();
+ const declared=manifest.workspaces;
+ if(manifest.private!==true||!names.length||!Array.isArray(declared)||
+    !(equal(declared,['packages/*'])||equal([...declared].sort(),names)))invalid();
+ const packages={...stackLock.packages,'':{
+   ...Object.fromEntries(['name','version'].filter(key=>manifest[key]!==undefined).map(key=>[key,manifest[key]])),
+   dependencies,workspaces:declared
+ }};
+ // npm records local package versions, if supplied, and a separate in-tree link.
+ for(const {path,name,version} of locals){
+   packages[path]={name,...(version===undefined?{}:{version})};
+   packages['node_modules/'+name]={resolved:path,link:true};
+ }
+ const {name,version}=manifest;
+ const expected={...(name===undefined?{}:{name}),...(version===undefined?{}:{version}),lockfileVersion:3,requires:true,packages};
+ if(!equal(locked,expected))invalid();
 }
 
-const localManifest=/^packages\/([a-z][\w-]*)\/package\.json$/;
 function aliases(files){
  const names=new Set(files.map(file=>file.path));
  return files.filter(file=>localManifest.test(file.path)).map(file=>{
    const [,folder]=localManifest.exec(file.path);
    const expected='@workspace/'+folder;
    const entry=JSON.parse(file.text);
-   if(Object.keys(entry).some(key=>!['name','type','exports'].includes(key))||entry.name!==expected||entry.type!=='module'||
+   if(Object.keys(entry).some(key=>!['name','type','exports','version'].includes(key))||entry.name!==expected||entry.type!=='module'||
+      (entry.version!==undefined&&(typeof entry.version!=='string'||!/^\d+\.\d+\.\d+$/.test(entry.version)))||
       typeof entry.exports!=='string'||!entry.exports.startsWith('./src/'))throw Error('Local packages require an approved workspace name and one source entry.');
    const path='packages/'+folder+'/'+entry.exports.slice(2);
    if(!stackPath(path)||!names.has(path))throw Error('Local package entry is missing or excluded.');
@@ -105,7 +135,8 @@ export function selectStack(project,excluded=[]){
  const manifests=index.files.map(file=>file.path).filter(path=>localManifest.test(path));
  if(manifests.length>8)throw Error('Use at most eight local packages.');
  const files=[...workspaceSources(index,[...paths,...manifests],stackFileLimit),...workspaceSources(index,['package.json','package-lock.json'],96*1024)];
+ const resolved=aliases(files);
  validateLock(files);
  if(files.reduce((size,file)=>size+Buffer.byteLength(file.text),0)>stackTotalLimit)throw Error('Stack inputs exceed 160 KiB.');
- return {seeded:false,files,aliases:aliases(files),lock:stackLockDigest};
+ return {seeded:false,files,aliases:resolved,lock:stackLockDigest};
 }
