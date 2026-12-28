@@ -31,7 +31,7 @@ const profile={provider:'codex',name:'Offline soak peer',credentials:'file',home
  account:createHash('sha256').update('fixture@example.invalid').digest('hex'),
  launcher:{executable:process.execPath,args:[resolve('test/p03-provider.mjs'),inputFile,'--t13','--hold-revocation']}};
 const budgets={controlP95Ms:100,largeDiscoveryMs:1000,retainedCoreGrowthBytes:64*1024*1024};
-const sourceFiles=['desktop/core.mjs','desktop/core-supervisor.cjs','desktop/core-operations.cjs','desktop/check-leases.mjs','desktop/isolated-check.mjs'];
+const sourceFiles=['desktop/core.mjs','desktop/core-supervisor.cjs','desktop/core-operations.cjs','desktop/check-leases.mjs','desktop/isolated-check.mjs','desktop/context.mjs','desktop/operation.mjs'];
 const sourceDigest=createHash('sha256').update(sourceFiles.map(path=>readFileSync(path)).join('\n')).digest('hex');
 const counters={calls:0,interrupted:0,duplicateEffects:0,lostEdits:0,orphanLeases:0,leakedSecrets:0,coreCrashes:0,recoveredLeases:0};
 const evidence={status:'baseline',full,minutes,docker,revision,sourceDigest,machine:{node:process.version,os:release(),
@@ -62,14 +62,18 @@ async function checkLocal(){
  const index=await core.execute({action:'context-index',repository:large,query:'group-50/source-12.cjs'},{signal:AbortSignal.timeout(15000)});
  assert.equal(index.total,10000);assert.equal(index.matching,1);
 }
+async function warmDiscovery(){
+ const index=await core.execute({action:'context-index',repository:small},{signal:AbortSignal.timeout(10000)});
+ assert.equal(index.total,1);
+}
 const log=diagnostics(root);
 save();console.log(file);
 try{
  await ready();
- await checkLocal();
+ const coldDiscoveryMs=await timed(checkLocal);
  const control=[];
  for(let i=0;i<24;i++)control.push(await timed(()=>core.inspect('fixture')));
- evidence.baseline={controlP95Ms:p95(control),largeDiscoveryMs:await timed(checkLocal),coreBytes:memory()};
+ evidence.baseline={controlP95Ms:p95(control),coldDiscoveryMs,largeDiscoveryMs:await timed(checkLocal),coreBytes:memory()};
  assert.ok(evidence.baseline.coreBytes,'Core working set unavailable.');
  evidence.status='running';evidence.startedAt=new Date().toISOString();save();
  const deadline=performance.now()+minutes*60000;
@@ -97,6 +101,7 @@ try{
      else stop.abort();
      assert.equal(await outcome,false);counters.interrupted++;
      await ready();
+     if(crash)await warmDiscovery();
      assert.equal((await core.inspect('fixture')).filter(row=>row.action==='chat').length>0,true);
      if(ownLease){
        const until=Date.now()+12000;

@@ -1,7 +1,7 @@
 // One owner for provider sessions, approval-scoped operations, cancellation and teardown.
 const {spawn,spawnSync}=require('node:child_process');
 const {join}=require('node:path');
-const {createHash}=require('node:crypto');
+const {createHash,randomUUID}=require('node:crypto');
 const {readFileSync,writeFileSync,renameSync}=require('node:fs');
 const root=join(__dirname,'..'),node=process.execPath;
 module.exports=function operations(directory,notify){
@@ -15,16 +15,20 @@ async function operation(message,options={}) {
   const sourceStatus=message.action==='source-control'&&message.input?.command==='status';
   const release=await acquire(message.repository||message.sessionId||'desktop',passiveOperations.has(message.action)||sourceStatus,options.signal);
   const started=performance.now(),stages=[];
-  const persistent=['chat','chat-capabilities'].includes(message.action)&&Boolean(message.sessionId&&message.profile);
-  const hostKey=persistent?createHash('sha256').update(JSON.stringify({session:message.sessionId,profile:message.profile})).digest('hex'):undefined;
+  const index=message.action==='context-index';
+  if(index)message={action:'context-index',repository:message.repository,excluded:message.excluded,inventory:message.inventory,query:message.query,traceId:randomUUID()};
+  const chat=['chat','chat-capabilities'].includes(message.action)&&Boolean(message.sessionId&&message.profile);
+  const persistent=index||chat;
+  const hostKey=index?'local-index':chat?createHash('sha256').update(JSON.stringify({session:message.sessionId,profile:message.profile})).digest('hex'):undefined;
   try {
     if(closing||options.signal?.aborted)throw Error('Request interrupted before provider dispatch');
     if(operationQuarantined)throw Error('Provider shutdown could not be confirmed. Restart Rivytt before another operation.');
-    if (persistent) {
+    if (chat) {
       try {
         await require('./session-retirement.cjs')(chatHosts, message.sessionId, hostKey);
-        if (!chatHosts.has(hostKey) && chatHosts.size >= 4) {
-          await require('./session-retirement.cjs')(chatHosts, chatHosts.values().next().value.sessionId);
+        const providers=[...chatHosts.values()].filter(entry=>entry.sessionId!==undefined);
+        if (!chatHosts.has(hostKey) && providers.length >= 4) {
+          await require('./session-retirement.cjs')(chatHosts, providers[0].sessionId);
         }
       }
       catch (error) { if (error.quarantined) operationQuarantined = true; throw error; }
@@ -33,6 +37,10 @@ async function operation(message,options={}) {
     return await new Promise((resolve, reject) => {
       if(closing||options.signal?.aborted)throw Error('Interrupted before dispatch');
       let entry=hostKey?chatHosts.get(hostKey):undefined;
+      if(index&&entry?.retiring){
+        if(entry.child.connected)entry.child.disconnect();
+        chatHosts.delete(hostKey);entry=undefined;
+      }
       if(entry&&(entry.child.exitCode!==null||!entry.child.connected)){clearTimeout(entry.timer);chatHosts.delete(hostKey);entry=undefined;}
       if(entry)clearTimeout(entry.timer);
       const child = entry?.child||spawn(node, [join(__dirname, 'operation.mjs')], { cwd: root, windowsHide: true,
@@ -41,7 +49,8 @@ async function operation(message,options={}) {
         child.on('error',()=>{});
         ownedChatHelpers.add(child);child.once('exit',()=>ownedChatHelpers.delete(child));
         child.on('message',response=>{if(response?.retired&&response.quarantined)operationQuarantined=true;});
-        entry={child,sessionId:message.sessionId};chatHosts.set(hostKey,entry);notify({started:child.pid});child.once('exit',()=>notify({exited:child.pid}));
+        entry={child,sessionId:message.sessionId};chatHosts.set(hostKey,entry);
+        if(chat){notify({started:child.pid});child.once('exit',()=>notify({exited:child.pid}));}
         child.once('exit',()=>{if(chatHosts.get(hostKey)?.child===child){clearTimeout(chatHosts.get(hostKey).timer);chatHosts.delete(hostKey);}});
       }
       let settled = false;

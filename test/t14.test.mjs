@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,readdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,readdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -10,6 +10,7 @@ import {ledger} from '../desktop/core.mjs';
 import supervise from '../desktop/core-supervisor.cjs';
 import {recordLease,reconcileLeases} from '../desktop/check-leases.mjs';
 import {auditFile,auditLock} from '../desktop/release-audit.mjs';
+import {browseContext,contextIndex} from '../desktop/context.mjs';
 const directory=()=>mkdtempSync(join(tmpdir(),'rivytt-t14-test-'));
 
 test('incompatible migration rolls back all new tables and preserves the prior database',()=>{
@@ -108,4 +109,25 @@ test('package audit rejects credential assets and unpinned or foreign dependency
  writeFileSync(join(root,'chunk.js'),'const sample = "ghp_'+'X'.repeat(30)+'";');
  assert.throws(()=>auditFile(root,'chunk.js'),/marker/);
  assert.equal(readFileSync(join(root,'chunk.js'),'utf8').length>0,true);
+});
+
+test('cancellable discovery preserves filters and a later project gets only its own index',async t=>{
+ const root=directory(),other=directory(),store=directory();
+ mkdirSync(join(root,'nested'));
+ writeFileSync(join(root,'.rivyttignore'),'ignored.cjs\n');
+ writeFileSync(join(root,'.env'),'SECRET=fixture');
+ writeFileSync(join(root,'ignored.cjs'),'ignored');
+ writeFileSync(join(root,'nested','source.cjs'),'source');
+ writeFileSync(join(other,'second.cjs'),'second');
+ const normal=contextIndex(root);
+ const fresh=await browseContext(root,[],new AbortController().signal);
+ assert.deepEqual(fresh.files,normal.files);
+ assert.equal(fresh.policyHash,normal.policyHash);
+ const core=supervise(process.execPath,store);
+ t.after(()=>core.close());
+ const find=(repository,options)=>core.execute({action:'context-index',repository},options);
+ assert.equal((await find(root)).files.some(file=>file.path==='nested/source.cjs'),true);
+ const stop=new AbortController();
+ await assert.rejects(find(root,{signal:stop.signal,onProgress(event){if(event.stage==='worker-ready')stop.abort();}}),/interrupt|aborted/i);
+ assert.deepEqual((await find(other)).files.map(file=>file.path),['second.cjs']);
 });

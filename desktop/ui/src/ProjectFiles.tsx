@@ -1,4 +1,4 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import type {Conversation,Repository} from './types';
 import type {ContextCommand} from './turn-command.generated';
 
@@ -13,6 +13,7 @@ export function ProjectFiles({conversation,repo,recipient,disabled,onOpen}:Props
  const [scope,setScope]=useState('');
  const [query,setQuery]=useState('');
  const [limit,setLimit]=useState(100);
+ const cancelLookup=useRef<()=>void>(()=>{});
  const id=conversation.id;
  useEffect(()=>{
    const requestId=crypto.randomUUID();
@@ -24,13 +25,15 @@ export function ProjectFiles({conversation,repo,recipient,disabled,onOpen}:Props
        if(active){active=false;setError(reason instanceof Error?reason.message:'Could not read project files.');}
      });
    },50);
-   return ()=>{
+   const cancel=()=>{
      clearTimeout(timer);
      if(active){
        active=false;
        void lookup({version:1,action:'context-cancel',id,requestId}).catch(()=>{});
      }
    };
+   cancelLookup.current=cancel;
+   return cancel;
  },[id,refresh]);
 
  const approved=new Set(conversation.context?.recipient.id===recipient?conversation.context.ranges.map(r=>r.path):[]);
@@ -50,7 +53,8 @@ export function ProjectFiles({conversation,repo,recipient,disabled,onOpen}:Props
      }}>Refresh files</button>
    </div>
    {error&&<p role="alert">{error}</p>}
-   {!inventory&&!error&&<p role="status">Reading local file names…</p>}
+   {!inventory&&!error&&<div className="context-progress"><span role="status">Reading local file names…</span>
+     <button type="button" onClick={()=>{cancelLookup.current();setError('File lookup cancelled. Refresh to try again.');}}>Cancel file lookup</button></div>}
    {inventory&&<>
      {packages.some(p=>p.root!=='.')&&<label>Package folder
        <select value={current?.root??''} onChange={e=>{setScope(e.target.value);setLimit(100);}}>

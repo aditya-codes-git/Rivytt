@@ -1,5 +1,6 @@
 import {runtimeFor} from './runtime-adapters.mjs';
 import {readdirSync,lstatSync,realpathSync,openSync,fstatSync,readSync,closeSync} from 'node:fs';
+import {lstat} from 'node:fs/promises';
 import {resolve,join,relative,isAbsolute,dirname} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import ignore from 'ignore';
@@ -33,12 +34,12 @@ function readText(root,path,limit=contextLimits.fileBytes){
 }
 
 // Discovery reads names and ignore rules. Source bodies are read only for explicit local suggestions or previews.
-export function contextIndex(project,excluded=[],proposed=[]){
+function scanContext(project,excluded,proposed){
   const root=realpathSync(resolve(project)),entries=[],keys=new Map(),policies=[],denied=new Set(excluded.map(path=>pathKey(gitPath(path))));
   const missing=new Set(proposed.map(path=>pathKey(gitPath(path))));
   if(missing.size!==proposed.length)throw Error('Duplicate new path');
   let visited=0,omitted=0;const collisions=new Set();
-  const walk=(prefix,rules,depth)=>{
+  function* walk(prefix,rules,depth){
     if(depth>32)throw Error('Context directory depth exceeds 32');
     const directory=prefix?checkedPath(root,prefix):root;
     const children=readdirSync(directory,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name));
@@ -63,18 +64,46 @@ export function contextIndex(project,excluded=[],proposed=[]){
       const path=prefix?prefix+'/'+child.name:child.name;
       try{gitPath(path);if(!safeText(path))throw Error('Sensitive path');}catch{omitted++;continue;}
       if(child.isSymbolicLink()||sensitivePath(path)||skipped.has(child.name.toLowerCase())||child.name.toLowerCase().startsWith('.rivytt-')||denied.has(pathKey(path))||ignoredBy(next,path,child.isDirectory())){omitted++;continue;}
-      if(child.isDirectory()){walk(path,next,depth+1);continue;}
+      if(child.isDirectory()){yield* walk(path,next,depth+1);continue;}
       if(!child.isFile()){omitted++;continue;}
-      const stat=lstatSync(join(root,path));if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||stat.size>contextLimits.fileBytes){omitted++;continue;}
-      const key=pathKey(path);if(keys.has(key)){collisions.add(key);omitted++;continue;}keys.set(key,path);
-      entries.push({path,bytes:stat.size,modifiedAt:stat.mtimeMs});
+      yield path;
     }
   };
-  const started=performance.now();walk('',[],0);
-  if(missing.size)throw Error('New repair files require an existing eligible parent directory.');
-  const files=entries.filter(entry=>!collisions.has(pathKey(entry.path)));
-  const policyHash=digest(JSON.stringify({policies,excluded:[...denied].sort(),version:1}));
-  return {root,files,policyHash,omitted:omitted+collisions.size,visited,durationMs:performance.now()-started,limits:contextLimits};
+  const started=performance.now();
+  return {root,paths:walk('',[],0),add(path,stat){
+    if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||stat.size>contextLimits.fileBytes){omitted++;return;}
+    const key=pathKey(path);if(keys.has(key)){collisions.add(key);omitted++;return;}keys.set(key,path);
+    entries.push({path,bytes:stat.size,modifiedAt:stat.mtimeMs});
+  },finish(){
+    if(missing.size)throw Error('New repair files require an existing eligible parent directory.');
+    const files=entries.filter(entry=>!collisions.has(pathKey(entry.path)));
+    const policyHash=digest(JSON.stringify({policies,excluded:[...denied].sort(),version:1}));
+    return {root,files,policyHash,omitted:omitted+collisions.size,visited,durationMs:performance.now()-started,limits:contextLimits};
+  }};
+}
+
+export function contextIndex(project,excluded=[],proposed=[]){
+  const scan=scanContext(project,excluded,proposed);
+  for(const path of scan.paths)scan.add(path,lstatSync(join(scan.root,path)));
+  return scan.finish();
+}
+
+export async function browseContext(project,excluded=[],signal){
+  const scan=scanContext(project,excluded,[]);
+  let done=false;
+  while(!done){
+    signal.throwIfAborted();
+    const batch=[];
+    for(let i=0;i<64;i++){
+      const next=scan.paths.next();
+      if(next.done){done=true;break;}
+      batch.push(next.value);
+    }
+    const stats=await Promise.all(batch.map(path=>lstat(join(scan.root,path))));
+    signal.throwIfAborted();
+    batch.forEach((path,i)=>scan.add(path,stats[i]));
+  }
+  return scan.finish();
 }
 
 const factLifetimeMs=7*24*60*60*1000;
