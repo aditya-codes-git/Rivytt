@@ -213,7 +213,7 @@ function registerDesktopActions() {
     },
     retireContext:id=>core.retire(id),
     onChange:id=>{if(!window.isDestroyed())window.webContents.send('desktop:conversation-changed',id);},
-    previewApp: (bundle,attach,log,api,hidden) => previewService.previewApp(BrowserWindow,bundle,false,attach,log,api,hidden),
+    previewApp: (bundle,attach,log,api,hidden,viewport) => previewService.previewApp(BrowserWindow,bundle,false,attach,log,api,hidden,viewport),
     projects: join(app.getPath('userData'), 'projects'),
     chooseProject: async () => {
       const result = await dialog.showOpenDialog(window, { title: 'Choose a project folder', properties: ['openDirectory'] });
