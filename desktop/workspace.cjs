@@ -616,7 +616,7 @@ module.exports = function workspace(services) {
         if(event.session&&['warm','reconstructed'].includes(event.session.continuity)&&typeof event.session.model==='string'){
           if(pending?.delivery)pending.delivery.connection=event.session.continuity;
           row.turn.continuity=event.session.continuity;row.turn.model=event.session.model.slice(0,100);if(pending)pending.model=row.turn.model;
-          if(result.session?.transfer)pending.delivery.transfer=result.session.transfer;notify(row.id);return;
+          notify(row.id);return;
         }
         if(typeof event.text==='string'&&pending&&event.text.length<=12000){
           turn.hadPartial=true;

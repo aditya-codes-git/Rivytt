@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,linkSync,symlinkSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,linkSync,symlinkSync,utimesSync} from 'node:fs';
 import {resolve,join} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {fork,execFileSync} from 'node:child_process';
@@ -114,4 +114,18 @@ test('project notes require evidence and are fenced by branch, expiry and recipi
  t.mock.reset();
  execFileSync('git',['symbolic-ref','HEAD','refs/heads/t6-other'],{cwd:project,stdio:'ignore'});
  assert.throws(()=>validateContext(project,grant,recipient),/branch changed/);
+});
+
+test('named diagnostic files rank with their package and relevant recent edits',()=>{
+ const {project}=fixture();
+ const pkg=join(project,'packages','calendar');
+ mkdirSync(pkg,{recursive:true});
+ writeFileSync(join(pkg,'package.json'),'{"name":"calendar","dependencies":{"date-tools":"1.0.0"}}');
+ for(const filename of ['api.js','recent.js','old.js'])writeFileSync(join(pkg,filename),'// calendar boundary');
+ const old=new Date(Date.now()-2*86400000);
+ utimesSync(join(pkg,'old.js'),old,old);
+ const {ranges}=suggestRanges(project,'calendar boundary at packages/calendar/api.js:1');
+ assert.equal(ranges[0].path,'packages/calendar/api.js');
+ assert.match(ranges.find(range=>range.path.endsWith('package.json')).reason,/Package dependencies/);
+ assert.ok(ranges.findIndex(range=>range.path.endsWith('recent.js'))<ranges.findIndex(range=>range.path.endsWith('old.js')));
 });
