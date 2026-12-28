@@ -59,7 +59,13 @@ test('both account types fence ignored cancellation, preserve history and recons
   const store=new Conversations(join(root,'conversations.json')),row=store.create(owner),id=randomUUID();let complete,progress;
   const workspace=createWorkspace({conversations:store,profiles:()=>({one:{provider,name:'Fixture account'}}),operation:async(_input,options)=>{progress=options.onProgress;return new Promise(resolve=>{complete=resolve;});}});
   const running=workspace({action:'send',id:row.id,profile:'one',mode:'ask',requestId:id,text:'First request'});
-  await new Promise(resolve=>setImmediate(resolve));progress({text:'Partial response'});assert.equal(row.turn.output,'live');
+  await new Promise(resolve=>setImmediate(resolve));
+  if(provider==='codex'){
+   progress({session:{continuity:'warm',model:'fixture-model'}});
+   assert.equal(row.turn.continuity,'warm');
+   assert.equal(row.messages.at(-1).delivery.transfer,undefined);
+  }
+  progress({text:'Partial response'});assert.equal(row.turn.output,'live');
   await assert.rejects(workspace({action:'interrupt',id:row.id,turnId:randomUUID()}),/no longer active/);
   const stopStarted=performance.now();await workspace({action:'interrupt',id:row.id,turnId:id});assert.ok(performance.now()-stopStarted<250,'Local stop fence exceeded 250 ms');progress({text:'STALE'});complete({answer:'LATE SUCCESS'});
   await running;assert.equal(row.messages.at(-1).status,'interrupted');assert.ok(!row.messages.at(-1).text.includes('LATE'));assert.equal(row.turn.status,'interrupted');
