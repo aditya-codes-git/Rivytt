@@ -1,0 +1,298 @@
+[
+  {
+    "provider": "codex",
+    "mode": "direct",
+    "pair": 0,
+    "transport": "buffered",
+    "contextBytes": 355,
+    "stages": {
+      "auth-start": 4,
+      "auth-ready": 4910,
+      "provider-start": 4911,
+      "provider-first-frame": 5670,
+      "provider-complete": 37413,
+      "response-validated": 38824
+    },
+    "status": "passed",
+    "totalMs": 38825
+  },
+  {
+    "provider": "codex",
+    "mode": "core",
+    "pair": 0,
+    "transport": "buffered",
+    "core": "cold",
+    "contextBytes": 355,
+    "stages": {
+      "worker-ready": 394,
+      "context-ready": 395,
+      "auth-start": 396,
+      "auth-ready": 1968,
+      "provider-start": 1969,
+      "provider-first-frame": 2487,
+      "provider-complete": 41074,
+      "response-validated": 41967
+    },
+    "status": "passed",
+    "totalMs": 41977
+  },
+  {
+    "provider": "codex",
+    "mode": "core",
+    "pair": 1,
+    "transport": "buffered",
+    "core": "warm",
+    "contextBytes": 355,
+    "stages": {
+      "worker-ready": 11,
+      "context-ready": 11,
+      "auth-start": 12,
+      "auth-ready": 1020,
+      "provider-start": 1021,
+      "provider-first-frame": 1451,
+      "provider-complete": 37241,
+      "response-validated": 38112
+    },
+    "status": "passed",
+    "totalMs": 38140
+  },
+  {
+    "provider": "codex",
+    "mode": "direct",
+    "pair": 1,
+    "transport": "buffered",
+    "contextBytes": 355,
+    "stages": {
+      "auth-start": 2,
+      "auth-ready": 1233,
+      "provider-start": 1234,
+      "provider-first-frame": 1794,
+      "provider-complete": 25396,
+      "response-validated": 26373
+    },
+    "status": "passed",
+    "totalMs": 26375
+  },
+  {
+    "provider": "codex",
+    "mode": "direct",
+    "pair": 2,
+    "transport": "buffered",
+    "contextBytes": 355,
+    "stages": {
+      "auth-start": 2,
+      "auth-ready": 1241,
+      "provider-start": 1242,
+      "provider-first-frame": 1845,
+      "provider-complete": 10956,
+      "response-validated": 11790
+    },
+    "status": "passed",
+    "totalMs": 11791
+  },
+  {
+    "provider": "codex",
+    "mode": "core",
+    "pair": 2,
+    "transport": "buffered",
+    "core": "warm",
+    "contextBytes": 355,
+    "stages": {
+      "worker-ready": 17,
+      "context-ready": 17,
+      "auth-start": 18,
+      "auth-ready": 1253,
+      "provider-start": 1255,
+      "provider-first-frame": 1913,
+      "provider-complete": 59627,
+      "response-validated": 60368
+    },
+    "status": "passed",
+    "totalMs": 60379
+  },
+  {
+    "provider": "codex",
+    "mode": "core",
+    "pair": 3,
+    "transport": "buffered",
+    "core": "warm",
+    "contextBytes": 355,
+    "stages": {
+      "worker-ready": 11,
+      "context-ready": 11,
+      "auth-start": 12,
+      "auth-ready": 1226,
+      "provider-start": 1228,
+      "provider-first-frame": 1958,
+      "provider-complete": 10814,
+      "response-validated": 11661
+    },
+    "status": "passed",
+    "totalMs": 11683
+  },
+  {
+    "provider": "codex",
+    "mode": "direct",
+    "pair": 3,
+    "transport": "buffered",
+    "contextBytes": 355,
+    "stages": {
+      "auth-start": 2,
+      "auth-ready": 1099,
+      "provider-start": 1100,
+      "provider-first-frame": 1694,
+      "provider-complete": 16265,
+      "response-validated": 17187
+    },
+    "status": "passed",
+    "totalMs": 17188
+  },
+  {
+    "provider": "antigravity",
+    "mode": "core",
+    "pair": 0,
+    "transport": "buffered",
+    "core": "cold",
+    "contextBytes": 355,
+    "stages": {
+      "worker-ready": 431,
+      "context-ready": 431,
+      "auth-start": 433,
+      "auth-ready": 2007,
+      "provider-start": 2008,
+      "provider-first-frame": 9360,
+      "provider-complete": 13705,
+      "response-validated": 14201
+    },
+    "status": "passed",
+    "totalMs": 14225
+  },
+  {
+    "provider": "antigravity",
+    "mode": "direct",
+    "pair": 0,
+    "transport": "buffered",
+    "contextBytes": 355,
+    "stages": {
+      "auth-start": 3,
+      "auth-ready": 543,
+      "provider-start": 543,
+      "provider-first-frame": 7662,
+      "provider-complete": 11937,
+      "response-validated": 12364
+    },
+    "status": "passed",
+    "totalMs": 12389
+  },
+  {
+    "provider": "antigravity",
+    "mode": "direct",
+    "pair": 1,
+    "transport": "buffered",
+    "contextBytes": 355,
+    "stages": {
+      "auth-start": 1,
+      "auth-ready": 464,
+      "provider-start": 465,
+      "provider-first-frame": 7195,
+      "provider-complete": 11382,
+      "response-validated": 11817
+    },
+    "status": "passed",
+    "totalMs": 11837
+  },
+  {
+    "provider": "antigravity",
+    "mode": "core",
+    "pair": 1,
+    "transport": "buffered",
+    "core": "warm",
+    "contextBytes": 355,
+    "stages": {
+      "worker-ready": 13,
+      "context-ready": 13,
+      "auth-start": 15,
+      "auth-ready": 374,
+      "provider-start": 374,
+      "provider-first-frame": 6873,
+      "provider-complete": 11069,
+      "response-validated": 11474
+    },
+    "status": "passed",
+    "totalMs": 11505
+  },
+  {
+    "provider": "antigravity",
+    "mode": "core",
+    "pair": 2,
+    "transport": "buffered",
+    "core": "warm",
+    "contextBytes": 355,
+    "stages": {
+      "worker-ready": 12,
+      "context-ready": 12,
+      "auth-start": 13,
+      "auth-ready": 462,
+      "provider-start": 464,
+      "provider-first-frame": 6972,
+      "provider-complete": 11540,
+      "response-validated": 11913
+    },
+    "status": "passed",
+    "totalMs": 11948
+  },
+  {
+    "provider": "antigravity",
+    "mode": "direct",
+    "pair": 2,
+    "transport": "buffered",
+    "contextBytes": 355,
+    "stages": {
+      "auth-start": 1,
+      "auth-ready": 441,
+      "provider-start": 442,
+      "provider-first-frame": 6616,
+      "provider-complete": 10203,
+      "response-validated": 10601
+    },
+    "status": "passed",
+    "totalMs": 10619
+  },
+  {
+    "provider": "antigravity",
+    "mode": "direct",
+    "pair": 3,
+    "transport": "buffered",
+    "contextBytes": 355,
+    "stages": {
+      "auth-start": 1,
+      "auth-ready": 381,
+      "provider-start": 381,
+      "provider-first-frame": 6267,
+      "provider-complete": 9943,
+      "response-validated": 10506
+    },
+    "status": "passed",
+    "totalMs": 10522
+  },
+  {
+    "provider": "antigravity",
+    "mode": "core",
+    "pair": 3,
+    "transport": "buffered",
+    "core": "warm",
+    "contextBytes": 355,
+    "stages": {
+      "worker-ready": 12,
+      "context-ready": 12,
+      "auth-start": 13,
+      "auth-ready": 386,
+      "provider-start": 386,
+      "provider-first-frame": 6348,
+      "provider-complete": 9917,
+      "response-validated": 10359
+    },
+    "status": "passed",
+    "totalMs": 10396
+  }
+]
