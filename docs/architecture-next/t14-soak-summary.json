@@ -1,0 +1,55 @@
+{
+  "status": "failed",
+  "full": true,
+  "minutes": 120,
+  "docker": true,
+  "revision": "f41c51b4f13d8a401967e7d2a960d5d2cfcc37d1",
+  "sourceDigest": "18d84a6fa7a36ca1daedc05b848f5b66aea4f3bf4e690fc520df2337d1fba648",
+  "machine": {
+    "node": "v26.13.0",
+    "os": "10.0.26300",
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13450HX",
+    "cores": 16,
+    "memoryBytes": 25463480320
+  },
+  "dataset": {
+    "projects": 2,
+    "largeFiles": 10000
+  },
+  "budgets": {
+    "controlP95Ms": 100,
+    "largeDiscoveryMs": 1000,
+    "retainedCoreGrowthBytes": 67108864
+  },
+  "counters": {
+    "calls": 240,
+    "interrupted": 40,
+    "duplicateEffects": 0,
+    "lostEdits": 0,
+    "orphanLeases": 0,
+    "leakedSecrets": 0,
+    "coreCrashes": 20,
+    "recoveredLeases": 20
+  },
+  "baseline": {
+    "controlP95Ms": 1,
+    "coldDiscoveryMs": 933,
+    "largeDiscoveryMs": 345,
+    "coreBytes": 75698176
+  },
+  "startedAt": "2026-12-28T19:42:59.624Z",
+  "summary": {
+    "controlP95Ms": 17,
+    "largeP95Ms": 1066,
+    "peakCoreGrowthBytes": 73728,
+    "elapsedMs": 7202589
+  },
+  "error": "AssertionError: Large repository discovery exceeded budget.",
+  "finishedAt": "2026-12-28T21:42:59.641Z",
+  "observations": {
+    "cycles": 240,
+    "controlReads": 1920,
+    "discovery": 60,
+    "coreWorkingSetP95Bytes": 74735616
+  }
+}
