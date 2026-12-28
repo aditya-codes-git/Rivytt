@@ -7,7 +7,7 @@ function classify(raw){
   const forbidden=/\b(?:no (?:file |code )?(?:edits?|changes?|writes?|code|coding|implementation)|(?:don't|dont|do not|never|without|avoid|stop|not yet|no need to)\b|read[ -]only|(?:discuss|explain|analysis|review|plan|advice|suggestions?) only|just (?:tell|explain|discuss|review))\b/.test(text);
   const local=/\b(?:offline only|local[- ]only|no (?:cloud|providers?|models?|ai|network)|(?:don't|do not|dont|never) (?:send|share|upload|use))\b/.test(text);
   const plan=/\b(?:plan(?:ning)?|roadmap|architecture|propose|design document|outline|strategy|steps to)\b/.test(text);
-  const question=/^(?:please )?(?:what|how|why|when|where|is|does|explain|discuss|review|summari[sz]e|describe|tell me|compare|show me|inspect|analyse|analyze|can you explain)\b/.test(text);
+  const question=/^(?:please )?(?:what|which|how|why|when|where|is|does|explain|discuss|review|summari[sz]e|describe|tell me|compare|show me|inspect|analyse|analyze|can you explain)\b/.test(text);
   const destructive=/\b(?:delet\w*|remove|wipe|drop|purge|destroy|reset|overwrite|discard|uninstall|deploy|publish|push|commit|merge|force|clean up|credentials?|secrets?)\b/.test(text);
   const change=/\b(?:build|make|create|add|implement|repair|fix|update|change|write|replace|modify|refactor|rename|generate|develop|correct|scaffold)\b/.test(text);
   const blocked=reason=>({intent:'blocked',reason,criterion:'Clarify the request before dispatch.'});
