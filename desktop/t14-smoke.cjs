@@ -98,15 +98,16 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,core})=>{
    steps.push('Killed Core mid-effect, recovered the unknown receipt, removed the orphan lease and reopened the exact saved revision.');
 
    stage='restore scheduler backup';
-   await ev('window.rivyttDesktop.restore()');
+   await click('Settings');
+   await until(()=>ev('document.querySelector("dialog")?.innerText.includes("Restore verified backup")'));
+   await click('Restore verified backup');
+   await until(()=>ev('document.querySelector("dialog")?.innerText.includes("Restored schedule")'));
    assert.equal(pathReads,2);
    const copies=readdirSync(setupSmoke.isolated).filter(name=>name.endsWith('.sqlite'));
    assert.equal(copies.length,1);
    const state=dbState(join(setupSmoke.isolated,copies[0])),source=dbState(setupSmoke.db);
    assert.deepEqual(state,source);
    assert.ok(state.length&&state.every(row=>row.state==='passed'));
-   await ev('[...document.querySelectorAll("button")].find(b=>b.textContent.trim()==="Existing runs").click();true');
-   await until(()=>ev('document.querySelector("dialog").innerText.includes("Restored schedule")'));
    await shot('restored');
    await ev('document.querySelector("dialog button[aria-label=\'Close dialog\']").click();true');
    steps.push('Restored the passed backup into a separate fixture profile without replacing the original.');

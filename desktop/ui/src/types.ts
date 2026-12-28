@@ -21,6 +21,6 @@ export type Desktop = { voice:(action:'open'|'settings'|'cancel')=>Promise<strin
   verifyProfile:(id:string)=>Promise<Profile[]>;forgetProfile:(id:string)=>Promise<Profile[]>;
   connectAntigravity:()=>Promise<Profile[]>;beginGoogleLogin:()=>Promise<unknown>;
   beginLogin:(id?:string)=>Promise<unknown>;loginStatus:()=>Promise<{state:string;url:string;code:string;provider?:string;accountName?:string;error?:string}>;cancelLogin:()=>Promise<unknown>;loginBrowser:()=>Promise<unknown>;
-  readiness:()=>Promise<{git:boolean;codex:boolean;antigravity:boolean;node:string;ollama:string[]}>;advanced:()=>Promise<unknown>;restore:()=>Promise<unknown>;
+  readiness:()=>Promise<{git:boolean;codex:boolean;antigravity:boolean;node:string;ollama:string[]}>;advanced:()=>Promise<unknown>;restore:()=>Promise<{restored:boolean}|null>;
   backup:(id:string)=>Promise<{archive:string}|null>;exportResult:(id:string)=>Promise<{file:string}|null>};
 declare global { interface Window { rivyttDesktop:Desktop } }
