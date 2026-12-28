@@ -96,9 +96,9 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
       catch(error){return {...brief,reason:error.message};}
       if(goal.flow){
         goal.text=input.text.trim();
-        brief.criterion='Replay '+goal.flow.steps.length+' browser steps on mobile and desktop. Expect '+goal.flow.expected+'.';
+        brief.criterion=goal.flow.target?'Discover a local flow for '+goal.flow.target+' and compare mobile with desktop.':'Replay '+goal.flow.steps.length+' browser steps on mobile and desktop. Expect '+goal.flow.expected+'.';
         brief.checks=['Fresh mobile and desktop previews','Independent project test before delivery'];
-        brief.paths=['index.html','styles.css','app.js'];
+        brief.paths=['Local preview inputs reviewed before sharing'];
         scope=goal.scope=hash([base,goal.flow]);
       }
     }
@@ -124,7 +124,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
         let state='interrupted';
         try{
           const conversation=await dispatch({action:'dev',version:1,id:task,requestId:id,op:'fix',profile:goal.profile,
-            expected:goal.flow.expected},goal,check);
+            ...(goal.flow.expected&&{expected:goal.flow.expected})},goal,check);
           state=conversation?'complete':'blocked';
           return conversation?{conversation,profile:goal.profile}:{reason:'Correction cancelled.'};
         }finally{await call('goal-finish',{id,state});}

@@ -744,7 +744,8 @@ module.exports = function workspace(services) {
         try{
           const browser=require('./browser-flow.cjs'),proof=run.browserProof||draft.browserProof;
           const check=browser.digest(proof),commit=input.commit;
-          const bundle=await operation({action:'browser-candidate',path:run.path,commit,browserCheck:check});
+          const inputs=await operation({action:'browser-candidate',path:run.path,commit,browserCheck:check,browserPaths:proof.runtime?.paths});
+          const bundle=await require('./browser-profile.cjs').render(services,proof.runtime?.kind||'static',inputs);
           await browser.verifyCommit(services,bundle,proof);
           const file=join(run.path,'browser-'+commit+'.json');
           const {writeNewJson}=await import('../src/git/state.ts');

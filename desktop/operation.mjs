@@ -201,7 +201,7 @@ process.on('message', async message => {
         readEvidence(message.path, JSON.parse(gate.evidence));
         const files = git.files(candidate?message.commit:promotion.new_oid);
         const t=message.template&&templates[message.template];
-        result = Object.fromEntries((message.template==='node'?['api.cjs','ui.cjs']:t?[t.entry]:['index.html','styles.css','app.js']).map(path => {
+        result = Object.fromEntries((candidate&&message.browserPaths?message.browserPaths:message.template==='node'?['api.cjs','ui.cjs']:t?[t.entry]:['index.html','styles.css','app.js']).map(path => {
           const file = files.get(path); if (!file) throw new Error('Verified app file missing');
           const bytes = git.git(['cat-file','blob',file.oid]).stdout;
           if (bytes.length > 8192) throw new Error('App preview exceeds its file limit');

@@ -4,6 +4,11 @@ const sizes=[['Mobile',392,848],['Desktop',1280,800]];
 const example='Try “Fix mobile checkout. Click Checkout, enter Ada in Name, click Pay, expect Order placed”.';
 function compile(text){
  const raw=text.trim().replace(/\s+/g,' ');
+ const short=raw.match(/^(?:please )?(?:fix|repair|correct) (?:the )?(?:broken )?(?:mobile |desktop )?([\w -]{1,40}?)(?: button| form)?(?: on mobile| on desktop)?(?:[.,:]? (?:it )?(?:should show|must show|expect) ([\w !'-]{1,60}))?[.!]?$/i);
+ if(short&&(/\b(mobile|desktop|checkout|button|form)\b/i.test(raw)||short[2])&&!/\b(click|tap|enter|select|and|api|service|backend|ui)\b/i.test(raw)){
+   if(/\b(password|passcode|otp|token|secret|card|cvv|login|pin|cookie|authorization)\b/i.test(raw))throw Error('Use non-credential controls only.');
+   return {target:short[1],...(short[2]&&{expected:short[2]})};
+ }
  if(!/\b(?:click|tap)(?:ing)?\b/i.test(raw)||!/\b(?:expect|should show|must show)\b/i.test(raw))return;
  if(raw.length>500||/\b(password|passcode|otp|token|secret|credit card|cvv|login|pin|cookie|authorization)\b/i.test(raw))throw Error('Use synthetic, non-credential fields only.');
  const match=raw.match(/^(?:(?:please )?(?:fix|repair|correct) [\w -]{1,60}[.:,] )?((?:click|tap)(?:ing)? .+?)(?:[,.;]?\s+)(?:expect|should show|must show) (.+?)\.?$/i);
@@ -30,7 +35,17 @@ function compile(text){
 function interact(step){
  const normalize=s=>(s||'').trim().replace(/\s+/g,' ').toLowerCase();
  const visible=e=>e.checkVisibility({opacityProperty:true,visibilityProperty:true})&&e.getClientRects().length>0;
- if(step.action==='expect')return normalize(document.body.innerText).includes(normalize(step.value));
+ if(step.action==='expect'){
+   const wanted=normalize(step.value);
+   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+   while(walker.nextNode()){
+     const node=walker.currentNode;
+     if(!normalize(node.textContent).includes(wanted)||!visible(node.parentElement))continue;
+     const range=document.createRange();range.selectNodeContents(node);
+     if([...range.getClientRects()].some(r=>r.width>0&&r.height>0&&r.right>0&&r.left<innerWidth&&r.bottom>0&&r.top<innerHeight))return true;
+   }
+   return false;
+ }
  const click=step.action==='click';
  const selector=click?'button,a[href],[role=button],input[type=submit],input[type=button]':step.action==='enter'?'input,textarea':'select';
  const hits=[...document.querySelectorAll(selector)].filter(e=>visible(e)&&
@@ -106,4 +121,5 @@ async function verifyCommit(services,bundle,proof){
  const result=await diagnose(services,bundle,proof.flow);
  if(!result.passed)throw Error('Browser verification failed. Publication blocked. '+summary(result));
 }
-module.exports={compile,diagnose,summary,digest,verifyCommit};
+const discover=(...args)=>require('./browser-discovery.cjs').discover(...args,interact);
+module.exports={compile,discover,diagnose,summary,digest,verifyCommit};
