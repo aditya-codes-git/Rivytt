@@ -1,6 +1,6 @@
 // Packaged smoke only. GitHub reads and writes use an in-memory fixture.
 const assert=require('node:assert/strict');
-const {writeFileSync}=require('node:fs');
+const {writeFileSync,appendFileSync}=require('node:fs');
 const {execFileSync}=require('node:child_process');
 const {join}=require('node:path');
 const {setTimeout:delay}=require('node:timers/promises');
@@ -44,10 +44,16 @@ async function demo({window,dialog,app,smokeFile,setupSmoke,conversations,fixtur
      if(await ev('Boolean('+expression+')'))return;
      await delay(60);
    }
-   throw Error('T7 demo timed out: '+expression);
+   throw Error('T7 demo timed out: '+expression+' · '+(await ev('document.body.innerText')).slice(-1700));
+ }
+ const element=selector=>'document.querySelector('+JSON.stringify(selector)+')';
+ async function clickSelector(selector){
+   const target=element(selector);
+   await wait(target+'&&!'+target+'.disabled');
+   await ev(target+'.click();true');
  }
  const find=label=>'[...document.querySelectorAll("button")].find(b=>b.textContent.trim()==='+JSON.stringify(label)+'&&!b.disabled&&b.getClientRects().length)';
- async function click(label){const button=find(label);await wait(button);await ev('('+button+').click();true');}
+ async function click(label){appendFileSync(smokeFile+'.steps',label+'\n');const button=find(label);await wait(button);await ev('('+button+').click();true');}
  async function set(selector,value){
    await wait('document.querySelector('+JSON.stringify(selector)+')');
    await ev(`(()=>{const field=document.querySelector(${JSON.stringify(selector)});
@@ -55,7 +61,7 @@ async function demo({window,dialog,app,smokeFile,setupSmoke,conversations,fixtur
      field.dispatchEvent(new Event('input',{bubbles:true}));return true;})()`);
  }
  const command=(op,extra={})=>ev('window.rivyttDesktop.workspace('+JSON.stringify({version:1,id:setupSmoke.id,...op,...extra})+')');
- async function shot(name){await delay(180);writeFileSync(smokeFile+'.'+name+'.png',(await window.webContents.capturePage()).toPNG());}
+ async function shot(name){await delay(180);writeFileSync(smokeFile+'.'+name+'.png',(await Promise.race([window.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true}),delay(5000).then(()=>{throw Error('Capture deadline');})])).toPNG());}
  const repo='fixture/rivytt-t7',branch='pricing',issue=1;
  const github=(op,extra)=>command({action:'github',op,repo,branch,issue},extra);
  const git=(...args)=>execFileSync('git',args,{cwd:setupSmoke.project,encoding:'utf8',windowsHide:true}).trim();
@@ -87,9 +93,9 @@ async function demo({window,dialog,app,smokeFile,setupSmoke,conversations,fixtur
    // The fixture supplies a correction for review. Source Control shows the actual local diff.
    writeFileSync(join(setupSmoke.project,'pricing.cjs'),'module.exports=(amount,min)=>amount>=min;\n');
    await click('Source Control');
-   await ev('document.querySelector("[aria-label=\"Refresh Source Control\"]").click();true');
-   await wait('document.querySelector(".source-path[title=\"pricing.cjs\"]")');
-   await ev('document.querySelector(".source-path[title=\"pricing.cjs\"]").click();true');
+   await clickSelector('[aria-label="Refresh Source Control"]');
+
+   await clickSelector('.source-path[title="pricing.cjs"]');
    await wait('document.querySelector(".source-preview pre")?.textContent.includes("amount>=min")');
    await shot('diff');
    git('add','pricing.cjs');git('-c','core.hooksPath=','commit','-qm','Include the expense boundary');
@@ -105,7 +111,7 @@ async function demo({window,dialog,app,smokeFile,setupSmoke,conversations,fixtur
    assert.equal(result.status,'exited');assert.equal(conversations.get(setupSmoke.id).lastCheck.head,state.head);
    state.checks='failure';
    await wait('document.body.innerText.includes("Check evidence · failed")');
-   await ev('document.querySelector("[aria-label=\"Refresh Source Control\"]").click();true');
+   await clickSelector('[aria-label="Refresh Source Control"]');
    await wait('document.querySelector(".source-control details")');
    await click('Load issue');
    await click('Review CI retry');

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GitHubWatch, SourceStatus } from './types';
 
 import {GitHub} from './GitHub';
-type Props = {issue?:number;watch?:GitHubWatch;route:(text:string,owner?:string)=>void; id?:string;disabled:boolean;onBusy:(busy:boolean)=>void;onChanged:()=>Promise<void> };
+type Props = {issue?:number;watch?:GitHubWatch;route:(text:string,owner?:string,auto?:boolean)=>void; id?:string;disabled:boolean;onBusy:(busy:boolean)=>void;onChanged:()=>Promise<void> };
 export function SourceControl({issue,watch,route,id,disabled,onBusy,onChanged}:Props) {
   const [status,setStatus]=useState<SourceStatus>(),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false),[refreshing,setRefreshing]=useState(false),[message,setMessage]=useState(''),[branch,setBranch]=useState('');
@@ -54,6 +54,7 @@ export function SourceControl({issue,watch,route,id,disabled,onBusy,onChanged}:P
   return <section className="source-control" aria-label="Manual Source Control" aria-busy={locked}>
     <header><h2>Source Control</h2><button disabled={!id||locked} aria-label="Refresh Source Control" title="Refresh" onClick={()=>{setError('');void refresh();}}>↻</button></header>
     <p className="source-scope">Your project folder · Manual actions</p>
+    <div className="source-scroll">
     {id&&status?.git&&<GitHub watch={watch} initial={issue} key={id+status.token} id={id} status={status} route={route}/>}
     {status&&<p className="source-location" title={status.root}>{status.root}</p>}
     {error&&<p className="source-error" role="alert">{error}</p>}{notice&&<p className="source-notice" role="status">{notice}</p>}
@@ -62,7 +63,7 @@ export function SourceControl({issue,watch,route,id,disabled,onBusy,onChanged}:P
       {status.parentRepository&&<p>This selected folder is inside another repository. Open that repository’s root for its Git controls.</p>}
       <button disabled={locked||!status.available} onClick={()=>void execute('init')}>Initialize repository</button>
       {!status.available&&<p>Install Git to enable these optional controls and private execution snapshots.</p>}
-    </>:<div className="source-scroll">
+    </>:<>
       <div className="source-branch">{status.branch||'Detached HEAD'}{status.unborn&&<span> · No commits yet</span>}</div>
       <label htmlFor="commit-message">Commit message<textarea id="commit-message" value={message} maxLength={4096} rows={3} placeholder="Describe staged changes" onChange={event=>setMessage(event.target.value)} disabled={locked}/></label>
       <button className="primary source-commit" disabled={locked||!message.trim()||!staged.length||status.files.some(file=>file.conflict)} onClick={()=>void execute('commit',{message})}>Commit staged changes</button>
@@ -79,6 +80,7 @@ export function SourceControl({issue,watch,route,id,disabled,onBusy,onChanged}:P
           {status.upstream&&<p>Upstream: {status.upstream}</p>}</>}
         <details><summary>Add remote</summary><label>Remote name<input aria-label="Remote name" value={remoteName} maxLength={64} onChange={event=>setRemoteName(event.target.value)} disabled={locked}/></label><label>Remote URL<input aria-label="Remote URL" value={url} maxLength={2048} placeholder="https://host/owner/repository.git" onChange={event=>setUrl(event.target.value)} disabled={locked}/></label><button disabled={locked||!url.trim()||!remoteName.trim()} onClick={()=>void execute('add-remote',{remote:remoteName.trim(),url:url.trim()})}>Add remote</button></details>
       </details><p className="source-help">Uses your Git identity and existing Git credentials. Agent work stays in its private workspace. Pull is fast-forward only.</p>
-    </div>}
+    </>}
+    </div>
   </section>;
 }

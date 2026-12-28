@@ -48,6 +48,7 @@ const smokeFile = process.env.RIVYTT_DESKTOP_SMOKE;
 const fixtureDb = process.env.RIVYTT_DESKTOP_FIXTURE_DB;
 const setupSmoke = smokeFile && process.env.RIVYTT_DESKTOP_SETUP_FIXTURE
   ? JSON.parse(readFileSync(process.env.RIVYTT_DESKTOP_SETUP_FIXTURE, 'utf8')) : undefined;
+const githubFixture=workspaceSmoke&&setupSmoke?.t7?require('./t7-fixture.cjs').fixture(setupSmoke.t7):undefined;
 if (smokeFile) app.setPath('userData', join(dirname(smokeFile), 'smoke-user-data'));
 const diagnostics = require('./diagnostics.cjs')(app.getPath('userData'), {
   enabled: process.env.RIVYTT_LOCAL_DIAGNOSTICS !== '0',
@@ -205,7 +206,6 @@ function registerDesktopActions() {
       }catch{current.state='failed';}
     });return {state:current.state};
   });
-  const githubFixture=workspaceSmoke&&setupSmoke?.t7?require('./t7-fixture.cjs').fixture(setupSmoke.t7):undefined;
   const workspace = createWorkspace({ core, conversations, runStore, operation, open, profiles: () => profiles,
     ...(githubFixture&&{githubApi:githubFixture.api,githubInterval:500}),
     onGithubChange:()=>{if(!window.isDestroyed())window.webContents.send('desktop:conversation-changed','!github-change');},

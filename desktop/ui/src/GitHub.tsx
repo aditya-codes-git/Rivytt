@@ -1,7 +1,7 @@
 import React,{useState} from 'react';
 import type {GitHubWatch,SourceStatus} from './types';
 type Issue={repo:string;branch:string;issue:number;account:string;title:string;body:string;owner:string;ownerProfile?:string;head:string|null;checks:string;pr?:number;state:string;review:string;stamp:string;bound:boolean;private:boolean;blocked:boolean;retry?:{id:number;attempt:number}};
-export function GitHub({id,status,route,initial,watch}:{initial?:number;watch?:GitHubWatch;id:string;status:SourceStatus;route:(text:string,owner?:string)=>void}){
+export function GitHub({id,status,route,initial,watch}:{initial?:number;watch?:GitHubWatch;id:string;status:SourceStatus;route:(text:string,owner?:string,auto?:boolean)=>void}){
  const [repo,setRepo]=useState(()=>status.remotes.find(r=>r.name==='origin')?.push.match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\.git$/)?.[1]||'');
  const [issue,select]=useState(initial?String(initial):''),[comment,reply]=useState(''),[view,set]=useState<Issue>(),[busy,lock]=useState(false),[error,fail]=useState('');
  const [criterion,setCriterion]=useState(watch?.criterion||'');
@@ -14,7 +14,7 @@ export function GitHub({id,status,route,initial,watch}:{initial?:number;watch?:G
    try{
      if(op==='route'){
        const draft=await window.rivyttDesktop.workspace({version:1,action:'github',op,id,head:latest?.head}) as {text:string;owner:string};
-       route(draft.text,draft.owner);
+       route(draft.text,draft.owner,true);
        return;
      }
      if(op==='unwatch'){

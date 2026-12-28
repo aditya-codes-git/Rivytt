@@ -60,10 +60,18 @@ function watchService({services,read,locked,owner,notify,interval=60000}){
    if(!view.bound||!view.head||!view.pr||!['open','draft'].includes(view.state)||!view.private||view.branch===view.base||
       !Number.isSafeInteger(view.accountId)||!Number.isSafeInteger(view.repositoryId)||view.stamp!==input.stamp)
      throw Error('Load an open PR on a clean private feature branch first.');
-   if(!row.githubWatch?.enabled&&conversations.rows.filter(item=>item.githubWatch?.enabled).length>=maxWatches)
-     throw Error('Stop an existing GitHub watch before adding another.');
+   const checkSlots=()=>{
+     const active=conversations.rows.filter(item=>item!==row&&item.githubWatch?.enabled);
+     if(active.length>=maxWatches)throw Error('Stop an existing GitHub watch before adding another.');
+     if(active.some(item=>item.githubWatch.repositoryId===view.repositoryId&&item.githubWatch.branch===view.branch))
+       throw Error('Another task already watches this feature branch.');
+   };
+   checkSlots();
    const prior=row.githubWatch;
-   const assignment=owner(view.ownerProfile),goal=row.messages.find(m=>m.role==='user'&&m.requestId===row.turn?.id);
+   const assignment=owner(view.ownerProfile);
+   const sameTask=prior?.repo===view.repo&&prior.branch===view.branch&&prior.issue===view.issue&&prior.ownerProfile===assignment?.id;
+   const goal=sameTask?prior.goal:row.turn?.profile===assignment?.id
+     ?row.messages.find(message=>message.role==='user'&&message.requestId===row.turn?.id)?.text:undefined;
    const criterion=input.criterion?.trim();
    if(!assignment||!goal||!criterion)throw Error('Use a task with an assigned worker and enter the criterion CI should protect.');
    if(!await services.confirm('Watch this GitHub task?',view.account+' · '+view.repo+' #'+view.issue+' · '+view.branch+
@@ -72,11 +80,12 @@ function watchService({services,read,locked,owner,notify,interval=60000}){
      throw Error('GitHub watch scope changed. Review again.');
    const grant={id:randomUUID(),enabled:true,repo:view.repo,branch:view.branch,issue:view.issue,accountId:view.accountId,
      repositoryId:view.repositoryId,ownerProfile:assignment.id,owner:assignment.name,generation:assignment.generation,
-     goal:goal.text.slice(0,3200),criterion,seen:[],heads:[]};
+     goal:goal.slice(0,3200),criterion,seen:[],heads:[]};
    const fresh=await read(row,{...grant,op:'read'},{watch:grant});
    if(closed||offline(row,services)||prior!==row.githubWatch||owner(view.ownerProfile)?.generation!==assignment.generation||
       fresh.head!==view.head||fresh.pr!==view.pr||!fresh.bound||!['open','draft'].includes(fresh.state))
      throw Error('GitHub watch scope changed. Review again.');
+   checkSlots();
    row.githubWatch=grant;
    record(row,grant,fresh);
    start();

@@ -42,10 +42,10 @@ function github(services,api=cli){
    try{
      const local=()=>services.operation({action:'source-control',repository:row.project,input:{command:'status'},projects:services.projects});
      const read=async()=>{
-       const status=await local();
-       const remote=status.remotes?.find(r=>r.name==='origin')?.push;
+       const status=signal?undefined:await local();
+       const remote=status?.remotes?.find(r=>r.name==='origin')?.push;
        const linked=remote==='https://github.com/'+repo+'.git'&&status.branch===branch&&isHead(status.head);
-       if(watch&&!linked)throw Error('Local branch or origin changed.');
+       if(watch&&status&&!linked)throw Error('Local branch or origin changed.');
        const account=await request('user');
        if(!account.login||watch&&(!account.id||account.id!==watch.accountId))throw Error('GitHub login changed.');
        const refPath=root+'/git/matching-refs/heads/'+branch;
@@ -91,11 +91,11 @@ function github(services,api=cli){
        const review=currentReviews.at(-1);
        const fingerprint=hash([head,runs.map(run=>JSON.stringify([run.id,run.status,run.conclusion])).sort(),
          combined?.state,recentComments.map(comment=>[comment.id,comment.updated_at]),review?.id,review?.state,[...finalDecisions].sort()]);
-       const view={replyTo,repo,branch,issue,ownerProfile,title:clean(ticket.title),body:clean(ticket.body),account:account.login,accountId:account.id,repositoryId:meta.id,owner,head,local:status.head,
+       const view={replyTo,repo,branch,issue,ownerProfile,title:clean(ticket.title),body:clean(ticket.body),account:account.login,accountId:account.id,repositoryId:meta.id,owner,head,local:status?.head,
          base:meta.default_branch,private:meta.private,pr:pr?.number,state:pr?.merged?'merged':pr?.draft?'draft':pr?.state,
          checks:failed?'failed':green?'passed':'pending',review:clean(recentComments.at(-1)?.body||review?.body),feedback:Boolean(recentComments.length||review?.state==='CHANGES_REQUESTED'),fingerprint,retry:retry?{id:retry.id,attempt:retry.run_attempt}:undefined,
          blocked,bound};
-       const stamp=hash([row.id,row.revision,view,status.token,meta.id,ticket.updated_at,pr?.updated_at,pr?.base.sha,pr?.mergeable_state,pr?.head.sha,comments.map(c=>[c.id,c.updated_at])]);
+       const stamp=hash([row.id,row.revision,view,status?.token,meta.id,ticket.updated_at,pr?.updated_at,pr?.base.sha,pr?.mergeable_state,pr?.head.sha,comments.map(c=>[c.id,c.updated_at])]);
        return {view:{...view,stamp},status,pr,green};
      };
      const first=await read(),v=first.view;
