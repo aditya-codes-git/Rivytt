@@ -36,6 +36,11 @@ export class CodexEvents {
   private failed = false;
   private providerError = false;
   private blocked?: Block;
+  private capacityDenied = false;
+  private hadItem = false;
+
+  // Only an explicit terminal capacity denial before any items qualifies for T12 resume.
+  get capacityBeforeOutput() { return this.capacityDenied && !this.hadItem && this.finalMessage === undefined; }
   private finalMessage?: string;
   private readonly allowItem?: (type: string) => boolean;
 
@@ -100,6 +105,7 @@ export class CodexEvents {
       this.blocked ??= classify(data);
       this.add({ kind: 'provider_error', type });
     } else if (itemTypes.includes(type)) {
+      this.hadItem = true;
       const item = record(data.item);
       if (!item || typeof item.id !== 'string' || typeof item.type !== 'string') throw new Error('Invalid Codex item');
       if (this.allowItem && !this.allowItem(item.type)) throw new Error('Unexpected Codex planner tool activity');
@@ -126,6 +132,8 @@ export class CodexEvents {
   private fail(data: Record<string, unknown>) {
     this.failed = true;
     this.blocked ??= classify(data);
+    const error = record(data.error);
+    this.capacityDenied = error?.status === 429 || ['rate_limit_exceeded','usage_limit_reached','insufficient_quota'].includes(String(error?.code));
   }
 
   private add(event: WorkerEvent) {

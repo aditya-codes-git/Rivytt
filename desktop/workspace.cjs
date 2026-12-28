@@ -675,7 +675,11 @@ module.exports = function workspace(services) {
       }
       busy.add(row.id);
       const turn={id:input.requestId,controller:new AbortController(),cancelled:false};turns.set(row.id,turn);
-      row.turn={version:1,id:turn.id,profile:input.profile,accountName:profile?.name||'Selected account',provider:profile?.provider||'codex',status:'waiting',stage:'Preparing approved context',output:'buffered',continuity:'reconstructed',model:'Provider default'};
+      const dispatched=auto?.graph?.workers.filter((_,index)=>!lead.checkpoint.slots[index]);
+      const routeNames=dispatched&&[...new Set(dispatched.map(worker=>worker.name))].filter(Boolean);
+      const routeProviders=dispatched&&[...new Set(dispatched.map(worker=>worker.provider||'codex'))];
+      const routeProvider=routeProviders?.length===1?routeProviders[0]:profile?.provider||'codex';
+      row.turn={version:1,id:turn.id,profile:input.profile,accountName:routeNames?routeNames.join(' · ')||'Local checks':profile?.name||'Selected account',provider:routeProvider,status:'waiting',stage:'Preparing approved context',output:'buffered',continuity:'reconstructed',model:'Provider default'};
       const options={signal:turn.controller.signal,onProgress:event=>{
         if(event.repair&&pending&&!turn.cancelled){
           const {checkpoint,...receipt}=event.repair;
@@ -684,6 +688,10 @@ module.exports = function workspace(services) {
             const {key,delta}=receipt.observation;
             row.routeHistory??={};
             row.routeHistory[key]=Math.max(-4,Math.min(4,(row.routeHistory[key]||0)+delta));
+            const sample=receipt.observation.sample;
+            if(sample&&/^[a-f0-9]{64}$/.test(sample.key)&&Number.isSafeInteger(sample.ms)&&sample.ms>=0&&sample.ms<=210000&&
+               Number.isSafeInteger(sample.bytes)&&sample.bytes>0&&sample.bytes<=65536&&typeof sample.passed==='boolean')
+              row.routeSamples=[...(row.routeSamples||[]).slice(-63),sample];
             delete receipt.observation;
           }
           if(receipt.internal){conversations.save();return;}
@@ -727,7 +735,7 @@ module.exports = function workspace(services) {
         pending = conversations.message(row, 'assistant', input.mode !== 'ask' ? 'Preparing a scoped plan…' : 'Thinking…');
         if(input.mode==='ask')pending.delivery={question:user.id,connection:'unconfirmed',partial:false};
         pending.status = 'pending'; conversations.save();notify(row.id);
-        pending.provider=input.proposal?'imported':profile?.provider||'codex';
+        pending.provider=input.proposal?'imported':routeProvider;
         pending.accountName=row.turn.accountName;
         pending.recipientId=recipient?.id;pending.recipientGeneration=recipient?.generation;pending.contextKey=contextKey;
         const dispatch=request=>effect(row,request.action,()=>{

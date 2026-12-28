@@ -109,10 +109,24 @@ export function discoverGraph(repository,goal,recipient,excluded=[]){
  return {...pinned,parts};
 }
 
+export const routeIdentity=profile=>hash([profile.provider||'codex',profile.account,profile.home,profile.credentials,profile.launcher]);
+export const routeMatch=(profile,part)=>hash([routeIdentity(profile),part.runtime||'node',part.role,part.request,part.input,'buffered-default']);
+export const capacityAccounts=(checkpoint,goal,base,now=Date.now())=>new Set(
+ checkpoint?.goal===goal&&checkpoint.base===base&&Array.isArray(checkpoint.capacity)?
+   checkpoint.capacity.filter(row=>row.until>now).map(row=>row.identity):[]
+);
+function matched(rows,profile,part){
+ if(part.after.length||!Array.isArray(rows))return;
+ const samples=rows.filter(row=>row.key===routeMatch(profile,part));
+ const passed=samples.filter(row=>row.passed).map(row=>row.ms).sort((a,b)=>a-b);
+ if(samples.length<3)return;
+ return {count:samples.length,rate:passed.length/samples.length,median:passed[Math.floor((passed.length-1)/2)]??null};
+}
+
 // Account IDs come from the local profile store. Never take routing hints from a proposal.
-export function assign(parts,profiles,primary,pinned,history={},reuse=[]){
+export function assign(parts,profiles,primary,pinned,history={},reuse=[],{capacity=new Set(),observations}={}){
  const candidates=Object.entries(profiles).filter(([key,p])=>p.account&&['antigravity','codex'].includes(p.provider||'codex')&&
-   (!pinned||key===primary)&&p.available!==false);
+   (!pinned||key===primary)&&p.available!==false&&!capacity.has(routeIdentity(p)));
  const owners=[],reasons=[];
  const depends=(i,j)=>parts[i].after.some(k=>k===j||depends(k,j));
  function choose(i,used,remaining){
@@ -127,9 +141,13 @@ export function assign(parts,profiles,primary,pinned,history={},reuse=[]){
      if((!used.has(id)&&used.size>=2)||cap.patch===false||cap.roles&&!cap.roles.includes(p.role)||cap.runtimes&&p.runtime&&!cap.runtimes.includes(p.runtime)||
        cap.contextBytes<bytes||budget!==undefined&&(!Number.isInteger(budget)||budget<=0))continue;
      const parallel=owners.slice(0,i).some((k,j)=>!reuse[j]&&profiles[k].account!==id&&!depends(i,j)&&!depends(j,i));
-     const stats=history[hash([id,p.role])]||0;
-     const score=(parallel?20:0)+Math.max(-4,Math.min(4,stats))*2+(cap.warm===true?2:0)+(key===primary?1:0);
-     eligible.push({key,id,score,budget,reason:[parallel?'parallel':null,stats>0?'verified before':null,cap.warm?'warm':null,
+     const stats=observations?0:history[hash([id,p.role])]||0;
+     const warm=!observations&&cap.warm===true;
+     const sample=matched(observations,profile,p);
+     // Prefer verified completion. Matched latency is only a bounded tie-breaker.
+     const measured=sample?Math.round((sample.rate-.5)*8)+(sample.median===null?0:Math.max(0,4-Math.floor(sample.median/5000))):0;
+     const score=measured+(parallel?20:0)+Math.max(-4,Math.min(4,stats))*2+(warm?2:0)+(key===primary?1:0);
+     eligible.push({key,id,score,budget,reason:[parallel?'parallel':null,sample?sample.count+' matched outcomes · '+(sample.median===null?'no verified completion':'median '+sample.median+' ms'):stats>0?'verified before':null,warm?'warm':null,
        budget===undefined?'quota unknown':budget+' calls left'].filter(Boolean).join(' · ')});
    }
    for(const best of eligible.sort((a,b)=>b.score-a.score)){

@@ -88,7 +88,11 @@ async function generate(context: unknown, model: string | undefined, options: { 
       const error:Error&{evidence?:ProcessEvidence}=new Error(`Codex planner stopped (${result.stopReason ?? result.spawnError})`);error.evidence=result;throw error;
     }
     const response = stream.finishText(result.exitCode, Buffer.concat(stderr).toString('utf8'));
-    if ('blocked' in response) throw new Error(`Codex planner ${response.blocked}`);
+    if ('blocked' in response) {
+      throw Object.assign(new Error(`Codex planner ${response.blocked}`), {
+        capacityBeforeOutput: response.blocked === 'blocked_capacity' && stream.capacityBeforeOutput,
+      });
+    }
     if ('reason' in response) throw new Error(`Codex planner: ${response.reason}`);
     const value = JSON.parse(response.text);
     if (conversation && (typeof value.answer !== 'string' || value.answer.length > 12000 || !safeText(value.answer))) throw new InvalidInput('Invalid conversation response');

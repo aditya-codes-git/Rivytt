@@ -93,15 +93,23 @@ export class AntigravityEvents {
       const step=value.step_update;
       if(!step||step.step_type==='tool'||step.tool_name||step.tool_info||step.subagent_info)throw new Error('Antigravity tool or subagent action is forbidden');
       if(!['user_input','agent_response','checkpoint','finish'].includes(step.step_type))throw new Error('Unexpected Antigravity step');
+      if(step.step_type==='agent_response')this.hadResponse=true;
       this.events.push({type:step.step_type,kind:'item'});return;
     }
     if(value.event!=='result'||!value.result)throw new Error('Unknown Antigravity event');
     this.ended=true;this.events.push({type:'result',kind:'lifecycle'});
-    if(value.result.status!=='SUCCESS'||typeof value.result.response!=='string')this.error=String(value.result.error||'Antigravity did not complete');
+    if(value.result.status!=='SUCCESS'||typeof value.result.response!=='string'){
+      const error=value.result.error;
+      this.error=typeof error==='object'&&error?String(error.message||'Antigravity did not complete'):String(error||'Antigravity did not complete');
+      this.capacityDenied=value.result.status==='ERROR'&&!value.result.response&&
+        (error?.status===429||error?.code==='RESOURCE_EXHAUSTED'||/^(?:429 TOO MANY REQUESTS|RESOURCE_EXHAUSTED)(?:$|[:. ])/i.test(this.error));
+    }
     else {this.response=value.result.response;this.structured=value.result.structured_output;}
   }
+  private capacityDenied=false;
+  private hadResponse=false;
   finish(discussion=false){this.buffer+=this.decoder.decode();if(this.buffer.trim())this.line(this.buffer.trim());this.buffer='';
-    if(this.error){const capacity=/quota|rate.limit|capacity|resource.exhausted|429/i.test(this.error),auth=/authentication|sign.?in|login|unauthori[sz]ed|401/i.test(this.error);throw new AntigravityFailure(capacity?'blocked_capacity':auth?'blocked_auth':'failed',capacity?'Antigravity quota is unavailable. Retry later; no provider fallback was attempted.':auth?'Google login is unavailable. Reconnect your Google account.':'Antigravity did not produce a valid response');}
+    if(this.error){const capacity=this.capacityDenied||/quota|rate.limit|capacity|resource.exhausted|429/i.test(this.error),auth=/authentication|sign.?in|login|unauthori[sz]ed|401/i.test(this.error);throw Object.assign(new AntigravityFailure(capacity?'blocked_capacity':auth?'blocked_auth':'failed',capacity?'Antigravity quota is unavailable. Retry later; no provider fallback was attempted.':auth?'Google login is unavailable. Reconnect your Google account.':'Antigravity did not produce a valid response'),{capacityBeforeOutput:this.capacityDenied&&!this.hadResponse});}
     if(!this.ended||this.response===undefined)throw new Error('Incomplete Antigravity response');
     if(discussion){
       if(!this.response.trim()||this.response.length>12000||!safeText(this.response))throw Error('Invalid Antigravity discussion answer');

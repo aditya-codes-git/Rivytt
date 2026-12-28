@@ -43,7 +43,7 @@ module.exports = class Conversations {
     row.messages.push(message); row.updatedAt = Date.now(); this.save(); return message;
   }
   public(row) {
-    const { project, draft, run, pendingSubmission, folderRun, providerBinding,contextGrant,executionGrant,leadCheckpoint,routeHistory,graphNames,privateCopy,githubWatch, ...view } = row;
+    const { project, draft, run, pendingSubmission, folderRun, providerBinding,contextGrant,executionGrant,leadCheckpoint,routeHistory,routeSamples,graphNames,privateCopy,githubWatch, ...view } = row;
     const messages=row.messages.map(({contextReceipt,recipientId,recipientGeneration,contextKey,commandDigest,...message})=>({...message,...(contextReceipt?{sources:contextReceipt.ranges.map(({id,path,startLine,endLine})=>({id,path,startLine,endLine}))}:{})}));
     return { ...view,...(githubWatch&&{githubWatch:{enabled:githubWatch.enabled,owner:githubWatch.owner,goal:githubWatch.goal,criterion:githubWatch.criterion,latest:githubWatch.latest,reason:githubWatch.reason}}),...(leadCheckpoint&&{leadResume:{auto:leadCheckpoint.auto,...(leadCheckpoint.auto&&{tasks:leadCheckpoint.parts.map((part,i)=>({
       path:part.path,check:part.check,after:part.after.map(j=>leadCheckpoint.parts[j].path),
