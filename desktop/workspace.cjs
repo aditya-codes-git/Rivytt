@@ -786,7 +786,7 @@ module.exports = function workspace(services) {
             const {note,...receipt}=manifest;
             pending.contextReceipt=receipt;
           }else pending.contextReceipt=manifest;
-          const result = await dispatch({ action: 'chat',sessionId:row.id,model:input.model,effort:input.effort,native:input.native!==false, traceId:input.requestId, repository: row.importedScheduler ? undefined : row.project,
+          const result = await dispatch({ action: 'chat',sessionId:row.id,model:input.model,effort:input.effort,native:input.native!==false, traceId:input.requestId, repository: row.importedScheduler||row.standalone ? undefined : row.project,
             name: row.name, messages:packet.messages,historyBudget:packet.budget, selection:auto||row.contextRequired?{readPaths:[],writePaths:[]}:row.selection,profile,contextManifest:manifest,recipient,contextGeneration:createHash('sha256').update(JSON.stringify([input.profile,contextKey])).digest('hex'),
             brief: { currentPlan: [],...(auto&&{instruction:auto.criterion}) },
             execution });

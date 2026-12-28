@@ -6,7 +6,7 @@ import {DisclosureChevron} from './DisclosureChevron';
 export function ProjectNavigation({items,current,disabled,onOpen,onBlocker,onSearch,resume,search,pins=[]}:{pins?:string[];items:Recent[];current?:string;disabled:boolean;onOpen:(id:string)=>void;search?:string;onBlocker?:(id:string)=>void;onSearch?:()=>void;resume?:Recent}) {
   const [localQuery,setQuery]=useState(''),[closed,setClosed]=useState<Record<string,boolean>>({}),query=search??localQuery;
   const groups=new Map<string,{name:string;path?:string;items:Recent[]}>();
-  for(const item of items){const key=item.projectKey||item.name||item.id;const group=groups.get(key)||{name:item.name||'Linked runs',path:item.projectPath,items:[]};group.items.push(item);groups.set(key,group);}
+  for(const item of items){const key=item.projectPath===''&&item.name==='Standalone'?'standalone':item.projectKey||item.name||item.id;const group=groups.get(key)||{name:item.name||'Linked runs',path:item.projectPath,items:[]};group.items.push(item);groups.set(key,group);}
   const pinned=items.filter(item=>pins.includes(item.id)&&[item.name,item.title].join(' ').toLowerCase().includes(query.toLowerCase()));
   const attention=items.filter(item=>boardState(item)==='attention'&&[item.name,item.title].join(' ').toLowerCase().includes(query.toLowerCase()));
   return <div className="project-navigation">
@@ -22,7 +22,7 @@ export function ProjectNavigation({items,current,disabled,onOpen,onBlocker,onSea
         aria-current={item.id===current?'page':undefined} onClick={()=>onOpen(item.id)}>{item.title}</button>)}
     </details>}
     {search===undefined&&<><label className="sr-only" htmlFor="task-search">Find projects and tasks</label><input id="task-search" type="search" placeholder="Find a task…" value={query} onChange={event=>setQuery(event.target.value)}/></>}
-    {!items.length&&<p>Open a folder to start your first task.</p>}
+    {!items.length&&<p className="empty-projects">No recent tasks</p>}
     {[...groups].map(([key,group])=>{
       const visible=group.items.filter(item=>(group.name+' '+item.title).toLowerCase().includes(query.toLowerCase()));
       if(!visible.length)return null;

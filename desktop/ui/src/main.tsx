@@ -224,6 +224,12 @@ function App() {
     document.addEventListener('visibilitychange',persist);
     return()=>document.removeEventListener('visibilitychange',persist);
   },[conversation?.id,centerView,tab,inspector,navigationWidth,detailsWidth,openDiffs]);
+  const [homeReady,setHomeReady]=useState(false);
+  useEffect(()=>{
+    if(!homeReady||loading)return;
+    if(!selected.current&&!document.querySelector('dialog[open]'))document.getElementById('composer')?.focus();
+    setHomeReady(false);
+  },[homeReady,loading]);
   useEffect(()=>{void job('Opening workspace…',async()=>{
     await refreshList();
     const accounts=await api.profiles();setProfiles(accounts);if(accounts.length===1)setProfile(accounts[0].id);
@@ -231,7 +237,8 @@ function App() {
     if(resume){
       try{await load(resume);}
       catch{localStorage.removeItem('rivytt-resume-workspace');}
-    }else requestAnimationFrame(()=>document.getElementById('composer')?.focus());
+    }
+    if(!selected.current)setHomeReady(true);
   });},[]);
   useEffect(()=>{
     if(!conversation||selected.current!==conversation.id)return;
@@ -296,9 +303,9 @@ function App() {
   const handoff=useRef('');
   function openHome(){
     if(working)return;
-    if(!conversation&&centerView==='Chat'){setNavigationOpen(false);document.getElementById('composer')?.focus();return;}
+    if(!conversation&&centerView==='Chat'){setSidebarView('projects');setNavigationOpen(false);document.getElementById('composer')?.focus();return;}
     if(conversation)rememberView(conversation.id);
-    setSelection(emptySelection);setReviewFocus('');setPreflight(false);setOptionsTask('');setPacket(null);setGate(undefined);setPartner('');
+    setSelection(emptySelection);setReviewFocus('');setPreflight(false);setOptionsTask('');setModel('');setEffort('');setPacket(null);setGate(undefined);setPartner('');
     ++taskLoad.current;
     selected.current=null;handoff.current='';
     setConversation(null);setRepo(null);setRun(null);setNotice('');setAutoTask('');setMode('ask');
@@ -315,6 +322,7 @@ function App() {
     selected.current=id;
     markContextDirty(false);
     if(profile)localStorage.setItem('rivytt-account:'+id,profile);
+    if(conversation&&!draft){setModel('');setEffort('');}
     const nextAuto=auto&&!conversation&&!result.conversation.standalone;
     if(nextAuto)localStorage.setItem('rivytt-auto:'+id,'on');
     setReviewFocus('');setPreflight(false);setGate(undefined);setPartner('');setAutoTask(nextAuto?id:'');setOptionsTask('');setOpenDiffs([]);setProjectPicker(null);
@@ -369,7 +377,7 @@ function App() {
   async function send(withoutFiles=false,correction?:{id:string;text:string}){
     const body=correction?.text??text;
     if(dictating||!body.trim()||sending.current||loading||conversation?.busy)return;
-    if(!conversation){setProjectPicker('send');return;}
+    if(!conversation){setNotice('');setProjectPicker('send');return;}
     if(auto&&!correction){
       if(scopeDirty.current){setNotice('Review unsaved changes in Context before sending.');openPanel('Context');return;}
       const id=conversation.id,requestId=crypto.randomUUID(),{record,painted}=beginTiming(requestId);
@@ -493,7 +501,7 @@ function App() {
     const navigate=(event:KeyboardEvent)=>{
       if(!event.altKey||event.ctrlKey||event.metaKey||document.querySelector('dialog[open]')||working)return;
       const view=({1:'Chat',2:'Changes',3:'Checks',4:'Board',5:'Workspace'} as const)[event.key as '1'|'2'|'3'|'4'|'5'];
-      if(!view||!conversation||view==='Workspace'&&conversation.importedScheduler)return;
+      if(!view||!conversation||conversation.standalone&&view!=='Chat'&&view!=='Board'||view==='Workspace'&&conversation.importedScheduler)return;
       event.preventDefault();openCenter(view);
       requestAnimationFrame(()=>document.querySelector<HTMLElement>(view==='Workspace'?'#advanced-heading':view==='Board'?'#board-search':view==='Checks'?'#checks-heading':view==='Chat'?'#composer':'#changes-heading')?.focus());
     };
@@ -593,18 +601,18 @@ function App() {
           localStorage.setItem('rivytt-account:'+conversation.id,owner);
           refreshPin(v=>v+1);
         }
-        if(owner)setProfile(owner);setText(old=>[old,value].filter(Boolean).join('\n'));document.getElementById('composer')?.focus()}} key={conversation?.id||'empty'} id={conversation?.importedScheduler||conversation?.standalone?undefined:conversation?.id} disabled={Boolean(loading||conversation?.busy)} onBusy={setSourceWorking} onChanged={refreshAfterGit}/>:<><Button icon="plus" className="new-task" onClick={()=>conversation&&!conversation.importedScheduler?void newTask(conversation.id):openHome()} disabled={working}>New task</Button>
+        if(owner)setProfile(owner);setText(old=>[old,value].filter(Boolean).join('\n'));document.getElementById('composer')?.focus()}} key={conversation?.id||'empty'} id={conversation?.importedScheduler||conversation?.standalone?undefined:conversation?.id} disabled={Boolean(loading||conversation?.busy)} onBusy={setSourceWorking} onChanged={refreshAfterGit}/>:<><Button icon="plus" className="new-task" onClick={()=>conversation&&!conversation.importedScheduler&&!conversation.standalone?void newTask(conversation.id):openHome()} disabled={working}>New task</Button>
       <div className="projects-heading"><span>Projects</span><Button className="icon-only" icon="plus" aria-label="Choose project" disabled={working} onClick={()=>setProjectPicker('browse')}/></div><ProjectNavigation search={taskQuery} pins={pins} resume={boardItems.find(item=>item.id===history.current.ids[history.current.at-1])}
         onSearch={()=>setPalette(true)} onBlocker={id=>void job('Opening task…',()=>openBlocker(id))} items={[...boardItems].sort((a,b)=>Number(pins.includes(b.id))-Number(pins.includes(a.id)))} current={conversation?.id} disabled={working} onOpen={id=>void job('Opening task…',()=>load(id))}/>
 </>}
-      <div className="sidebar-bottom"><Button icon="agent" onClick={()=>setModal('accounts')}>{profiles.length?`${profiles.length} connected accounts`:'Connect accounts'}</Button><Button icon="history" onClick={()=>setModal('history')}>Existing runs</Button><Button icon="settings" onClick={()=>setModal('settings')}>Settings</Button></div></aside>
+      <div className="sidebar-bottom"><Button icon="agent" onClick={()=>setModal('accounts')}>{profiles.length?`${profiles.length} connected account${profiles.length===1?'':'s'}`:'Connect accounts'}</Button><Button icon="history" onClick={()=>setModal('history')}>Existing runs</Button><Button icon="settings" onClick={()=>setModal('settings')}>Settings</Button></div></aside>
     <span className="sr-only" role="status">{needs>0?`${needs} ${needs===1?'task needs':'tasks need'} attention. Open Needs you in the project sidebar.`:''}</span>
     {!sidebarCollapsed&&<PaneResizer side="navigation" minWidth={sidebarView==='source'?290:200} value={sidebarView==='source'?Math.max(290,navigationWidth):navigationWidth} onChange={setNavigationWidth} onResizing={setResizing}/>}
     {inspector&&centerView!=='Board'&&<PaneResizer side="details" value={detailsWidth} onChange={setDetailsWidth} onResizing={setResizing}/>}
     {((compact&&navigationOpen)||(inspector&&centerView!=='Board'))&&<div className="workspace-scrim" aria-hidden="true" onClick={()=>{setNavigationOpen(false);if(inspector)closeDetails();}}/>}
     <main className="conversation-panel" aria-label="Agent conversation" aria-busy={Boolean(loading)}>
       <header className="conversation-head"><div className="task-breadcrumb"><Button className="project-picker" icon="folder" onClick={()=>setProjectPicker('browse')} disabled={working}>{conversation?.name||'Choose project'}</Button><span className="breadcrumb-divider">/</span><h1 title={conversation?.title}>{centerView==='Board'?'Task board':conversation?.title||'Your workspace'}</h1>{repo?.branch&&<span className="branch-label" title={repo.branch}><Icon name="branches" size={14}/>{repo.branch.replace(/^refs\/heads\//,'')}</span>}</div>{conversation&&!conversation.importedScheduler&&!conversation.standalone&&<Button onClick={()=>setQueueOpen(true)}>{conversation.busy&&latest?.delivery?'Queue correction':'Queue'}{conversation.queue?.length?' ('+conversation.queue.length+')':''}</Button>}<Button className="board-toggle" icon="board"  aria-pressed={centerView==='Board'} onClick={()=>{if(centerView==='Chat')chatScroll.current=scroller.current?.scrollTop||0;setCenterView(view=>view==='Board'?'Chat':'Board');}}>Board</Button></header>
-      <div className="main-tabs" hidden={centerView==='Board'} role="tablist" aria-label="Task views">{(['Chat','Changes','Checks',...(conversation&&!conversation.importedScheduler&&!conversation.standalone?['Workspace']:[])] as const).map(value=>{
+      <div className="main-tabs" hidden={centerView==='Board'||conversation?.standalone} role="tablist" aria-label="Task views">{(['Chat','Changes','Checks',...(conversation&&!conversation.importedScheduler&&!conversation.standalone?['Workspace']:[])] as const).map(value=>{
         const name=value as 'Chat'|'Changes'|'Checks'|'Workspace';
         return <button key={name} id={'main-tab-'+name} data-main-tab={name} role="tab" aria-controls={'main-panel-'+name}
           aria-selected={centerView===name} tabIndex={centerView===name||(centerView==='Board'&&name==='Chat')?0:-1} onClick={()=>openCenter(name)}
@@ -689,7 +697,7 @@ function App() {
           {!auto&&hint&&hint.id!==mode&&!working&&<button className="mode-hint" type="button" onClick={()=>chooseMode(hint.id)}>Try {hint.name}</button>}
           {mode==='split'&&<div className="small"><label>Second worker <select value={partner} disabled={working} onChange={event=>setPartner(event.target.value)}><option value="">Same account · serial</option>{profiles.filter(p=>p.id!==profile).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label> One change per line. Use “After 1:” for a dependency.</div>}
           <label className="sr-only" htmlFor="composer">Message Rivytt</label>
-          <textarea id="composer" value={text} onChange={event=>setText(event.target.value)} placeholder="Describe what you want to build or fix…" maxLength={4096} disabled={working} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();void send();}}}/>
+          <textarea id="composer" value={text} onChange={event=>setText(event.target.value)} placeholder={conversation?.standalone?'Ask a question…':'Describe what you want to build or fix…'} maxLength={4096} disabled={working} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();void send();}}}/>
           <div className="composer-toolbar">
             {conversation&&!conversation.standalone&&<Button icon="plus" className="icon-only" aria-label="Choose project context" disabled={working} onClick={()=>openPanel('Context')}/>}
             <button type="button" className="voice-open" aria-label="Dictate request" title="Dictate request" disabled={working||dictating} onClick={()=>void dictate('open')}>
@@ -715,7 +723,7 @@ function App() {
                 {repo?.empty&&<><option value="build">Build browser app</option><option value="vite">Vite task list</option><option value="http">Node endpoint</option></>}
               </select>
             </div>}
-            <span className="composer-policy">{conversation?.importedScheduler&&run?.localOnly?'Local only':'Review required'}</span>
+            <span className="composer-policy">{conversation?.standalone?'Chat only':conversation?.importedScheduler&&run?.localOnly?'Local only':'Review required'}</span>
             {conversation?.busy&&conversation.turn?<Button className="stop-turn" icon="stop" disabled={conversation.turn.status==='stopping'} onClick={()=>void interrupt()}>{conversation.turn.status==='stopping'?'Stopping…':'Stop response'}</Button>:
               <button className="send-button" type="submit" title="Send message" disabled={working||dictating||!text.trim()||Boolean(conversation?.importedScheduler&&run?.localOnly)} aria-label="Send message"><Icon name="send"/></button>}
           </div>
@@ -781,9 +789,9 @@ function App() {
 
 
       </div></div></aside>
-    {preflight&&<Modal busy={Boolean(loading)} title="Review project context" onClose={()=>{if(!loading)setPreflight(false);}}><p>Your account needs source files to understand this project. Choose what to share before sending.</p><div className="preflight-recipient"><strong>Send to</strong><span>{profiles.find(item=>item.id===profile)?.name||'Choose an AI account'}</span></div><p>Rivytt can suggest relevant files locally. Review the selection before approving. No source has been sent.</p>{contextDirty&&<p className="warning">You have unapproved context changes. Continuing without files clears that selection for this account.</p>}{preflightError&&<p className="warning" role="alert">{preflightError}</p>}<div className="actions"><Button className="primary" disabled={working} onClick={()=>{setPreflight(false);openPanel('Context');setReviewRequest(value=>value+1);}}>Review files</Button><Button disabled={working} onClick={()=>void continueWithoutFiles()}>Continue without files</Button></div><p className="small">Without files, the account can discuss your message but cannot explain the project's code.</p></Modal>}
+    {preflight&&<Modal busy={Boolean(loading)} title="Review project context" onClose={()=>{if(!loading)setPreflight(false);}}><div className="preflight-recipient"><strong>Send to</strong><span>{profiles.find(item=>item.id===profile)?.name||'Choose an AI account'}</span></div><p>Review local suggestions before sharing. Nothing sent yet.</p>{contextDirty&&<p className="warning">You have unapproved context changes. Continuing without files clears that selection for this account.</p>}{preflightError&&<p className="warning" role="alert">{preflightError}</p>}<div className="actions"><Button className="primary" disabled={working} onClick={()=>{setPreflight(false);openPanel('Context');setReviewRequest(value=>value+1);}}>Review files</Button><Button disabled={working} onClick={()=>void continueWithoutFiles()}>Continue without files</Button></div><p className="small">Without files, the account cannot inspect your code.</p></Modal>}
     {resetFor&&resetFor===conversation?.turn?.id&&<Modal title="Reset chat thread?" onClose={()=>setResetFor('')}>
-      <p>Start fresh for all accounts in this task. Earlier messages stay visible locally. Approved files and notes remain selected. Queued corrections from this thread can no longer be sent.</p>
+      <p>Reset all accounts in this task. Keep local history and approvals. Pending corrections expire.</p>
       <div className="actions"><Button onClick={()=>setResetFor('')}>Cancel</Button><Button disabled={working} onClick={()=>void resetThread()}>Reset thread</Button></div>
     </Modal>}
     {queueOpen&&conversation&&<FollowUps profile={profile} canSend={mode==='ask'&&!scopeDirty.current&&Boolean(conversation.context?.recipient.id===profile||(!conversation.contextRequired&&repo?.empty))}
@@ -802,8 +810,8 @@ function App() {
     {modal&&<Modal title={modal==='automations'?'Automations':modal==='accounts'?'Your AI accounts':modal==='settings'?'Settings & recovery':'Existing runs'} onClose={()=>setModal(null)}>
       {modal==='automations'&&conversation&&<Automations key={conversation.id} id={conversation.id}/>}
       {modal==='accounts'&&<Accounts profiles={profiles} setProfiles={setProfiles} job={job} working={working}/>}
-      {modal==='settings'&&<>{conversation&&!conversation.importedScheduler&&<Button onClick={()=>setModal('automations')}>Automations</Button>}{conversation&&!conversation.importedScheduler&&<ProjectPermission key={conversation.id} id={conversation.id} refresh={goalRefresh} disabled={working}/>}<label className="check-label"><input type="checkbox" checked={formatted} onChange={event=>setFormatted(event.target.checked)}/>Format assistant replies</label><label className="check-label"><input type="checkbox" checked={connected} onChange={event=>{setConnected(event.target.checked);localStorage.setItem('rivytt-connected',event.target.checked?'on':'off');setModel('');setEffort('');}}/>Use qualified Codex thread connections</label><p>Other versions and Google use buffered replies with reconstructed context. Connection details never imply the same capabilities across accounts.</p><label className="check-label"><input type="checkbox" checked={rangeContext} onChange={event=>{const value=event.target.checked;setRangeContext(value);localStorage.setItem('rivytt-range-context',value?'on':'off');markContextDirty(true);if(conversation)void contextCall<Conversation>({version:1,action:'context-revoke',id:conversation.id}).then(current=>{if(selected.current===current.id)setConversation(current);},error=>setNotice(cleanError(error)));}}/>Use line ranges for discussion context</label><p>Switching this off restores explicit whole-file discussion with the original size limits. Reapprove before sharing.</p><Settings theme={theme} setTheme={setTheme} effects={effects} setEffects={setEffects} job={job} onRestored={async()=>{await refreshList();setModal('history');}}/></>}
-      {modal==='history'&&<><p>Link existing scheduler and Git runs into this workspace. Run evidence remains unchanged.</p>{legacy.length?legacy.map(item=><div className="history-row" key={item.id}><strong>{item.title}</strong><div className="actions"><Button onClick={()=>void job('Linking existing run…',async()=>{const current=await call<Conversation>('import',{id:item.id});setModal(null);await load(current.id);await refreshList();})}>Open conversation</Button><Button onClick={()=>void job('Creating backup…',async()=>{const result=await api.backup(item.id);if(result)setNotice('Backup saved to '+result.archive);})}>Back up</Button>{item.kind==='state'&&<Button onClick={()=>void job('Exporting verified result…',async()=>{const result=await api.exportResult(item.id);if(result)setNotice('Exported to '+result.file);})}>Export ZIP</Button>}</div></div>):<p>No existing runs yet.</p>}</>}
+      {modal==='settings'&&<>{conversation&&!conversation.standalone&&!conversation.importedScheduler&&<Button onClick={()=>setModal('automations')}>Automations</Button>}{conversation&&!conversation.standalone&&!conversation.importedScheduler&&<ProjectPermission key={conversation.id} id={conversation.id} refresh={goalRefresh} disabled={working}/>}<label className="check-label"><input type="checkbox" checked={formatted} onChange={event=>setFormatted(event.target.checked)}/>Format assistant replies</label><label className="check-label"><input type="checkbox" checked={connected} onChange={event=>{setConnected(event.target.checked);localStorage.setItem('rivytt-connected',event.target.checked?'on':'off');setModel('');setEffort('');}}/>Use qualified Codex thread connections</label><p>Google and other Codex versions return complete replies.</p><label className="check-label"><input type="checkbox" checked={rangeContext} onChange={event=>{const value=event.target.checked;setRangeContext(value);localStorage.setItem('rivytt-range-context',value?'on':'off');if(!conversation||conversation.standalone)return;markContextDirty(true);void contextCall<Conversation>({version:1,action:'context-revoke',id:conversation.id}).then(current=>{if(selected.current===current.id)setConversation(current);},error=>setNotice(cleanError(error)));}}/>Use line ranges for discussion context</label><p>Turn off to share whole files. Approval required again.</p><Settings theme={theme} setTheme={setTheme} effects={effects} setEffects={setEffects} job={job} onRestored={async()=>{await refreshList();setModal('history');}}/></>}
+      {modal==='history'&&<><p>Open a saved run. Evidence stays unchanged.</p>{legacy.length?legacy.map(item=><div className="history-row" key={item.id}><strong>{item.title}</strong><div className="actions"><Button onClick={()=>void job('Linking existing run…',async()=>{const current=await call<Conversation>('import',{id:item.id});setModal(null);await load(current.id);await refreshList();})}>Open conversation</Button><Button onClick={()=>void job('Creating backup…',async()=>{const result=await api.backup(item.id);if(result)setNotice('Backup saved to '+result.archive);})}>Back up</Button>{item.kind==='state'&&<Button onClick={()=>void job('Exporting verified result…',async()=>{const result=await api.exportResult(item.id);if(result)setNotice('Exported to '+result.file);})}>Export ZIP</Button>}</div></div>):<p>No existing runs yet.</p>}</>}
     </Modal>}
     {palette&&<Modal title="Commands and tasks" onClose={()=>setPalette(false)}>
       <Commands items={boardItems} busy={working} pins={pins}
@@ -814,13 +822,14 @@ function App() {
         actions={{
           'New task':()=>{setPalette(false);setProjectPicker('browse');},
           ...(history.current.at>0?{'Resume previous task':()=>{setPalette(false);void moveHistory(-1);}}:{}),
-          ...(auto?{'Dictate request':()=>{setPalette(false);openCenter('Chat');void dictate('open');},
+          'Dictate request':()=>{setPalette(false);openCenter('Chat');void dictate('open');},
+          ...(auto&&conversation?{
             'Task options':()=>{setPalette(false);openCenter('Chat');setOptionsTask(conversation!.id);requestAnimationFrame(()=>document.querySelector<HTMLElement>('.task-options')?.focus());}}:{}),
           'Task board':()=>{setPalette(false);openCenter('Board');},
           'Accounts':()=>{setPalette(false);setModal('accounts');},
           ...(conversation&&!conversation.importedScheduler&&!conversation.standalone?{'Advanced workspace':()=>{setPalette(false);openCenter('Workspace');},'Automations':()=>{setPalette(false);setModal('automations');}}:{}),
           'Settings':()=>{setPalette(false);setModal('settings');},
-          ...(conversation?Object.fromEntries(['Files','Browser','Terminal','Context','Agents','Plan'].map(name=>[name,()=>{setPalette(false);openCenter('Chat');openPanel(name); }])):{})
+          ...(conversation&&!conversation.standalone?Object.fromEntries(['Files','Browser','Terminal','Context','Agents','Plan'].map(name=>[name,()=>{setPalette(false);openCenter('Chat');openPanel(name); }])):{})
         }}/>
     </Modal>}
     {filePreview&&conversation&&repo&&<Modal title="Local file preview" busy={editorLocked} onClose={()=>setFilePreview(null)}>

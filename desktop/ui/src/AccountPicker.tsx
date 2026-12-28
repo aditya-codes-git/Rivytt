@@ -13,6 +13,7 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,automat
   const matches=models.filter(item=>(item.name+' '+item.id).toLowerCase().includes(query.trim().toLowerCase()));
   const visibleModels=matches.length?models.filter(item=>item.id===model||matches.includes(item)):[];
   const modelName=models.find(item=>item.id===model)?.name;
+  const label=modelName?[selected?.name,modelName,effort].filter(Boolean).join(' · '):selected?.name||(automatic?(value?'Pinned account unavailable':'Auto account'):'Choose AI account');
   const efforts=models.find(item=>item.id===model)?.efforts||[];
   useEffect(()=>{if(!open)return;setQuery('');search.current?.focus();const close=(event:PointerEvent)=>{if(!root.current?.contains(event.target as Node))setOpen(false);};document.addEventListener('pointerdown',close);return()=>document.removeEventListener('pointerdown',close);},[open]);
   useEffect(()=>{if(disabled)setOpen(false);},[disabled]);
@@ -31,8 +32,8 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,automat
       buttons[next].focus();
     }
   }}>
-    <button ref={trigger} id="account" type="button" className="account-picker-trigger" aria-haspopup="dialog" aria-expanded={open} aria-controls={open?'account-picker-panel':undefined} disabled={disabled} onClick={()=>setOpen(!open)}>
-      {selected&&<img src={'./providers/'+(selected.provider==='antigravity'?'google':'openai')+'.svg'} alt=""/>}<span>{modelName?[selected?.name,modelName,effort].filter(Boolean).join(' · '):selected?.name||(automatic?(value?'Pinned account unavailable':'Auto account'):'Choose AI account')}</span><DisclosureChevron className="account-chevron" expanded={open}/>
+    <button ref={trigger} id="account" type="button" title={label} className="account-picker-trigger" aria-haspopup="dialog" aria-expanded={open} aria-controls={open?'account-picker-panel':undefined} disabled={disabled} onClick={()=>setOpen(!open)}>
+      {selected&&<img src={'./providers/'+(selected.provider==='antigravity'?'google':'openai')+'.svg'} alt=""/>}<span>{label}</span><DisclosureChevron className="account-chevron" expanded={open}/>
     </button>
     {open&&<div className="account-picker-panel" id="account-picker-panel" role="dialog" aria-label="Account and model">
       {automatic&&<button type="button" onClick={()=>choose('')}>Use automatic selection</button>}
@@ -43,7 +44,7 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,automat
           <img src={'./providers/'+(provider==='antigravity'?'google':'openai')+'.svg'} alt=""/><span><strong>{item.name}</strong></span><span aria-hidden="true">{value===item.id?'✓':''}</span>
         </button>)}</div>:null;
       })}</div>
-      {!filtered.length&&!visibleModels.length&&<p>{profiles.length?'No matches':'Connect an account'}</p>}
+      {!!profiles.length&&!filtered.length&&!visibleModels.length&&<p>No matches</p>}
       {!!visibleModels.length&&<div className="model-options">
         <label htmlFor="provider-model">Model</label><select id="provider-model" value={model} onChange={event=>onModel?.(event.target.value)}>
           <option value="">Provider default</option>{visibleModels.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}

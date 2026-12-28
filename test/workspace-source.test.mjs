@@ -5,6 +5,38 @@ import { resolve, join } from 'node:path';
 import Conversations from '../desktop/conversations.cjs';
 import RunStore from '../desktop/store.cjs';
 import workspace from '../desktop/workspace.cjs';
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+
+test('standalone tasks retain their file boundary after reopening',async()=>{
+  const file=join(mkdtempSync(join(tmpdir(),'rivytt-standalone-')),'tasks.json');
+  const open=()=>workspace({conversations:new Conversations(file),profiles:()=>({}),
+    chooseProject:async()=>assert.fail('Unexpected folder picker'),
+    operation:async()=>assert.fail('Unexpected project or provider operation')});
+  const create=open();
+  const {conversation:{id},repository}=await create({action:'new',kind:'standalone'});
+  assert.equal(repository,null);
+  const reopen=open();
+  assert.equal((await reopen({action:'get',id})).standalone,true);
+  assert.equal(await reopen({action:'repository',id}),null);
+  assert.equal((await reopen({action:'new',from:id})).conversation.standalone,true);
+  for(const command of [
+    {action:'source-control',command:'status'},
+    {action:'context',selection:{}},
+    {action:'send',mode:'plan',requestId:randomUUID(),text:'Edit a file'}
+  ])await assert.rejects(reopen({id,...command}),/Open a project/);
+  await assert.rejects(reopen({action:'new',from:id,kind:'git'}),/Choose one way/);
+});
+
+test('project cancellation and non-Git selection leave no new task',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'rivytt-picker-'));
+  const conversations=new Conversations(join(root,'tasks.json'));
+  const handle=workspace({conversations,chooseProject:async kind=>kind==='git'?root:null,
+    operation:async()=>({root,kind:'folder',git:false})});
+  assert.equal(await handle({action:'new',kind:'create'}),null);
+  await assert.rejects(handle({action:'new',kind:'git'}),/Choose a Git repository/);
+  assert.equal(conversations.rows.length,0);
+});
 
 test('Source Control pins the native project, exposes cancellation and invalidates only unsubmitted plans',async()=>{
   const root=mkdtempSync(resolve('.desktop/source-capability-')),project=join(root,'owner');mkdirSync(project);

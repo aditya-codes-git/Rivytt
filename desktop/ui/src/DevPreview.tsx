@@ -7,7 +7,11 @@ export function DevPreview({id,checks,profile,focusRepair,correct,review}:Props)
  const [state,set]=useState<Session>(),[error,fail]=useState(''),[expected,change]=useState(''),[busy,lock]=useState(''),[result,report]=useState('');
  const flight=useRef(0),working=useRef(false);
  const reviewPanel=useRef<HTMLElement>(null);
- useEffect(()=>{if(focusRepair&&focusRepair===state?.repair?.id)reviewPanel.current?.focus();},[focusRepair,state?.repair?.id]);
+ useEffect(()=>{
+   if(!focusRepair||focusRepair!==state?.repair?.id)return;
+   reviewPanel.current?.focus({preventScroll:true});
+   reviewPanel.current?.scrollIntoView({block:'start'});
+ },[focusRepair,state?.repair?.id]);
  const send=(op:string)=>window.rivyttDesktop.workspace({version:1,action:'dev',id,op,...(op==='verify'?{expected}:{}),
    ...(op.startsWith('repair-')&&state?.repair?{revision:state.repair.id}:{})}) as Promise<Session>;
  async function run(op:string){

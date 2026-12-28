@@ -17,8 +17,15 @@
 .app[data-sidebar-view=projects] .sidebar-switcher button:first-child{display:none}
 .projects-heading{order:4;display:flex;align-items:center;justify-content:space-between;color:var(--chrome-muted);font-size:12px;padding:14px 4px 4px}
 .sidebar .projects-heading button{width:25px;min-width:25px;min-height:25px;padding:3px}
-.project-navigation{order:5;margin:0;scrollbar-gutter:auto}
+.project-navigation{order:5;margin:0;scrollbar-gutter:auto;scrollbar-width:thin;overflow-x:hidden}
+.app[data-sidebar-collapsed=true]:not([data-navigation-open=true]) .project-group nav button{width:100%;min-width:0}
+@media(max-width:900px){
+ .app:not([data-navigation-open=true]) .project-group nav button{width:100%;min-width:0}
+}
 .project-group{margin:0 0 14px}
+.empty-projects{font-size:12px;color:var(--chrome-muted);margin:10px 4px}
+.app[data-sidebar-collapsed=true] .empty-projects{display:none}
+@media(max-width:900px){.app:not([data-navigation-open=true]) .empty-projects{display:none}}
 .sidebar .project-group-heading{font-size:13px;color:var(--chrome-ink);gap:8px;padding:6px 4px;font-weight:550}
 .project-group-heading>.project-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .project-group-heading small{font-size:10px;color:var(--chrome-muted)}
@@ -72,6 +79,7 @@
 .composer-toolbar .send-button{background:var(--accent);border:0;border-radius:8px;width:34px;min-width:34px;min-height:34px}
 .composer-foot{margin-top:7px;font-size:10px;gap:6px}
 .composer-context>button{border:1px solid var(--line);border-radius:7px;font-size:10px;padding:3px 7px;min-height:25px}
+.app[data-inspector=false] .inspector{border-left:0}
 .inspector{border:0;border-left:1px solid var(--line);border-radius:0;background:var(--panel);animation:none}
 .inspector-controls{min-height:54px;padding:10px 16px 6px;font-size:13px;color:var(--ink);font-weight:600}
 .inspector-controls>span{padding-left:0}.inspector-controls .icon-only{background:transparent}
@@ -249,7 +257,18 @@ details[open]>summary::before{transform:translateY(-65%) rotate(135deg)}
 .project-choices{display:grid;gap:8px}
 .project-choices button{justify-content:flex-start;min-height:42px;text-align:start}
 .project-choices svg{width:17px;height:17px}
+@keyframes picker-in{from{transform:translateY(5px)}to{transform:none}}
+.account-picker-panel{padding:12px;scrollbar-width:thin;animation:picker-in 150ms var(--ease) both}
+.account-picker-panel .account-picker-options button{min-height:36px;padding:6px 8px}
+.account-picker-panel .account-picker-options h3{margin:7px 8px 3px}
+.account-picker-panel .model-options label{margin:0}
+.account-picker-panel footer{padding-top:6px}
 .app[data-home="true"] .account-picker-panel{max-height:45vh}
+@media(max-height:550px){
+ .app[data-home=true] .composer-area{padding-block:8px}
+ .app[data-home=true] #composer{min-height:56px}
+ .app[data-home=true] .prompt-title{margin-bottom:12px}
+}
 .account-picker-panel .model-options{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:12px}
 .account-picker-panel .model-options select{max-width:100%;width:100%;background:var(--panel);border:1px solid var(--line)}
 .review-result{margin-block:8px}
