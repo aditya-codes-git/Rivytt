@@ -22,7 +22,10 @@ function classify(raw){
 
 const isRepair=text=>/\b(fix|repair|debug|correct|failing|broken)\b/i.test(text);
 function resolveGoal(row,input,profiles,recipientFor){
-  const result=classify(input.text);
+  const expenses=/\bexpenses?\b/i.test(input.text)&&/\b(minimum|filter|at least)\b/i.test(input.text);
+  const classifyText=expenses?input.text.replace(/\b(?:don't|don’t|do not) change my original files[.!]?\s*$/i,''):input.text;
+  const incident=expenses&&/^when i\b[^?]*[.!] (?:please )?(?:fix|repair|correct) (?:it|this|the)\b/i.test(classifyText);
+  const result=classify(incident?'Repair '+classifyText:classifyText);
   const block=reason=>({...result,reason});
   if(result.reason)return result;
   if(row.importedScheduler)return block('Open a local project for Auto.');
@@ -91,7 +94,12 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
     const epoch=epochs.get(project),goal=resolve(row,input);
     const {recipient,scope:base,...brief}=goal;
     let scope=base;
-    if(!brief.reason&&brief.intent==='change'&&isRepair(input.text)){
+    const expenseGoal=!brief.reason&&brief.intent==='change'&&/\bexpenses?\b/i.test(input.text)&&/\b(minimum|filter|at least)\b/i.test(input.text);
+    if(expenseGoal){
+      brief.criterion='Check expense rows, inclusive minimum, visible label and totals on mobile and desktop.';
+      brief.checks=['Offline Node API','Browser boundary cases'];
+    }
+    if(!expenseGoal&&!brief.reason&&brief.intent==='change'&&isRepair(input.text)){
       try{goal.flow=require('./browser-flow.cjs').compile(input.text);}
       catch(error){return {...brief,reason:error.message};}
       if(goal.flow){
@@ -130,7 +138,21 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
         }finally{await call('goal-finish',{id,state});}
       }
       const info=!brief.reason&&brief.intent==='change'?await operation({action:'repository',repository}):null;
-      if(info&&(row.leadCheckpoint?.auto||info.checks?.some(path=>/^integration\.(test|spec)\.[cm]?js$/.test(path)))){
+      if(info&&expenseGoal){
+        if(row.leadCheckpoint||row.draft||row.privateCopy||row.executionGrant||row.pendingGoal||/\b(react|vite|postgres|auth\w*|cloud|database|payments?|python|deploy|sync|android|ios)\b/i.test(input.text)){
+          brief.reason='Use a fresh task with the local expense starter, or review the stack and scope manually.';
+        }else{
+          const match=await operation({action:'node-discovery',repository,goal:input.text,recipient,excluded,selection:row.selection});
+          if(!match?.recipe?.web||!match.recipe.filter)brief.reason='The local expense profile requires the approved starter or an empty folder.';
+          else{
+            goal.expenses=true;goal.proposed=match;
+            goal.mode=brief.mode='node';
+            brief.paths=match.recipe.blank?[]:match.selection.writePaths;
+            scope=goal.scope=hash([base,match.grant,match.recipe]);
+          }
+        }
+      }
+      if(info&&!expenseGoal&&(row.leadCheckpoint?.auto||info.checks?.some(path=>/^integration\.(test|spec)\.[cm]?js$/.test(path)))){
         const mapped=await operation({action:'auto-graph',repository,goal:input.text.trim(),recipient,excluded});
         if(mapped){
           const {assign}=await import('./auto-graph.mjs');
@@ -161,7 +183,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
           brief.reason='Restate all modules to revise the graph, or start a new task.';
         }
       }
-      if(!brief.reason&&!goal.graph&&(brief.mode==='build'||(brief.mode==='plan'&&isRepair(input.text)))){
+      if(!brief.reason&&!goal.expenses&&!goal.graph&&(brief.mode==='build'||(brief.mode==='plan'&&isRepair(input.text)))){
         if(info.empty){
           if(!/\b(web|browser|html|website|landing page|portfolio|app|page|game)\b/i.test(input.text)||
              /\b(database|backend|server|api|react|vite|next\.?js|python|postgres|payment|native|mobile|full[- ]?stack|auth\w*)\b/i.test(input.text))
@@ -212,9 +234,9 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
         check();
         const rule=!goal.graph&&await call('goal-rule',{scope});
         const details=[row.project,brief.constraint,brief.criterion,
-          goal.agent?'Up to 3 model calls per goal. Includes earlier candidate edits and pass/fail counts. Test body and output stay local. Run in offline Docker for up to 210 seconds: '+brief.checks.join(', '):'Shares the request, project name and same-scope history.',
+          goal.expenses?'Offline Node expense starter. Share your request, test name and scoped module sources. Up to 3 calls including prior edits. Run independent Docker checks and local previews. No original changes.':goal.agent?'Up to 3 model calls per goal. Includes earlier candidate edits and pass/fail counts. Test body and output stay local. Run in offline Docker for up to 210 seconds: '+brief.checks.join(', '):'Shares the request, project name and same-scope history.',
           brief.paths.length?'Share these sources: '+brief.paths.join(', '):'No project files.',
-          goal.proposed?'Private edit targets: '+goal.proposed.selection.writePaths.join(', '):'',
+          goal.proposed?'Private edit targets: '+[...goal.proposed.selection.writePaths,...goal.proposed.selection.newPaths].join(', '):'',
           row.contextGrant?.note&&goal.mode==='ask'?'Includes the approved note.':'',
           'A saved decision applies only to this project, account, scope and route. Revoke it in Auto.'].filter(Boolean).join('\n');
         decision=goal.graph?(await confirm('Approve private assignments once?', [row.project,...goal.graph.lines].join('\n\n'))?'once':'cancel'):rule?'reuse':await approveGoal('Allow '+goal.intent+' with '+goal.account+'?',details);

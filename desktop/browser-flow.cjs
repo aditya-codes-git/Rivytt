@@ -92,6 +92,13 @@ async function diagnose(services,bundle,flow,signal){
    try{
      signal?.throwIfAborted();
      const actual=await run('innerWidth');if(actual!==width)throw Error('Browser viewport unavailable '+actual+' vs '+width);
+     if(flow.kind==='expenses'){
+       const {exercise}=require('./expense-check.cjs');
+       const {label,cases}=await run('('+exercise.toString()+')()');
+       const passed=label&&cases.length===4&&cases.every(c=>c.passed)&&!errors;
+       reports.push({name,width,passed,errors,cases,label});
+       continue;
+     }
      if(await expect())throw Error('Expected result already visible before the flow.');
      for(const [i,step] of flow.steps.entries()){
        let result;

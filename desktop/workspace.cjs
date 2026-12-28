@@ -479,7 +479,10 @@ module.exports = function workspace(services) {
         lead=auto.graph.lead;
         partner=profile;
       }
-      if(input.mode==='node'){
+      if(auto?.expenses){
+        if(!recipient||process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Enable private Docker checks for the expense starter.');
+        recipe=auto.proposed.recipe;
+      }else if(input.mode==='node'){
         if(!recipient||input.proposal||row.importedScheduler||process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Choose a connected account and enable private Docker checks.');
         const revision=row.contextRevision,prior=row.executionGrant;
         const match=await operation({action:'node-discovery',repository:row.project,goal:input.text,recipient,excluded:row.contextExcluded,selection:row.selection});
@@ -667,9 +670,19 @@ module.exports = function workspace(services) {
           const previousGoal=row.pendingGoalRecipient===recipient?.generation?row.pendingGoal:undefined;
           const goal = previousGoal ? previousGoal + '\nClarification: ' + input.text.trim() : input.text.trim();
           if (goal.length > 4096) throw new Error('Combined request exceeds 4096 characters. Start a focused new task.');
+          let browserBaseline;
+          const expense=auto?.expenses&&require('./expense-check.cjs');
+          if(expense&&!recipe.blank){
+            browserBaseline=await expense.baseline(row,services,turn.controller.signal);
+            if(browserBaseline.proof.passed)throw Error('All expense browser checks already pass. No request sent.');
+          }
           const result = await dispatch({ action: 'draft', traceId:input.requestId, repository: row.project, goal, selection: auto?.proposed?.selection||row.selection,
             profile,recipient,partner,lead,recipe,repair:input.mode==='repair'||!!recipe||!!auto?.agent,workers:auto?.graph?.workers,agentTask:auto?.agent||auto?.graph?row.id:undefined,excluded:row.contextExcluded,executionGrant:auto?.proposed?.grant||row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template });
           if(turn.cancelled)throw new Error('Request interrupted');
+          if(expense&&result.plan){
+            result.browserProof=await expense.verify(row,services,browserBaseline,result.plan,turn.controller.signal);
+            if(turn.cancelled)throw Error('Verification cancelled.');
+          }
           if(auto?.proposed){checkGoal();row.selection=auto.proposed.selection;row.executionGrant=auto.proposed.grant;}
           if(lead&&!auto?.graph)delete row.leadCheckpoint;
           row.revision++; row.draft = { ...result, hash: digest(result.file) };
@@ -678,7 +691,10 @@ module.exports = function workspace(services) {
           row.pendingGoal = result.plan ? undefined : goal;
           row.pendingGoalRecipient=result.plan?undefined:recipient?.generation;
           pending.kind = result.plan ? 'plan' : 'clarification';
-          pending.text = result.plan ? (auto?.graph?'Individual and combined checks passed. Review the private diff before creating a run.':auto?.agent?'The frozen test failed on the original and passed twice on the private changes. Review any requirements beyond that test and inspect the diff.':'Plan prepared. Review the exact changes before creating a private run.') : result.questions.join('\n');
+          if(result.browserProof){
+            pending.browserChecked=true;
+            pending.text=expense.report(result.browserProof);
+          }else pending.text = result.plan ? (auto?.graph?'Individual and combined checks passed. Review the private diff before creating a run.':auto?.agent?'The frozen test failed on the original and passed twice on the private changes. Review any requirements beyond that test and inspect the diff.':'Plan prepared. Review the exact changes before creating a private run.') : result.questions.join('\n');
         }
         pending.status = 'complete';
         row.turn.status='complete';row.turn.stage='Response complete';
