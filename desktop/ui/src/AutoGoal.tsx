@@ -27,6 +27,7 @@ export function AutoGoal({id,text,pin,refresh,disabled,notify}:{id:string;text:s
    <div role="status">{goal?<><strong>{goal.intent==='ask'?'Question':goal.intent==='plan'?'Plan':goal.intent==='change'?'Change':'Needs you'}</strong>
      {goal.account&&' · '+goal.account} · {goal.reason||goal.criterion}
      {!!goal.checks?.length&&' '+goal.checks.slice(0,2).join(', ')}</>:'Auto · Describe the outcome. Review before sharing.'}</div>
+   {/\b(fix|repair)\b.*\b(button|checkout|form|mobile)\b/i.test(text)&&!goal?.criterion?.startsWith('Replay ')&&<small>For browser verification, describe the steps and result. Example: Fix checkout. Click Pay, expect Order placed.</small>}
    <details><summary>Goal history & permissions</summary>
      <p>For repairs, Auto looks for a Node test, a Python test_*.py suite or a Go *_test.go file. Python and Go support small, single-folder projects. Tests run offline in Docker.</p>
      <p>Auto uses an eligible account unless you pin one. Project approval lasts up to five requests or one hour. Each new scope needs approval.</p>

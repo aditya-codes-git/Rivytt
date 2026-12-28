@@ -12,7 +12,7 @@ else{
  const language=['python','go'].find(name=>process.argv.includes('--'+name));
  const graph=process.argv.includes('--graph');
  const path=input.includes('main.ts')?'main.ts':'app.js';
- const response=process.argv.includes('--private')&&input.includes('Edited')?
+ const response=process.argv.includes('--browser')?(await import('./t5-fixture.cjs')).default.proposal():process.argv.includes('--private')&&input.includes('Edited')?
    {version:1,questions:[],tasks:[{id:'change',goal:'Update label',acceptance:['Show Worker'],readPaths:[path],checks:['private-preview'],dependsOn:[],edits:[{path,after:"document.querySelector('#app').textContent = 'Worker';"}]}]}:graph?(await import('./t3-fixture.cjs')).default.proposal(input,capture):language?(await import('./t2b-fixture.cjs')).default(language,language==='python').proposal:process.argv.includes('--t2-demo')?(await import('./t2-fixture.cjs')).default.proposal:process.argv.includes('--auto-demo')?(input.includes('counter website')?(await import('./bootstrap-fixture.mjs')).starterProposal:{answer:'Read-only fixture answer.'}):{answer:'Validation is in [S1](rivytt-source:S1).'};
  if(graph){
    await new Promise(resolve=>setTimeout(resolve,1000));
