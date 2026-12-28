@@ -1,14 +1,14 @@
 # T15 · Integrated product acceptance
 
-Status: in progress. Auto is available by explicit choice in new tasks. Existing tasks retain their saved mode. Manual modes are available under **Auto options**. Sending can open Accounts if an Auto goal requires a subscription and none is connected.
+Status: independent walkthrough pending. Auto is available by explicit choice in new tasks. Existing tasks retain their saved mode. Manual modes are available under **Auto options**. Sending can open Accounts if an Auto goal requires a subscription and none is connected.
 
 ## Independent walkthrough
 
 Give a first-time user the task below and a fresh Rivytt profile with Docker available. Record what they do without coaching. Let them use their own authorized subscription and a disposable folder.
 
-> Connect one AI account. In an empty folder, dictate “Build an expense tracker using React and SQLite.” Run the app and add an expense. Then ask Rivytt to fix a mobile checkout in the supplied failing fixture. Find the evidence and changes and stop before applying them.
+> Connect one AI account. In an empty folder, dictate “Build an expense tracker using React and SQLite.” Run the app and add an expense. In the same task, ask Rivytt to fix the supplied mobile expense submission defect. Find the evidence and changes, then decide whether to apply the repair to the private workspace.
 
-The mobile fixture is defined in [the T5 demo](t5-evidence.md). This exercise uses two projects. Repair of the newly created React workspace in the same task remains a separate gate. The local starter matches the documented expense tracker profile. Voice setup, model download, disclosure, new dependency downloads, and publishing are separate decisions.
+Use a session prepared with the synthetic mobile defect from the T15 smoke in `desktop/t10-smoke.cjs`. The repair checks a fresh private build of that revision on both widths. Voice setup, model download, disclosure, new dependency downloads, and publishing are separate decisions.
 
 Record completion, time to first visible response, elapsed time to checked preview or diff, and each decision after Send. Count required consent separately from navigation or repeated setup. Record any wrong route, abandoned step or need for manual help. Verify the source folder and Git refs before and after each run. Repeat routing with ChatGPT only, Antigravity only and both connected.
 
@@ -24,10 +24,28 @@ Record completion, time to first visible response, elapsed time to checked previ
 - The mobile checkout fixture reproduced the mobile failure, passed at both widths after repair, opened fresh preview assets and passed independent diff review. The run used a synthetic provider. The first run exposed hidden verification intent in the collapsed composer. The composer now shows the criterion before Send.
 - The Windows candidate installed alongside earlier builds without changing shortcuts. Its manifest SHA-256 is D76009A8F35C41FEC3B652AF9001F76400A3BF509F75829D156934BC7750719F.
 
-Seven of eight approved subscription calls were used. Subscription token spend was unavailable. The remaining call does not cover another complete mixed attempt. No API key or remote publication was used. IPShakti was untouched.
+The first qualification used seven of eight approved subscription calls. A fresh approval covered the repair-only qualification below. Subscription token spend was unavailable. No API key or remote publication was used. IPShakti was untouched.
+
+## Live repair qualification
+
+The desktop smoke ran the same two-file Node repair three times. Two independent checks and the integration check passed in every run. Each result reached the Changes view. The ChatGPT run used a disposable Git repository. The Antigravity and mixed runs used non-Git folders. The approval checks required both assignments to stay on the pinned provider in the single-provider runs and use different providers in the mixed run. The original source files stayed byte-identical.
+
+| Route | Calls | Submission through verified result |
+| --- | ---: | ---: |
+| ChatGPT only | 2 | 100,606 ms |
+| Antigravity only | 2 | 62,659 ms |
+| ChatGPT and Antigravity | 2 | 39,746 ms |
+
+The six calls used subscription logins. No retry or fallback was needed. This measures one run per route and includes local checks. Reproduce with `node test/t11-setup.mjs <fixture-directory> --t15-live` and the desktop smoke runner only after obtaining a new call budget.
+
+## Same-workspace mobile repair
+
+The built-in React and SQLite starter supports scoped repairs to `src/Expenses.jsx` while the workspace runs. Request **Fix mobile Add expense button, expect Saved** on the failing fixture. Rivytt checks the current revision in an isolated build, asks once before sharing the component and synthetic steps, then checks the replacement on both widths. Open Browser to inspect the evidence and source changes. **Apply to private workspace** updates the original private lease after checking its revision. A stopped lease discards any proposal that has yet to be applied.
+
+The installed Windows test reproduced failure at 392 px with a passing desktop baseline, verified the replacement at 392 and 1280 px, and rejected a mismatched review ID. Applying kept the original lease and both SQLite rows. The selected folder stayed empty. The fixture peer received no SQLite rows, server source or styles. This test used no live calls. The test receipt and captures are in `%LOCALAPPDATA%/Temp/rivytt-t15-installed-041831`.
+
+Typecheck, renderer build, generated command check, and 24 targeted checks passed. The installed build's manifest SHA-256 is 024892CE265C393012236E489D31EF75E356D740B8AB16C55E100227AFFF0980. Existing shortcuts were preserved.
 
 ## Gates still open
 
-- Qualify checked changes with each provider alone and a complete mixed change. The single-provider results above qualify discussion only.
-- Qualify same-task mobile repair of the running starter. The current natural-language browser repair uses a fresh project snapshot.
 - Have an independent novice complete account setup, real dictation, verification and review. Count avoidable decisions and measure the first visible response in that walkthrough. Leave Auto opt-in until the relevant profile passes.
