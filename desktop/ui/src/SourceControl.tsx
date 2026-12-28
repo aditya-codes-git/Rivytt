@@ -55,7 +55,7 @@ export function SourceControl({issue,watch,route,id,disabled,onBusy,onChanged}:P
     <header><h2>Source Control</h2><button disabled={!id||locked} aria-label="Refresh Source Control" title="Refresh" onClick={()=>{setError('');void refresh();}}>↻</button></header>
     <p className="source-scope">Your project folder · Manual actions</p>
     <div className="source-scroll">
-    {id&&status?.git&&<GitHub watch={watch} initial={issue} key={id+status.token} id={id} status={status} route={route}/>}
+    {id&&status?.git&&<GitHub watch={watch} initial={issue} key={id+':'+status.branch} id={id} status={status} disabled={locked} route={route}/>}
     {status&&<p className="source-location" title={status.root}>{status.root}</p>}
     {error&&<p className="source-error" role="alert">{error}</p>}{notice&&<p className="source-notice" role="status">{notice}</p>}
     {!id?<p>Open a project folder first.</p>:!status?<p role="status">Reading project…</p>:!status.git?<>

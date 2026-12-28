@@ -49,10 +49,10 @@ async function demo({window,dialog,app,smokeFile,setupSmoke,conversations,fixtur
  const element=selector=>'document.querySelector('+JSON.stringify(selector)+')';
  async function clickSelector(selector){
    const target=element(selector);
-   await wait(target+'&&!'+target+'.disabled');
+   await wait(target+'&&'+target+'.matches(":enabled")');
    await ev(target+'.click();true');
  }
- const find=label=>'[...document.querySelectorAll("button")].find(b=>b.textContent.trim()==='+JSON.stringify(label)+'&&!b.disabled&&b.getClientRects().length)';
+ const find=label=>'[...document.querySelectorAll("button")].find(b=>b.textContent.trim()==='+JSON.stringify(label)+'&&b.matches(":enabled")&&b.getClientRects().length)';
  async function click(label){appendFileSync(smokeFile+'.steps',label+'\n');const button=find(label);await wait(button);await ev('('+button+').click();true');}
  async function set(selector,value){
    await wait('document.querySelector('+JSON.stringify(selector)+')');
@@ -114,6 +114,7 @@ async function demo({window,dialog,app,smokeFile,setupSmoke,conversations,fixtur
    await clickSelector('[aria-label="Refresh Source Control"]');
    await wait('document.querySelector(".source-control details")');
    await click('Load issue');
+   await wait('document.body.innerText.includes("Checks failed")');
    await click('Review CI retry');
    await wait('document.body.innerText.includes("Checks pending")');
    assert.equal(state.writes.length,1);assert.match(state.writes[0].path,/rerun-failed-jobs$/);
