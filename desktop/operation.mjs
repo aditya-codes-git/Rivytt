@@ -190,13 +190,16 @@ process.on('message', async message => {
       result = { original: archive.manifest.original, kind: archive.manifest.kind, files: archive.manifest.files.length, bytes: archive.bytes };
     } else if (message.action === 'restore') {
       result = restoreArchive(message.path, message.destination,message.copyCompleted===true);
-    } else if (message.action === 'browser-preview') {
+    } else if (message.action === 'browser-preview'||message.action==='browser-candidate') {
       const run = readGitRun(message.path), journal = new IntegrationJournal(message.path), git = new Git(message.path, run.git, run.stamp);
       try {
         const promotion = journal.promotion(), gate = journal.gate();
-        if (!promotion?.done || gate?.verdict !== 'passed' || gate.commit !== promotion.new_oid || git.readRef(run.branch) !== promotion.new_oid) throw new Error('Publish the verified app before previewing');
+        const candidate=message.action==='browser-candidate';
+        if(candidate){
+          if(!run.browserCheck||run.browserCheck!==message.browserCheck||!message.commit||gate?.verdict!=='passed'||gate.commit!==message.commit)throw Error('Review the verified browser commit again.');
+        }else if (!promotion?.done || gate?.verdict !== 'passed' || gate.commit !== promotion.new_oid || git.readRef(run.branch) !== promotion.new_oid) throw new Error('Publish the verified app before previewing');
         readEvidence(message.path, JSON.parse(gate.evidence));
-        const files = git.files(promotion.new_oid);
+        const files = git.files(candidate?message.commit:promotion.new_oid);
         const t=message.template&&templates[message.template];
         result = Object.fromEntries((message.template==='node'?['api.cjs','ui.cjs']:t?[t.entry]:['index.html','styles.css','app.js']).map(path => {
           const file = files.get(path); if (!file) throw new Error('Verified app file missing');
@@ -316,7 +319,7 @@ process.on('message', async message => {
         ...(folder && { folderDirectory: directory }) };
     } else if (message.action === 'submit-draft') {
       const draft = loadDraft(message.file);
-      result = submitGit(join(message.directory, 'run'), draft.repository, draft.plan, draft);
+      result = submitGit(join(message.directory, 'run'), draft.repository, draft.plan, draft, undefined, undefined, message.browserCheck);
     } else if (message.action === 'submit-schedule') {
       const raw = readJson(message.policyFile);
       const original = parsePolicy(raw, message.policyFile);

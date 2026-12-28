@@ -91,6 +91,17 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
     const epoch=epochs.get(project),goal=resolve(row,input);
     const {recipient,scope:base,...brief}=goal;
     let scope=base;
+    if(!brief.reason&&brief.intent==='change'&&isRepair(input.text)){
+      try{goal.flow=require('./browser-flow.cjs').compile(input.text);}
+      catch(error){return {...brief,reason:error.message};}
+      if(goal.flow){
+        goal.text=input.text.trim();
+        brief.criterion='Replay '+goal.flow.steps.length+' browser steps on mobile and desktop. Expect '+goal.flow.expected+'.';
+        brief.checks=['Fresh mobile and desktop previews','Independent project test before delivery'];
+        brief.paths=['index.html','styles.css','app.js'];
+        scope=goal.scope=hash([base,goal.flow]);
+      }
+    }
     if(input.action==='goal-preview')return brief;
     if(active.has(task))throw Error('A goal is already being reviewed.');
     active.add(task);
@@ -103,6 +114,21 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
       const repository=row.project,excluded=row.contextExcluded||[];
       if(!brief.reason&&brief.intent==='change'&&!row.leadCheckpoint?.auto&&row.leadCheckpoint)
         brief.reason='Resume the manual split before using Auto, or start a new task.';
+      if(goal.flow&&!brief.reason){
+        check();
+        const summary={intent:brief.intent,account:brief.account,criterion:brief.criterion,checks:brief.checks,
+          objective:input.text.trim().slice(0,180),requestId:id,at:Date.now(),scope,budget:1};
+        // Reserve the request ID before probing. Disclosure still requires the visual-fix prompt.
+        const status=await call('goal-reserve',{scope,id,digest,summary,decision:'once'});
+        if(status!=='new')return {reason:'Browser goal already recorded. Check history.'};
+        let state='interrupted';
+        try{
+          const conversation=await dispatch({action:'dev',version:1,id:task,requestId:id,op:'fix',profile:goal.profile,
+            expected:goal.flow.expected},goal,check);
+          state=conversation?'complete':'blocked';
+          return conversation?{conversation,profile:goal.profile}:{reason:'Correction cancelled.'};
+        }finally{await call('goal-finish',{id,state});}
+      }
       const info=!brief.reason&&brief.intent==='change'?await operation({action:'repository',repository}):null;
       if(info&&(row.leadCheckpoint?.auto||info.checks?.some(path=>/^integration\.(test|spec)\.[cm]?js$/.test(path)))){
         const mapped=await operation({action:'auto-graph',repository,goal:input.text.trim(),recipient,excluded});

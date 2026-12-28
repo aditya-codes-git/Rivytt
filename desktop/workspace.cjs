@@ -37,6 +37,17 @@ module.exports = function workspace(services) {
     });
     serial = next.catch(() => {}); return next;
   };
+  // Reviews and decisions persist separately from the scheduler. Continue only the approved run.
+  async function continueBrowserRun(row){
+    if(!row.run?.browserProof)return;
+    const run=row.run;
+    for(let i=0;i<15;i++){
+      const state=await runtime(row,'');
+      if(row.run!==run||state.pausedAt!=null||state.cancelledAt!=null||state.git?.published||state.state!=='passed')return;
+      if(!state.coordinator){await runtime(row,'/control/start',{});return;}
+      await new Promise(resolve=>setTimeout(resolve,150));
+    }
+  }
   const chatKey=row=>(row.contextGrant?.hash||'none:'+String(row.contextRevision||0))+(row.threadEpoch?'#'+row.threadEpoch:'');
   function checkCorrection(row,origin){
     const profile=profiles()[origin.profile];
@@ -283,17 +294,29 @@ module.exports = function workspace(services) {
       row.turn={version:1,id:turn.id,profile:input.profile,accountName:recipient.name,provider:profile.provider||'codex',status:'waiting',stage:'Checking selected control',output:'buffered',continuity:'reconstructed',model:'Provider default'};
       notify(row.id);
       try{
-        const result=await dev(row,input,(session,active)=>require('./visual-fix.cjs').visualFix({
+        const repair=(session,active)=>require('./visual-fix.cjs').visualFix({
+          flow:auto?.flow,
           row,input,session,services,profile,recipient,signal:turn.controller.signal,replay:require('./dev-session.cjs').replay,
-          valid:()=>active()&&!turn.cancelled&&row.revision===revision&&row.contextRevision===scope&&!row.run&&!row.draft&&
-            profiles()[input.profile]===profile&&recipientFor(input.profile,profile).generation===recipient.generation
-        }));
+          valid:()=>{checkGoal?.();return active()&&!turn.cancelled&&row.revision===revision&&row.contextRevision===scope&&!row.run&&!row.draft&&
+            profiles()[input.profile]===profile&&recipientFor(input.profile,profile).generation===recipient.generation;}
+        });
+        if(auto?.flow&&(row.privateCopy||(await dev(row,{op:'status'})).ready))
+          throw Error('Use a fresh task for a browser repair against the project snapshot.');
+        const result=auto?.flow?await repair({},()=>!row.privateCopy):await dev(row,input,repair);
         if(!result)return false;
         row.draft={...result,hash:digest(result.file)};row.revision++;
-        const entry=conversations.message(row,'assistant','Visual correction passed the selected click test. Review the change before running independent checks.','plan');
+        if(auto?.flow)conversations.message(row,'user',auto.text,'plan');
+        const evidence=result.browserProof;
+        const describe=require('./browser-flow.cjs').summary;
+        const body=evidence?['**Browser check** · '+evidence.flow.steps.length+' steps',
+          'Before · '+describe(evidence.before),'After · '+describe(evidence.after),
+          'Review the correction before running independent checks.'].join('\n\n'):
+          'Visual correction passed the selected click test. Review the change before running independent checks.';
+        const entry=conversations.message(row,'assistant',body,'plan');
+        if(evidence)entry.browserChecked=true;
         entry.plan={base:result.base,plan:result.plan,intents:result.intents,questions:[]};
         entry.status='complete';entry.revision=row.revision;entry.accountName=recipient.name;
-        row.turn.status='complete';row.turn.stage='Visual correction verified';return true;
+        row.turn.status='complete';row.turn.stage='Visual correction verified';return auto?.flow?view(row):true;
       }finally{
         if(row.turn.status!=='complete'){row.turn.status='interrupted';row.turn.stage='Visual correction stopped. No changes applied.';}
         turns.delete(row.id);busy.delete(row.id);conversations.save();notify(row.id);
@@ -692,7 +715,7 @@ module.exports = function workspace(services) {
           ...(row.draft.folderDirectory && { folderDirectory: row.draft.folderDirectory }) };
         conversations.save();
         let run;
-        try { run = await effect(row,'submit-draft',()=>operation({ action: 'submit-draft', file: row.draft.file, directory: row.draft.directory })); }
+        try { run = await effect(row,'submit-draft',()=>operation({ action: 'submit-draft', file: row.draft.file, directory: row.draft.directory,browserCheck:row.draft.browserProof&&require('./browser-flow.cjs').digest(row.draft.browserProof) })); }
         catch (error) {
           let recovered;
           try { recovered = await operation({ action: 'run-info', path: row.pendingSubmission.path }); } catch { throw error; }
@@ -701,6 +724,7 @@ module.exports = function workspace(services) {
         }
         const remembered = runStore.remember('state', run.directory, row.title);
         row.run = { kind: 'state', path: run.directory, runId: run.runId, historyId: remembered.id };
+        if(row.draft.browserProof)row.run.browserProof=row.draft.browserProof;
         if (row.draft.browserApp) row.browserApp = true;
         if (row.draft.folderDirectory) row.folderRun = row.draft.folderDirectory;
         delete row.pendingSubmission;
@@ -713,14 +737,31 @@ module.exports = function workspace(services) {
       const publication = ['approve','reject'].includes(input.control);
       if ((publication || input.control === 'cancel') && !await services.confirm(publication ? 'Confirm private publication decision?' : 'Cancel unfinished work?',
         publication ? 'This applies only to the exact verified commit displayed. Your checkout is preserved.' : 'Unfinished work will be fenced. Accepted evidence remains available.')) return view(row);
+      if(input.control==='approve'&&(row.run?.browserProof||row.draft?.browserProof)){
+        const draft=row.draft,run=row.run;
+        if(!run||busy.has(row.id)||preparing.has(row.id))throw Error('Wait for the current operation.');
+        preparing.add(row.id);
+        try{
+          const browser=require('./browser-flow.cjs'),proof=run.browserProof||draft.browserProof;
+          const check=browser.digest(proof),commit=input.commit;
+          const bundle=await operation({action:'browser-candidate',path:run.path,commit,browserCheck:check});
+          await browser.verifyCommit(services,bundle,proof);
+          const file=join(run.path,'browser-'+commit+'.json');
+          const {writeNewJson}=await import('../src/git/state.ts');
+          if(!existsSync(file))writeNewJson(file,{check,commit});
+          if(row.run!==run||row.draft!==draft)throw Error('Task changed during browser verification.');
+        }finally{preparing.delete(row.id);}
+      }
       const control=()=>runtime(row,'/control/'+input.control,publication?{commit:input.commit}:{});
       if(publication)await effect(row,'publication-'+input.control,control);else await control();
+      if(input.control==='approve')await continueBrowserRun(row);
       conversations.message(row, 'system', { start: 'Execution requested.', pause: 'New tasks paused.', resume: 'Resume requested.', cancel: 'Cancellation requested.', approve: 'Exact-commit publication approval recorded.', reject: 'Publication rejected.' }[input.control], 'action');
       return view(row);
     }
     if (action === 'review') {
       if (!/^[a-zA-Z0-9_-]{1,64}$/.test(input.task)) throw new Error('Select a task');
       await runtime(row, '/review/' + input.task, input.receipt);
+      if(input.receipt.verdict==='approved')await continueBrowserRun(row);
       conversations.message(row, 'system', 'Independent review recorded for ' + input.task + '.', 'action'); return view(row);
     }
     throw new Error('Unknown workspace action');

@@ -47,7 +47,7 @@ export function gitSchedule(state: string, plan: GitPlan) {
   return { policy, policyFile, workspace: parsed.workspace, graph };
 }
 
-export function submitGit(stateInput: string, ownerInput: string, plan: GitPlan, draft?: Draft, repair?: RepairSource, expectedBase?: string) {
+export function submitGit(stateInput: string, ownerInput: string, plan: GitPlan, draft?: Draft, repair?: RepairSource, expectedBase?: string, browserCheck?: string) {
   const state = canonicalDestination(stateInput);
   const repository = realpathSync(resolve(ownerInput));
   if (!statSync(repository).isDirectory()) throw new InvalidInput('Repository must be a directory');
@@ -89,7 +89,7 @@ export function submitGit(stateInput: string, ownerInput: string, plan: GitPlan,
   const scheduler = new Journal(schedulerDb(state));
   try {
     const runId = scheduler.submit(graph, policy, policyFile, workspace, draft);
-    const run: GitRun = { version: 1, state, repository, sourceRef, base, git: gitExe, stamp,
+    const run: GitRun = { version: 1, ...(browserCheck && {browserCheck}), state, repository, sourceRef, base, git: gitExe, stamp,
       branch: `refs/heads/rivytt/${runId}`, runId, plan, ...(frozen && { frozen: frozen.pointer }), ...(repair && { repair }) };
     writeNewJson(join(state, 'run.json'), run);
     return { state: 'submitted', directory: state, runId, base, branch: run.branch, baseline: baselineEvidence.verdict };
@@ -134,6 +134,14 @@ export function decidePublication(run: GitRun, scheduler: Journal, journal: Inte
   }
   readEvidence(run.state, JSON.parse(gate.evidence));
   const binding = publication(run, gate);
+  if (action === 'approve' && run.browserCheck) {
+    const file = join(run.state, 'browser-' + commit + '.json');
+    assertOwnedPath(run.state, file);
+    let receipt;
+    try { receipt = readJson(file) as {check:string;commit:string}; }
+    catch { throw new InvalidInput('Replay the integrated browser check in the original desktop task first.'); }
+    if (receipt?.check !== run.browserCheck || receipt.commit !== commit) throw new InvalidInput('Browser evidence changed.');
+  }
   const decision = journal.decide(binding, action === 'approve' ? 'approved' : 'rejected', () =>
     git.readRef(run.branch) === null && git.sourceHead(run.repository) === run.base && scheduler.revision(run.runId).revision === binding.revision);
   return { action: 'publish_private_ref', ...binding, ...decision };

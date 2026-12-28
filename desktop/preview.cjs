@@ -73,7 +73,7 @@ async function previewApp(BrowserWindow,bundle,probe=false,attach,log=()=>{},api
     webPreferences:{partition:'rivytt-preview-'+randomUUID(),sandbox:true,contextIsolation:true,
       nodeIntegration:false,webviewTag:false,webSecurity:true,disableDialogs:true}});
   const contents=preview.webContents,session=contents.session;
-  const timer=setTimeout(()=>preview.destroy(),probe?9500:viewport?14000:900000);
+  const timer=setTimeout(()=>preview.destroy(),probe?9500:viewport?45000:900000);
   if(viewport){
     contents.setBackgroundThrottling(false);
     preview.setContentSize(viewport.width,viewport.height);

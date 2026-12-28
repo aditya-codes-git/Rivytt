@@ -7,7 +7,7 @@ import type { Draft } from '../planner/draft.ts';
 import type { EvidencePointer, RepairSource } from './quality.ts';
 import { InvalidInput } from '../contract.ts';
 
-export type GitRun = { version: 1; state: string; repository: string; sourceRef: string | null; base: string; git: string;
+export type GitRun = { version: 1; browserCheck?: string; state: string; repository: string; sourceRef: string | null; base: string; git: string;
   stamp: string; branch: string; runId: string; plan: GitPlan; revision?: number; frozen?: EvidencePointer; repair?: RepairSource };
 export type Step = { ordinal: number; task_id: string; before_oid: string; candidate: string; merged: string | null; conflict: string | null };
 export type Gate = { commit: string; verdict: 'passed' | 'failed'; evidence: string };
