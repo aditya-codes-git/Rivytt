@@ -1,0 +1,13 @@
+import {mkdirSync,writeFileSync,realpathSync} from 'node:fs';
+import {resolve,join} from 'node:path';
+import Conversations from '../desktop/conversations.cjs';
+const directory=resolve(process.argv[2]);
+const data=join(directory,'smoke-user-data'),project=join(directory,'safe-project');
+mkdirSync(data,{recursive:true});mkdirSync(project,{recursive:true});
+writeFileSync(join(project,'app.cjs'),'module.exports=42;\n');
+writeFileSync(join(project,'app.test.cjs'),"require('node:assert/strict').equal(require('./app.cjs'),42);\n");
+writeFileSync(join(project,'.env'),'RIVYTT_FIXTURE=excluded\n');
+const store=new Conversations(join(data,'conversations-v1.json'));
+const row=store.create(realpathSync(project));row.title='Local report fixture';store.save();
+writeFileSync(join(directory,'setup.json'),JSON.stringify({t9:true,id:row.id}));
+console.log(directory);

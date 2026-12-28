@@ -75,7 +75,7 @@ if(process.send&&import.meta.url===pathToFileURL(process.argv[1]).href){
  process.on('message',input=>{
   const {seq,op}=input;
   if(op==='retire')return broker.retire(input.sessionId);
-  if(op==='automation-test-tick'&&process.env.RIVYTT_DESKTOP_SMOKE&&process.env.RIVYTT_WORKSPACE_SMOKE==='1'){
+  if(op==='automation-test-tick'&&process.env.RIVYTT_AUTOMATION_TEST_CLOCK==='1'&&Number.isSafeInteger(input.now)){
     void runReport(input.now).then(()=>send({seq,value:true}),()=>send({seq,error:true}));return;
   }
 

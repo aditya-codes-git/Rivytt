@@ -111,14 +111,20 @@ test('Core restarts project interrupted and missed receipts without replay',()=>
  const due=core.apply({op:'automation-view',task}).schedules[0].next;
  const job=core.automations.claim(due);
  assert.equal(job.automation,id);
+ core.automations.apply({...draft,trigger:'check'},Date.now());
+ core.apply({op:'automation-event',project,event:randomUUID()});
  core.close();
  core=ledger(directory);
  try{
-   assert.equal(core.apply({op:'automation-view',task}).receipts[0].state,'interrupted');
-   assert.equal(core.apply({op:'goal-history',task})[0].state,'interrupted');
+   assert.deepEqual(core.apply({op:'automation-view',task}).receipts.map(row=>row.state),['missed','interrupted']);
+   assert.deepEqual(core.apply({op:'goal-history',task}).map(row=>row.state),['missed','interrupted']);
    assert.equal(core.automations.claim(due),undefined);
    assert.equal(core.apply({op:'inspect',task})[0].action,'automation-report');
+   core.apply({op:'automation-stop',stop:true});
  }finally{core.close();}
+ core=ledger(directory);
+ try{assert.equal(core.apply({op:'automation-view',task}).stopped,true);}
+ finally{core.close();}
 });
 
 test('the read-only tool reports counts with exclusions and rejects a changed project fingerprint',()=>{

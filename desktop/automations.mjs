@@ -37,9 +37,11 @@ export function automationStore(db,goalCommand,started=Date.now()){
       state TEXT NOT NULL, result TEXT, UNIQUE(automation,event)
     ) STRICT;
     UPDATE goals_v1 SET state=CASE
-      WHEN id IN (SELECT id FROM automation_receipts_v1 WHERE state='running') THEN 'interrupted'
+      WHEN EXISTS (SELECT 1 FROM automation_receipts_v1 r JOIN automations_v1 a ON a.id=r.automation
+        WHERE r.id=goals_v1.id AND a.task=goals_v1.task AND r.state='running') THEN 'interrupted'
       ELSE 'missed' END
-      WHERE id IN (SELECT id FROM automation_receipts_v1 WHERE state IN ('running','queued'));
+      WHERE EXISTS (SELECT 1 FROM automation_receipts_v1 r JOIN automations_v1 a ON a.id=r.automation
+        WHERE r.id=goals_v1.id AND a.task=goals_v1.task AND r.state IN ('running','queued'));
     UPDATE automation_receipts_v1 SET state='interrupted' WHERE state='running';
     UPDATE automation_receipts_v1 SET state='missed' WHERE state='queued';
   `);

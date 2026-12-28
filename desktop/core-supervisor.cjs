@@ -2,13 +2,14 @@ const {spawn}=require('node:child_process');
 const {join}=require('node:path');
 const {randomUUID,createHash}=require('node:crypto');
 
-module.exports=function supervise(node,directory,onCrash=()=>{}){
+module.exports=function supervise(node,directory,onCrash=()=>{},smokeClock=false){
   let child,closing=false,seq=0,exits=[],backoff;
   const pending=new Map(),hosts=new Map();
   function start(){
     if(closing||exits.length>=6)throw Error('Recovery paused after repeated Core exits. Restart Rivytt.');
     const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>
       /^(systemroot|windir|path|pathext|temp|tmp|home|userprofile|homedrive|homepath|appdata|localappdata|programfiles|programfiles\(x86\)|programdata|comspec|username|RIVYTT_CHECK_DOCKER|RIVYTT_VITE_STARTER|RIVYTT_HTTP_STARTER)$/i.test(key)));
+    if(smokeClock)env.RIVYTT_AUTOMATION_TEST_CLOCK='1';
     const current=spawn(node,[join(__dirname,'core.mjs'),directory],{windowsHide:true,env,stdio:['ignore','ignore','ignore','ipc']});
     child=current;
     current.on('message',msg=>{
