@@ -90,4 +90,3 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke})=>{
    await shot(window,'failure').catch(()=>{});process.exitCode=1;app.quit();
  }finally{dialog.showMessageBox=old;}
 };
-

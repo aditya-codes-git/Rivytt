@@ -18,4 +18,3 @@ const existing=store.create(project);existing.title='Multi-package fixture';
 const blank=store.create(empty);blank.title='Empty expense folder';store.save();
 writeFileSync(join(directory,'setup.json'),JSON.stringify({t10:true,blank:blank.id,existing:existing.id,project,empty}));
 console.log(directory);
-

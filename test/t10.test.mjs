@@ -103,4 +103,3 @@ test('offline module build, SQLite restart, isolated sessions, revision edits an
  await run('term-stop');
  assert.equal(await run('term-status'),null);
 });
-
