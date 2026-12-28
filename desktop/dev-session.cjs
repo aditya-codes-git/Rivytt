@@ -32,11 +32,23 @@ function development(services,captures){
      const {window}=current,before=current.digest;
      pending.add(id);
      try{
-       const image=await window.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true});
-       if(sessions.get(id)!==current||window.isDestroyed()||current.digest!==before||image.isEmpty()||
-         current.copy?.authorized&&!current.copy.authorized())return null;
-       const png=image.resize({width:560}).toPNG();
-       return png.length<=438000?{png:'data:image/png;base64,'+png.toString('base64'),revision:current.revision||before}:null;
+       const valid=()=>sessions.get(id)===current&&!window.isDestroyed()&&current.digest===before&&
+         (!current.copy?.authorized||current.copy.authorized());
+       for(let attempt=0;attempt<3&&valid();attempt++){
+         try{
+           const image=await window.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true});
+           if(!valid())return null;
+           if(!image.isEmpty()){
+             const png=image.resize({width:560}).toPNG();
+             return png.length<=438000?{png:'data:image/png;base64,'+png.toString('base64'),revision:current.revision||before}:null;
+           }
+         }catch(error){
+           if(!valid())return null;
+           if(!/display surface|capture|viz/i.test(error.message))throw error;
+         }
+         if(attempt<2)await new Promise(resolve=>setTimeout(resolve,140));
+       }
+       return null;
      }finally{pending.delete(id);}
    }
    if(op==='status')return view();

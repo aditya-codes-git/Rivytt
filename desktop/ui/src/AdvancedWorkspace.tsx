@@ -185,7 +185,7 @@ export function AdvancedWorkspace({task,profiles,items,working,onPreview,onRevie
        </div>
        <section className="advanced-preview" aria-label="Private preview frame"><h3>Private preview</h3>
          {preview&&<img src={preview.png} alt="Snapshot of the running private preview" width={560}/>}
-         {preview===null&&<p>Start a private preview in Browser, then capture a frame.</p>}
+         {preview===null&&<p>Start a private preview in Browser, then capture a frame. Keep its window open during capture.</p>}
          <div className="advanced-tools"><button data-advanced-focus="browser" onClick={onPreview}>Browser controls</button>
          <button disabled={!!busy} data-advanced-focus="frame" onClick={()=>void operate('Capturing preview…',frame)}>Capture frame</button></div>
        </section>
