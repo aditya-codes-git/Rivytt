@@ -12,7 +12,8 @@ let operationQuarantined=false;
 const acquire=require('./admission.cjs')();
 const passiveOperations=new Set(['repository','chat-capabilities','context-index','context-suggest','context-preview','context-citation','context-approve','context-execution-approve']);
 async function operation(message,options={}) {
-  const release=await acquire(message.repository||message.sessionId||'desktop',passiveOperations.has(message.action),options.signal);
+  const sourceStatus=message.action==='source-control'&&message.input?.command==='status';
+  const release=await acquire(message.repository||message.sessionId||'desktop',passiveOperations.has(message.action)||sourceStatus,options.signal);
   const started=performance.now(),stages=[];
   const persistent=['chat','chat-capabilities'].includes(message.action)&&Boolean(message.sessionId&&message.profile);
   const hostKey=persistent?createHash('sha256').update(JSON.stringify({session:message.sessionId,profile:message.profile})).digest('hex'):undefined;

@@ -26,6 +26,6 @@ store.message(row,'user','Keep the minimum expense inclusive.', 'text',requestId
 row.turn={id:requestId,profile:'fixture',accountName:'Fixture owner',status:'complete'};
 store.create(project).title='Unrelated task';
 store.save();
-writeFileSync(join(data,'profiles.json'),JSON.stringify({fixture:{provider:'codex',name:'Fixture owner',account:'test-only'}}));
+writeFileSync(join(data,'profiles.json'),JSON.stringify({fixture:{provider:'antigravity',name:'Fixture owner',account:'test-only'}}));
 writeFileSync(join(directory,'setup.json'),JSON.stringify({id:row.id,project,t7:{head:git('rev-parse','HEAD')}}));
 console.log(directory);
