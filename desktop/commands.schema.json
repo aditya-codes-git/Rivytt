@@ -1184,7 +1184,11 @@
           "push",
           "draft",
           "comment",
-          "merge"
+          "merge",
+          "rerun",
+          "watch",
+          "unwatch",
+          "route"
         ]
       },
       "repo": {
@@ -1203,6 +1207,14 @@
       "comment": {
         "type": "string",
         "maxLength": 1024
+      },
+      "criterion": {
+        "type": "string",
+        "maxLength": 240
+      },
+      "head": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{40}$"
       },
       "stamp": {
         "type": "string",

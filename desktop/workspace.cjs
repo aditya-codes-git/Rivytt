@@ -16,7 +16,7 @@ module.exports = function workspace(services) {
     if(receipt?.status!=='exited'||!receipt.head||receipt.head!==status.head||!receipt.paths)throw Error('Run a fresh local check on this clean commit first.');
     const rights=await operation({action:'check-review',repository:row.project,paths:receipt.paths,check:receipt.check,excluded:row.contextExcluded||[]});
     if(rights.digest!==receipt.digest||row.lastCheck!==receipt)throw Error('Check inputs changed. Run again.');
-  }});
+  }},services.githubApi);
   const dev=require('./dev-session.cjs').development(services,captures);
   const reviews=new Map(), checks=new Map();
   const busy = new Set();
@@ -26,6 +26,18 @@ module.exports = function workspace(services) {
   const lookups=new Map();
   const epoch=randomUUID(),viewSequences=new Map();
   const notify=id=>services.onChange?.(id);
+  async function githubLock(row,work,skip=false){
+    if(row.importedScheduler||row.localOnly||projectBusy.has(row.project)||busy.has(row.id)||checks.has(row.id)){
+      if(skip)return;
+      throw Error('GitHub unavailable for this task.');
+    }
+    if(skip)return work();
+    projectBusy.add(row.project);
+    try{return await work();}finally{projectBusy.delete(row.project);}
+  }
+  const watcher=require('./github-watch.cjs').watchService({services,read:github,locked:githubLock,notify,
+    owner:id=>id&&Object.hasOwn(profiles(),id)?recipientFor(id,profiles()[id]):undefined,interval:services.githubInterval});
+  watcher.start();
   let serial = Promise.resolve();
   const runtime = (row, action, payload) => {
     const next = serial.then(async () => {
@@ -70,7 +82,7 @@ module.exports = function workspace(services) {
     return { ...conversations.public(row),context,sourceEpoch:epoch,viewSequence:sequence, folderMode: Boolean(row.folderRun || row.projectKind === 'folder'), folderApplication, busy: busy.has(row.id) };
   };
   const goals=require('./goals.cjs').coordinator(services,recipientFor);
-  return async function handle(input,auto,checkGoal) {
+  async function handle(input,auto,checkGoal) {
     input = validateCommand(input);
     const { action } = input;
     if (action === 'list') return conversations.list();
@@ -273,15 +285,24 @@ module.exports = function workspace(services) {
     }
     if (action === 'snapshot') return runtime(row, '');
     if(action==='github'){
-      if(row.importedScheduler||row.localOnly||projectBusy.has(row.project)||busy.has(row.id)||checks.has(row.id))throw Error('GitHub unavailable for this task.');
-      projectBusy.add(row.project);
-      try{
-        const result=await github(row,input);
-        row.githubLink={repo:result.repo,branch:result.branch,issue:result.issue,head:result.head,owner:result.owner,ownerProfile:result.ownerProfile,
-          attention:result.state!=='merged'&&(result.checks==='failed'||result.blocked||!!result.review)};
-        conversations.save();notify(row.id);
+      if(input.op==='unwatch'){watcher.stop(row);return view(row);}
+      return githubLock(row,async()=>{
+        if(input.op==='route')return watcher.prepare(row,input);
+        const grant=row.githubWatch;
+        if(grant?.enabled&&(input.repo!==grant.repo||input.issue!==grant.issue||input.branch!==grant.branch))
+          throw Error('Stop the current watch before linking a different issue.');
+        const result=await github(row,input.op==='watch'?{...input,op:'read'}:input);
+        if(input.op==='watch'){
+          await watcher.enable(row,input,result);
+          return view(row);
+        }
+        if(!row.githubWatch?.enabled){
+          row.githubLink={repo:result.repo,branch:result.branch,issue:result.issue,head:result.head,owner:result.owner,ownerProfile:result.ownerProfile,
+            attention:result.state!=='merged'&&(result.checks==='failed'||result.blocked||result.feedback)};
+          conversations.save();notify(row.id);
+        }
         return result;
-      }finally{projectBusy.delete(row.project);}
+      });
     }
     if(action==='dev'&&input.op==='fix'){
       const profile=Object.hasOwn(profiles(),input.profile)?profiles()[input.profile]:undefined;
@@ -797,5 +818,7 @@ module.exports = function workspace(services) {
       conversations.message(row, 'system', 'Independent review recorded for ' + input.task + '.', 'action'); return view(row);
     }
     throw new Error('Unknown workspace action');
-  };
+  }
+  handle.closeGithub=watcher.close;
+  return handle;
 };

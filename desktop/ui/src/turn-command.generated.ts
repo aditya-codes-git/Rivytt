@@ -219,11 +219,13 @@ export type WorkspaceCommand = {
   "version": 1;
   "action": "github";
   "id": string;
-  "op": "read" | "push" | "draft" | "comment" | "merge";
+  "op": "read" | "push" | "draft" | "comment" | "merge" | "rerun" | "watch" | "unwatch" | "route";
   "repo"?: string;
   "issue"?: number;
   "branch"?: string;
   "comment"?: string;
+  "criterion"?: string;
+  "head"?: string;
   "stamp"?: string;
 } | {
   "version": 1;
