@@ -123,9 +123,11 @@ try{
  evidence.summary={controlP95Ms:p95(samples.flatMap(s=>s.controls)),largeP95Ms:p95(samples.flatMap(s=>s.discoveryMs===null?[]:[s.discoveryMs])),
    peakCoreGrowthBytes:Math.max(0,...samples.map(s=>s.coreBytes-evidence.baseline.coreBytes)),elapsedMs:Math.round(performance.now()-start)};
  assert.ok(evidence.summary.controlP95Ms<budgets.controlP95Ms,'Interaction proxy exceeded budget.');
+ assert.ok(evidence.summary.largeP95Ms!==null&&evidence.summary.largeP95Ms<budgets.largeDiscoveryMs,'Large repository discovery exceeded budget.');
  assert.ok(evidence.summary.peakCoreGrowthBytes<budgets.retainedCoreGrowthBytes,'Core memory growth exceeded budget.');
  for(const key of ['duplicateEffects','lostEdits','orphanLeases','leakedSecrets'])assert.equal(counters[key],0,key);
  if(full){
+   assert.ok(samples.every(sample=>Number.isSafeInteger(sample.coreBytes)&&sample.coreBytes>0),'Missing working set samples.');
    assert.ok(docker&&counters.recoveredLeases>0&&counters.coreCrashes>0&&counters.interrupted>1,'Full soak must exercise crash recovery and private leases.');
    assert.ok(evidence.samples.length>=100,'Insufficient soak observations.');
  }
