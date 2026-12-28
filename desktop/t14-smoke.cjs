@@ -132,6 +132,20 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,core})=>{
      await shot(theme);
    }
    steps.push('Exported redacted fault counts and checked the recovered workspace in both themes.');
+   if(setupSmoke.scanFixture){
+     stage='cancel large repository lookup';
+     await open('Large repository lookup');
+     await ev('document.querySelector(\'button[aria-label="Show inspector"]\')?.click();true');
+     await until(()=>ev('document.querySelector(\'[data-tabkey="Files"]\')?.getClientRects().length>0'));
+     await ev('document.querySelector(\'[data-tabkey="Files"]\').click();true');
+     await until(()=>ev('document.querySelector(".inventory-heading")&&document.body.innerText.includes("Cancel file lookup")'));
+     await click('Cancel file lookup');
+     await until(()=>ev('document.body.innerText.includes("File lookup cancelled")'));
+     await shot('lookup-cancelled');
+     await click('Refresh files');
+     await until(()=>ev('document.body.innerText.includes("10000 files")'));
+     steps.push('Cancelled the in-progress lookup, then refreshed and saw all 10,000 eligible files.');
+   }
    writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,steps,audits,stopMs},null,2));
  }catch(error){
    writeFileSync(smokeFile,JSON.stringify({passed:false,stage,error:error.stack,steps,audits},null,2));

@@ -27,6 +27,10 @@ writeFileSync(join(owner,'.env'),'TOKEN='+sentinel+'\n');
 writeFileSync(join(chat,'README.md'),'Offline release discussion fixture.\n');
 const store=new Conversations(join(data,'conversations-v1.json'));
 const workbench=store.create(owner),thread=store.create(chat);workbench.title='Private recovery workspace';thread.title='Interruptible fixture chat';store.save();
+const scanFixture=process.argv[3];
+if(scanFixture){
+ const scan=store.create(resolve(scanFixture));scan.title='Large repository lookup';store.save();
+}
 const providerCapture=join(directory,'provider-input');
 writeFileSync(join(data,'profiles.json'),JSON.stringify({fixture:{
  name:'Offline ChatGPT',provider:'codex',credentials:'file',home,plan:'plus',
@@ -50,4 +54,4 @@ try{
 }finally{journal.close();}
 createArchive(db,archive,'scheduler');
 writeFileSync(join(directory,'setup.json'),JSON.stringify({t14:true,workbench:workbench.id,thread:thread.id,owner,assets,archive,isolated,db,runId,
- sentinel,providerCapture,diagnostics:join(directory,'support.json'),axePath:resolve('node_modules/axe-core/axe.min.js')}));
+ sentinel,providerCapture,scanFixture:Boolean(scanFixture),diagnostics:join(directory,'support.json'),axePath:resolve('node_modules/axe-core/axe.min.js')}));
