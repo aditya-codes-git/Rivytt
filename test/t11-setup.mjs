@@ -8,7 +8,7 @@ import fixture from './t11-fixture.cjs';
 const directory=resolve(process.argv[2]),data=join(directory,'smoke-user-data');
 const t12=process.argv.includes('--t12');
 const live=process.argv.includes('--t15-live');
-if(live&&(t12||process.env.RIVYTT_T15_LIVE!=='5'))throw Error('T15 requires approval for up to five subscription calls.');
+if(live&&(t12||process.env.RIVYTT_T15_LIVE!=='6'))throw Error('T15 requires approval for up to six subscription calls.');
 mkdirSync(data,{recursive:true});
 const store=new Conversations(join(data,'conversations-v1.json'));
 const profiles={};
@@ -29,10 +29,19 @@ for(const [index,name] of (live?[]:['one','two']).entries()){
      [resolve('test/p03-provider.mjs'),worker,'--t11','--drop-once',...(index?['--second']:[])]}};
 }
 writeFileSync(join(data,'profiles.json'),JSON.stringify(profiles));
+const liveFiles={
+ 'login.cjs':'module.exports = role => false;\n',
+ 'analytics.cjs':'module.exports = values => 0;\n',
+ 'login.test.cjs':"require('node:test')('login',()=>{const a=require('node:assert/strict'),login=require('./login.cjs');a.equal(login('member'),true);a.equal(login('guest'),false);});\n",
+ 'analytics.test.cjs':"require('node:test')('analytics',()=>require('node:assert/strict').equal(require('./analytics.cjs')([2,5]),7));\n",
+ 'integration.test.cjs':"require('node:test')('dashboard',()=>{const login=require('./login.cjs'),analytics=require('./analytics.cjs');require('node:assert/strict').equal(analytics([2,5].filter(()=>login('member'))),7);});\n"
+};
 const tasks=[];
 for(const title of live?['ChatGPT dashboard','Antigravity dashboard','Mixed dashboard']:t12?['Capacity recovery dashboard','Cold Google dashboard']:['Mixed dashboard','Single account dashboard']){
  const path=join(directory,title);
- mkdirSync(path);fixture.setup(path);
+ mkdirSync(path);
+ if(live)for(const [name,source] of Object.entries(liveFiles))writeFileSync(join(path,name),source,{flag:'wx'});
+ else fixture.setup(path);
  if(live&&title==='ChatGPT dashboard'){
    const git=(...args)=>execFileSync('git',['-C',path,...args],{stdio:'ignore'});
    git('init');git('add','.');
@@ -41,5 +50,5 @@ for(const title of live?['ChatGPT dashboard','Antigravity dashboard','Mixed dash
  const row=store.create(path);row.title=title;tasks.push({id:row.id,title,path});
 }
 store.save();
-const goal=live?'Fix login to allow only member and set its metric to events; fix analytics to sum values and set METRIC to events.':fixture.goal;
-writeFileSync(join(directory,'setup.json'),JSON.stringify({t11:true,t12,t15Live:live,tasks,goal,capture:join(directory,'worker'),accepted:fixture.accepted,files:fixture.files}));
+const goal=live?'Fix login.cjs. Export a function that returns true only for the string member; fix analytics.cjs. Export a function that returns the sum of its numeric input array.':fixture.goal;
+writeFileSync(join(directory,'setup.json'),JSON.stringify({t11:true,t12,t15Live:live,tasks,goal,capture:join(directory,'worker'),accepted:fixture.accepted,files:live?liveFiles:fixture.files}));

@@ -11,7 +11,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
  const live=setupSmoke.t15Live;
  const liveRuns=[];
  let reserved=0;
- if(live&&process.env.RIVYTT_T15_LIVE!=='5')throw Error('T15 live budget missing.');
+ if(live&&process.env.RIVYTT_T15_LIVE!=='6')throw Error('T15 live budget missing.');
  const ev=code=>wc.executeJavaScript(code,true);
  const pause=dialog.showMessageBox;
  dialog.showMessageBox=async(_window,options)=>{
@@ -19,12 +19,11 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    if(live){
      const run=liveRuns.at(-1);
      if(!run||!options.detail?.startsWith(run.path+'\n'))return {response:options.cancelId};
-     const owners=[...options.detail.matchAll(/^(?:login\.cjs|analytics\.py) · .+ \((one|two)\) · /gm)].map(match=>match[1]);
-     const cost=run.profile==='mixed'?3:1;
-     const permitted=cost===3?options.message==='Approve private assignments once?'&&owners.sort().join(',')==='one,two':
-       /^Allow ask with .+\?$/.test(options.message)&&options.detail.includes('\nNo project files.');
-     if(!permitted||reserved+cost>5)return {response:options.cancelId};
-     reserved+=cost;
+     const owners=[...options.detail.matchAll(/^(?:login|analytics)\.cjs · .+ \((one|two)\) · /gm)].map(match=>match[1]).sort().join(',');
+     const expected={codex:'one,one',antigravity:'two,two',mixed:'one,two'}[run.profile];
+     if(options.message!=='Approve private assignments once?'||owners!==expected||
+        !options.detail.includes('2 initial requests')||options.detail.includes('repair request')||reserved+2>6)return {response:options.cancelId};
+     reserved+=2;
    }else details.push(options.detail);
    return {response:0};
  };
@@ -57,24 +56,20 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
        const run={profile,path:task.path,status:'running'};
        liveRuns.push(run);
        await open(task);
-       const start=performance.now(),prior=reserved;
-       const reply=await call(task.id,'goal-submit',{text:mixed?goal:'Tell me which Gregorian years are leap years among 1900, 2000, 2023 and 2024. Reply with only comma-separated years.',
-         requestId:randomUUID(),...(!mixed&&{pin:index===0?'one':'two'})});
+       const start=performance.now();
+       const reply=await call(task.id,'goal-submit',{text:goal,requestId:randomUUID(),...(!mixed&&{pin:index===0?'one':'two'})});
        run.elapsedMs=Math.round(performance.now()-start);
        const receipt=(await call(task.id,'goal-history',{}))[0];
        const workers=receipt?.steps?.filter(step=>['worker','repair-worker'].includes(step.kind))||[];
-       run.calls=mixed?workers.length:reserved-prior;
+       run.calls=workers.length;
        const message=reply.conversation?.messages.at(-1)?.text||reply.reason||'';
-       const verified=mixed?row(task).draft:reply.conversation?.messages.at(-1)?.provider===profile&&message.trim().replace(/[\s.]/g,'')==='2000,2024';
-       run.status=receipt?.state==='complete'&&verified?'verified':/capacity|quota|rate.limit/i.test(message)?'capacity':'blocked';
+       run.status=receipt?.state==='complete'&&row(task).draft?'verified':/capacity|quota|rate.limit/i.test(message)?'capacity':'blocked';
        run.steps=workers.map(({kind,outcome})=>({kind,status:outcome.status,ms:outcome.adapterMs,bytes:outcome.requestBytes}));
        for(const [path,text] of Object.entries(files))assert.equal(readFileSync(join(task.path,path),'utf8'),text);
        if(run.status!=='verified')break;
-       if(mixed){
-         assert.deepEqual(Object.keys(compare(task)).sort(),Object.keys(accepted).sort());
-         await wait('document.querySelector("#main-tab-Changes")?.innerText.includes("2")',20);
-         await ev('document.querySelector("#main-tab-Changes").click();true');
-       }else await wait('document.querySelector(".message.assistant")?.textContent.includes("2024")',20);
+       assert.deepEqual(Object.keys(compare(task)).sort(),['analytics.cjs','login.cjs']);
+       await wait('document.querySelector("#main-tab-Changes")?.innerText.includes("2")',20);
+       await ev('document.querySelector("#main-tab-Changes").click();true');
        await shot(profile+'-verified');
      }
      assert.equal(liveRuns.filter(run=>run.status==='verified').length,3,'Live qualification blocked or incomplete.');
