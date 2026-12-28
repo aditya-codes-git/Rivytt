@@ -33,6 +33,7 @@ const overlayInspector = window.matchMedia('(max-width: 1240px)');
 document.documentElement.dataset.theme=localStorage.getItem('rivytt-theme')==='light'?'light':'dark';
 import {AutoGoal,ProjectPermission,goalCall,type Submission} from './AutoGoal';
 import {DevPreview} from './DevPreview';
+const AdvancedWorkspace=React.lazy(()=>import('./AdvancedWorkspace').then(m=>({default:m.AdvancedWorkspace})));
 const TaskTerminal=React.lazy(()=>import('./TaskTerminal').then(m=>({default:m.TaskTerminal})));
 const turnCall = <T,>(command:TurnCommand) => api.workspace(command) as Promise<T>;
 const contextCall = <T,>(command:ContextCommand) => api.workspace(command) as Promise<T>;
@@ -99,7 +100,7 @@ function App() {
   const [formatted,setFormatted]=useState(localStorage.getItem('rivytt-formatted')!=='off');
   const [rangeContext,setRangeContext]=useState(localStorage.getItem('rivytt-range-context')!=='off');
   const [sendState,setSendState]=useState('');
-  const [centerView,setCenterView]=useState<'Chat'|'Changes'|'Checks'|'Board'>('Chat'),[taskQuery,setTaskQuery]=useState('');
+  const [centerView,setCenterView]=useState<'Chat'|'Changes'|'Checks'|'Board'|'Workspace'>('Chat'),[taskQuery,setTaskQuery]=useState('');
   const history=useRef<{ids:string[];at:number}>({ids:[],at:-1}),historyBusy=useRef(false);const [,refreshHistory]=useState(0);
   const [capture,setCapture]=useState<{id:string;png:string}|null>(null);
   const [palette,setPalette]=useState(false);
@@ -178,7 +179,7 @@ function App() {
     if(taskLoad.current!==version)return;
     let saved:Record<string,unknown>={};
     try{saved=JSON.parse(localStorage.getItem('rivytt-workspace:'+id)||'{}')||{};}catch{/* Fall back to defaults. */}
-    const center=saved.center==='Changes'||saved.center==='Checks'?saved.center:'Chat';
+    const center=saved.center==='Changes'||saved.center==='Checks'||saved.center==='Workspace'&&!current.importedScheduler?saved.center:'Chat';
     const restoredTab=typeof saved.tab==='string'?saved.tab:localStorage.getItem('rivytt-pane:'+id)||'Summary';
     if(record&&history.current.ids[history.current.at]!==id){
       history.current={ids:[...history.current.ids.slice(0,history.current.at+1),id],at:history.current.at+1};
@@ -209,7 +210,7 @@ function App() {
     }
     const target=saved.focus==='inspector'&&saved.inspector&&!overlayInspector.matches?'#workspace-inspector [role=tab][aria-selected=true]':
       center==='Changes'?'#changes-heading':center==='Checks'?'#checks-heading':saved.focus==='tab'?'#main-tab-Chat':'#composer';
-    if(restoreFocus)focusView(id,version,target);
+    if(restoreFocus&&center!=='Workspace')focusView(id,version,target);
   }
   useEffect(()=>{
     const id=conversation?.id;
@@ -218,7 +219,22 @@ function App() {
     document.addEventListener('visibilitychange',persist);
     return()=>document.removeEventListener('visibilitychange',persist);
   },[conversation?.id,centerView,tab,inspector,navigationWidth,detailsWidth,openDiffs]);
-  useEffect(()=>{void job('Opening workspace…',async()=>{await refreshList();const accounts=await api.profiles();setProfiles(accounts);if(accounts.length===1)setProfile(accounts[0].id);});},[]);
+  useEffect(()=>{void job('Opening workspace…',async()=>{
+    await refreshList();
+    const accounts=await api.profiles();setProfiles(accounts);if(accounts.length===1)setProfile(accounts[0].id);
+    const resume=localStorage.getItem('rivytt-resume-workspace');
+    if(resume){
+      try{await load(resume);}
+      catch{localStorage.removeItem('rivytt-resume-workspace');}
+    }
+  });},[]);
+  useEffect(()=>{
+    if(!conversation||selected.current!==conversation.id)return;
+    if(centerView==='Workspace'){
+      localStorage.setItem('rivytt-resume-workspace',conversation.id);
+      rememberView(conversation.id);
+    }else localStorage.removeItem('rivytt-resume-workspace');
+  },[conversation?.id,centerView,tab,inspector,navigationWidth,detailsWidth]);
   useEffect(()=>{
     const watcher=watchTranscript(()=>selected.current,(id,cursor)=>call('transcript-sync',{id,cursor}),current=>{
       const trace=activeTiming.current;
@@ -365,7 +381,11 @@ function App() {
       finally{const current=await call<Conversation>('get',{id});if(selected.current===id)setConversation(current);}});}
   async function moveHistory(direction:number){if(historyBusy.current||loading||conversation?.busy||sourceWorking)return;const next=history.current.at+direction,id=history.current.ids[next];if(!id)return;historyBusy.current=true;history.current.at=next;refreshHistory(value=>value+1);try{await job('Opening task…',()=>load(id,false));}finally{historyBusy.current=false;}}
   async function openLocalFile(path:string){if(!conversation)return;const id=conversation.id,request=++fileRequest.current;setFileReading(true);try{const value=await contextCall<ContextRange>({version:1,action:'context-preview',id,requestId:crypto.randomUUID(),range:{path,startLine:1}});if(selected.current===id&&request===fileRequest.current)setFilePreview(value);}catch(error){if(selected.current===id&&request===fileRequest.current)setNotice(cleanError(error));}finally{if(request===fileRequest.current)setFileReading(false);}}
-  function openCenter(view:'Chat'|'Changes'|'Checks'|'Board'){if(centerView==='Chat')chatScroll.current=scroller.current?.scrollTop||0;setCenterView(view);}
+  function openCenter(view:'Chat'|'Changes'|'Checks'|'Board'|'Workspace'){
+    if(centerView==='Chat')chatScroll.current=scroller.current?.scrollTop||0;
+    if(view==='Workspace'&&centerView!==view)setInspector(false);
+    setCenterView(view);
+  }
   function openPanel(name:string){if(conversation&&['Summary','Browser','Files','Terminal'].includes(name))localStorage.setItem('rivytt-pane:'+conversation.id,name);setTab(name);setInspector(true);setNavigationOpen(false);if(compact)setSidebarView('projects');}
   function closeDetails(){
     setInspector(false);
@@ -406,10 +426,10 @@ function App() {
   useEffect(()=>{
     const navigate=(event:KeyboardEvent)=>{
       if(!event.altKey||event.ctrlKey||event.metaKey||document.querySelector('dialog[open]')||working)return;
-      const view=({1:'Chat',2:'Changes',3:'Checks',4:'Board'} as const)[event.key as '1'|'2'|'3'|'4'];
-      if(!view||!conversation)return;
+      const view=({1:'Chat',2:'Changes',3:'Checks',4:'Board',5:'Workspace'} as const)[event.key as '1'|'2'|'3'|'4'|'5'];
+      if(!view||!conversation||view==='Workspace'&&conversation.importedScheduler)return;
       event.preventDefault();openCenter(view);
-      requestAnimationFrame(()=>document.querySelector<HTMLElement>(view==='Board'?'#board-search':view==='Checks'?'#checks-heading':view==='Chat'?'#composer':'#changes-heading')?.focus());
+      requestAnimationFrame(()=>document.querySelector<HTMLElement>(view==='Workspace'?'#advanced-heading':view==='Board'?'#board-search':view==='Checks'?'#checks-heading':view==='Chat'?'#composer':'#changes-heading')?.focus());
     };
     window.addEventListener('keydown',navigate);return ()=>window.removeEventListener('keydown',navigate);
   },[working,conversation?.id,centerView]);
@@ -518,7 +538,21 @@ function App() {
     {((compact&&navigationOpen)||(inspector&&centerView!=='Board'))&&<div className="workspace-scrim" aria-hidden="true" onClick={()=>{setNavigationOpen(false);if(inspector)closeDetails();}}/>}
     <main className="conversation-panel" aria-label="Agent conversation" aria-busy={Boolean(loading)}>
       <header className="conversation-head"><div className="task-breadcrumb"><Button className="project-picker" icon="folder" onClick={()=>void newTask()} disabled={working}>{conversation?.name||'Choose project'}</Button><span className="breadcrumb-divider">/</span><h1 title={conversation?.title}>{centerView==='Board'?'Task board':conversation?.title||'Your workspace'}</h1>{repo?.branch&&<span className="branch-label" title={repo.branch}><Icon name="branches" size={14}/>{repo.branch.replace(/^refs\/heads\//,'')}</span>}</div>{conversation&&!conversation.importedScheduler&&<Button onClick={()=>setQueueOpen(true)}>{conversation.busy&&latest?.delivery?'Queue correction':'Queue'}{conversation.queue?.length?' ('+conversation.queue.length+')':''}</Button>}<Button className="board-toggle" icon="board"  aria-pressed={centerView==='Board'} onClick={()=>{if(centerView==='Chat')chatScroll.current=scroller.current?.scrollTop||0;setCenterView(view=>view==='Board'?'Chat':'Board');}}>Board</Button></header>
-      <div className="main-tabs" hidden={centerView==='Board'} role="tablist" aria-label="Task views">{(['Chat','Changes','Checks'] as const).map(name=><button key={name} id={'main-tab-'+name} data-main-tab={name} role="tab" aria-controls={'main-panel-'+name} aria-selected={centerView===name} tabIndex={centerView===name||(centerView==='Board'&&name==='Chat')?0:-1} onClick={()=>openCenter(name)} onKeyDown={event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const names=['Chat','Changes','Checks'] as const,index=names.indexOf(name),next=event.key==='Home'?0:event.key==='End'?2:(index+(event.key==='ArrowRight'?1:2))%3;openCenter(names[next]);document.querySelector<HTMLButtonElement>('[data-main-tab='+names[next]+']')?.focus();}}><Icon name={name==='Chat'?'chat':name==='Changes'?'branches':'check'} size={16}/>{name}{name==='Changes'&&plannedFiles(conversation).length>0&&<span className="tab-count">{plannedFiles(conversation).length}</span>}</button>)}</div>
+      <div className="main-tabs" hidden={centerView==='Board'} role="tablist" aria-label="Task views">{(['Chat','Changes','Checks',...(conversation&&!conversation.importedScheduler?['Workspace']:[])] as const).map(value=>{
+        const name=value as 'Chat'|'Changes'|'Checks'|'Workspace';
+        return <button key={name} id={'main-tab-'+name} data-main-tab={name} role="tab" aria-controls={'main-panel-'+name}
+          aria-selected={centerView===name} tabIndex={centerView===name||(centerView==='Board'&&name==='Chat')?0:-1} onClick={()=>openCenter(name)}
+          onKeyDown={event=>{
+            if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+            event.preventDefault();
+            const tabs=[...event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>('[role=tab]')];
+            const i=tabs.indexOf(event.currentTarget),next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(i+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+            tabs[next].click();tabs[next].focus();
+          }}>
+          <Icon name={name==='Chat'?'chat':name==='Changes'?'branches':name==='Checks'?'check':'panel'} size={16}/>{name}
+          {name==='Changes'&&plannedFiles(conversation).length>0&&<span className="tab-count">{plannedFiles(conversation).length}</span>}
+        </button>;
+      })}</div>
       {notice&&<div className={`notice ${/^(Context approved|Suggested context|Backup saved|Exported to)/.test(notice)?'':'error'}`} role={/^(Context approved|Suggested context|Backup saved|Exported to)/.test(notice)?'status':'alert'}><Icon name={/^(Context approved|Suggested context|Backup saved|Exported to)/.test(notice)?'check':'warning'}/>{notice}<Button className="icon-only" icon="close" aria-label="Dismiss notice" onClick={()=>setNotice('')}/></div>}
       <div className="message-scroll" id="main-panel-Chat" hidden={centerView!=='Chat'} role="tabpanel" aria-labelledby="main-tab-Chat" aria-live="polite" aria-relevant="additions" ref={scroller} onScroll={()=>{if(centerView!=='Chat')return;const node=scroller.current!;chatScroll.current=node.scrollTop;nearBottom.current=node.scrollHeight-node.scrollTop-node.clientHeight<100;if(nearBottom.current)setActivity(false);}}>
         {!conversation&&<section className="welcome"><img src="./rivytt-glass.png" alt="Rivytt glass mark"/><h2>What should we build?</h2><p>Start a task in any project folder. Discuss the change, approve a focused plan, and review the verified result.</p><Button className="primary" icon="folder" onClick={()=>void newTask()} disabled={working}>Choose a project</Button><div className="welcome-points"><span><Icon name="agent"/>Google or ChatGPT login</span><span><Icon name="branches"/>Isolated execution</span><span><Icon name="check"/>Explicit approvals</span></div></section>}
@@ -559,6 +593,17 @@ function App() {
         {(loading||sendState||conversation?.busy)&&<div className="working-note" role="status"><span className="activity-marker"/>{conversation?.busy?conversation.turn?.stage||loading:sendState||loading}</div>}
       </div>
       <section className="center-detail" id="main-panel-Changes" role="tabpanel" aria-labelledby="main-tab-Changes" hidden={centerView!=='Changes'}>{changesPanel}</section>
+      {conversation&&!conversation.importedScheduler&&
+        <section className="center-detail advanced-center" id="main-panel-Workspace" hidden={centerView!=='Workspace'} role="tabpanel" aria-labelledby="main-tab-Workspace">
+          {centerView==='Workspace'&&<React.Suspense fallback={<p role="status">Opening advanced workspace…</p>}>
+            <AdvancedWorkspace key={conversation.id} task={conversation} profiles={profiles} items={boardItems} working={working}
+              packets={run?.git?run.tasks.filter(item=>item.state==='passed').slice(0,12).map(item=>item.id):[]}
+              onPacket={id=>void openReview(id)}
+              onPreview={()=>openPanel('Browser')}
+              onReview={id=>void job('Opening review…',async()=>{if(id!==conversation.id)await load(id,true,false);openCenter('Changes');requestAnimationFrame(()=>document.getElementById('changes-heading')?.focus());})}
+              onChat={id=>void job('Opening discussion…',async()=>{if(id!==conversation.id)await load(id,true,false);openCenter('Chat');requestAnimationFrame(()=>document.getElementById('composer')?.focus());})}/>
+          </React.Suspense>}
+        </section>}
       <section className="center-detail" id="main-panel-Checks" role="tabpanel" aria-labelledby="main-tab-Checks" hidden={centerView!=='Checks'}>{checksPanel}</section>
       {centerView==='Board'&&<TaskBoard items={boardItems} current={conversation?.id} disabled={working} onOpen={id=>void job('Opening task…',()=>openBlocker(id))}/>}
       {activity&&centerView==='Chat'&&<Button className="new-activity" onClick={()=>{nearBottom.current=true;scroller.current?.scrollTo({top:scroller.current.scrollHeight});setActivity(false);}}>New activity</Button>}
@@ -666,7 +711,7 @@ function App() {
             'Task options':()=>{setPalette(false);openCenter('Chat');setOptionsTask(conversation!.id);requestAnimationFrame(()=>document.querySelector<HTMLElement>('.task-options')?.focus());}}:{}),
           'Task board':()=>{setPalette(false);openCenter('Board');},
           'Accounts':()=>{setPalette(false);setModal('accounts');},
-          ...(conversation&&!conversation.importedScheduler?{'Automations':()=>{setPalette(false);setModal('automations');}}:{}),
+          ...(conversation&&!conversation.importedScheduler?{'Advanced workspace':()=>{setPalette(false);openCenter('Workspace');},'Automations':()=>{setPalette(false);setModal('automations');}}:{}),
           'Settings':()=>{setPalette(false);setModal('settings');},
           ...(conversation?Object.fromEntries(['Files','Browser','Terminal','Context','Agents','Plan'].map(name=>[name,()=>{setPalette(false);openCenter('Chat');openPanel(name); }])):{})
         }}/>

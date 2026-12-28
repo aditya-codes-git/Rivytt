@@ -1,0 +1,27 @@
+.center-detail.advanced-center{padding:0;min-height:0}
+.advanced-workspace{container-type:inline-size;min-width:0;padding:16px 20px 24px;height:100%;overflow:auto}
+.advanced-head,.advanced-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+.advanced-head{justify-content:space-between;margin-bottom:12px}
+.advanced-tabs{display:flex;flex-wrap:wrap;gap:5px;padding:4px 0;margin-bottom:10px;border-bottom:1px solid var(--line)}
+.advanced-tabs button{min-width:0;overflow-wrap:anywhere;text-align:left;background:transparent;border-color:transparent}
+.advanced-tabs button[aria-selected=true]{background:var(--raised);border-color:var(--line)}
+.advanced-tools{margin:8px 0}
+.advanced-tools label{margin:0;min-width:120px}
+.advanced-comparison{display:grid;grid-template-columns:minmax(0,2fr) minmax(205px,1fr);gap:12px}
+.advanced-diffs{display:grid;grid-template-columns:minmax(0,var(--compare-left,1fr)) minmax(0,var(--compare-right,1fr));align-items:start;gap:10px}
+.advanced-diffs:not(:has(.advanced-worker:nth-child(2))){grid-template-columns:minmax(0,1fr)}
+.advanced-worker,.advanced-preview{min-width:0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.advanced-preview h3,.advanced-worker label{margin-top:0}
+.advanced-preview img{display:block;max-width:100%;height:auto;border-radius:8px;border:1px solid var(--line)}
+.advanced-worker pre{max-height:156px}
+.advanced-transcript{max-height:240px;overflow:auto;overflow-wrap:anywhere;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--field)}
+.advanced-transcript p{white-space:pre-wrap}
+.advanced-list{list-style:none;padding:0;max-height:240px;overflow:auto}
+.advanced-list li{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.advanced-artifact{max-height:300px}
+@container (max-width:645px){.advanced-comparison{grid-template-columns:1fr}}
+@container (max-width:415px){.advanced-diffs{grid-template-columns:1fr}}
+.advanced-layout[data-docked=true]{display:grid;gap:12px;align-items:start;grid-template-columns:minmax(0,1fr) minmax(245px,.48fr)}
+.advanced-discussion{min-width:0}
+.advanced-layout[data-docked=true] .advanced-discussion{border:1px solid var(--line);border-radius:12px;padding:10px}
+@container (max-width:850px){.advanced-layout[data-docked=true]{grid-template-columns:1fr}}
