@@ -56,6 +56,8 @@ async function captureElement(contents,x,y){
   if(!Number.isInteger(x)||!Number.isInteger(y))throw Error('Invalid point');
   const rect=await contents.executeJavaScriptInIsolatedWorld(101,[{code:
     '(()=>{const e=document.elementFromPoint('+x+','+y+');if(!e)return null;'+
+    'const sensitive="input[type=password],input[type=file],[autocomplete*=password],[autocomplete*=cc-],[autocomplete=one-time-code]";'+
+    'if(e.matches(sensitive)||e.querySelector(sensitive))return null;'+
     'const r=e.getBoundingClientRect(),x=Math.max(0,Math.floor(r.left)),y=Math.max(0,Math.floor(r.top));'+
     'return {x,y,width:Math.min(innerWidth,Math.ceil(r.right))-x,height:Math.min(innerHeight,Math.ceil(r.bottom))-y}})()'}]);
   if(!rect||rect.width<1||rect.height<1||rect.width*rect.height>4000000)throw Error('Select a smaller visible element.');
@@ -79,7 +81,14 @@ async function previewApp(BrowserWindow,bundle,probe=false,attach,log=()=>{},api
     preview.setContentSize(viewport.width,viewport.height);
   }
   let generation=0;
-  contents.on('did-start-navigation',()=>generation++);
+  let attached=false;
+  const invalidate=()=>{
+    generation++;
+    if(attached){attached=false;attach?.(null,null);}
+  };
+  contents.on('did-start-navigation',invalidate);
+  contents.on('did-navigate-in-page',invalidate);
+  contents.on('will-navigate',invalidate);
   preview.once('closed',()=>{
     clearTimeout(timer);access.revoke();
     session.protocol.unhandle(scheme);
@@ -87,20 +96,25 @@ async function previewApp(BrowserWindow,bundle,probe=false,attach,log=()=>{},api
   });
   try{
     preview.setMenuBarVisibility(false);
-    contents.on('console-message',event=>log('Browser '+(event.level||'message')));
+    contents.on('console-message',event=>{
+      const kind=/^(?:Uncaught )?(TypeError|ReferenceError|SyntaxError|RangeError)\b/.exec(event.message)?.[1];
+      const line=Number.isSafeInteger(event.lineNumber)&&event.lineNumber>0&&event.lineNumber<=9999?event.lineNumber:null;
+      log('Browser '+(event.level||'message'),viewport?(kind||'console')+(line?' line '+line:''):undefined);
+    });
     contents.on('render-process-gone',()=>{if(!preview.isDestroyed())preview.destroy();});
     if(!probe&&attach)contents.on('context-menu',(_event,{x,y})=>{
-      const {Menu,dialog}=require('electron');
+      const {Menu,dialog}=require('electron'),opened=generation;
       Menu.buildFromTemplate([{label:'Attach element to this task locally',click:async()=>{
         try{
           if(!access.allowed(contents.getURL()))throw Error('Preview expired.');
+          if(opened!==generation)return;
           const captured=generation;
           const png=await captureElement(contents,x,y);
           if(!access.allowed(contents.getURL()))return;
           const target=await contents.executeJavaScriptInIsolatedWorld(101,[{code:
             '(()=>{const el=document.elementFromPoint('+x+','+y+')?.closest("button,input,a,select,[role=button]");return el?{tag:el.localName,index:[...document.querySelectorAll(el.localName)].indexOf(el)}:null})()'}]);
           if(generation!==captured||!access.allowed(contents.getURL()))return;
-          attach(png,target);preview.setTitle('Attached locally · Open Browser in Rivytt');
+          attached=true;attach(png,target);preview.setTitle('Attached locally · Open Browser in Rivytt');
         }catch{if(!preview.isDestroyed())void dialog.showMessageBox(preview,{message:'Could not capture this element. Select a smaller visible element.'});}
       }}]).popup({window:preview});
     });
@@ -116,7 +130,7 @@ async function previewApp(BrowserWindow,bundle,probe=false,attach,log=()=>{},api
     contents.on('will-redirect',event=>event.preventDefault());
     await preview.loadURL(access.url);
     if(!probe){
-      preview.replaceAssets=async next=>{access.replace(next);await preview.loadURL(access.url);};
+      preview.replaceAssets=async next=>{invalidate();access.replace(next);await preview.loadURL(access.url);};
       return preview;
     }
     if(probe){

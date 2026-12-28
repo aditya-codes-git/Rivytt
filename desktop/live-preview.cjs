@@ -29,6 +29,8 @@ async function startLive(services,row,files,attach,changed,copy){
    try{
      const result=await command('term-dev-read');
      if(closed)return;
+     if(entry.observed&&entry.observed!==result.revision){entry.target=undefined;changed();}
+     entry.observed=result.revision;
      entry.revision=result.revision;entry.output=result.logs;entry.ready=!!result.bundle;
      if(!result.bundle)return;
      const digest=hash(result.bundle);

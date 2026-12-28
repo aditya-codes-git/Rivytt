@@ -19,3 +19,19 @@ test('Auto browser steps stay bounded, literal and distinct from instructions',(
 test('cancel before first probe creates no preview',async()=>{
  await assert.rejects(diagnose({previewApp:()=>assert.fail()}, {},compile(goal),AbortSignal.abort()),/abort/i);
 });
+
+test('short goals target one control and leave backend requests alone',()=>{
+ assert.deepEqual(compile('Fix mobile checkout'),{target:'checkout'});
+ assert.equal(compile('Fix checkout service'),undefined);
+ assert.throws(()=>compile('Fix login button'),/credential/);
+});
+test('a server asset mismatch releases the private runtime',async()=>{
+ const {render}=await import('../desktop/browser-profile.cjs');
+ const calls=[];
+ const core={execute:async ({action})=>{
+   calls.push(action);
+   return {key:'lease',bundle:{'app.js':'different'}};
+ }};
+ await assert.rejects(render({core},'server',{'app.js':'approved'}),/differ/);
+ assert.deepEqual(calls,['term-open','term-dev-start','term-dev-read','term-stop']);
+});

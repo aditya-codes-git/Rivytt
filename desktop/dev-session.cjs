@@ -71,7 +71,7 @@ function development(services,captures){
        let entry;
        entry=await require('./live-preview.cjs').startLive(services,row,files,(png,target)=>{
          if(!entry||sessions.get(id)!==entry)return;
-         entry.target=target;captures.set(id,png);services.onChange?.(id);
+         entry.target=target;if(png)captures.set(id,png);else captures.delete(id);services.onChange?.(id);
        },()=>{captures.delete(id);services.onChange?.(id);},copy);
        entry.instance=randomUUID();
        sessions.set(id,entry);
@@ -111,7 +111,7 @@ function development(services,captures){
      const entry={digest,bundle,logs:[],log(line){this.logs=[...this.logs.slice(-11),line];}};
      const window=await services.previewApp(bundle,(png,target)=>{
        if(sessions.get(id)!==entry)return;
-       entry.target=target;captures.set(id,png);services.onChange?.(id);
+       entry.target=target;if(png)captures.set(id,png);else captures.delete(id);services.onChange?.(id);
      },line=>entry.log(line));
      entry.window=window;sessions.set(id,entry);entry.log('Ready · 3 private assets');
      window.once('closed',()=>{if(sessions.get(id)===entry){sessions.delete(id);captures.delete(id);services.onChange?.(id);}});

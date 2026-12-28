@@ -79,9 +79,12 @@ async function diagnose(services,bundle,flow,signal){
  const reports=[];
  for(const [name,width,height] of sizes){
    signal?.throwIfAborted();
-   let errors=0;
-   const win=await services.previewApp(bundle,undefined,line=>{
-     if(/^Browser (error|3)$/.test(line))errors=Math.min(99,errors+1);
+   let errors=0,diagnostic;
+   const win=await services.previewApp(bundle,undefined,(line,detail)=>{
+     if(/^Browser (error|3)$/.test(line)){
+       errors=Math.min(99,errors+1);
+       diagnostic??=detail;
+     }
    },undefined,true,{width,height});
    const close=()=>{if(!win.isDestroyed())win.destroy();};
    signal?.addEventListener('abort',close,{once:true});
@@ -96,7 +99,7 @@ async function diagnose(services,bundle,flow,signal){
        const {exercise}=require('./expense-check.cjs');
        const {label,cases}=await run('('+exercise.toString()+')()');
        const passed=label&&cases.length===4&&cases.every(c=>c.passed)&&!errors;
-       reports.push({name,width,passed,errors,cases,label});
+       reports.push({name,width,passed,errors,diagnostic,cases,label});
        continue;
      }
      if(await expect())throw Error('Expected result already visible before the flow.');
@@ -117,12 +120,12 @@ async function diagnose(services,bundle,flow,signal){
      }
      await new Promise(resolve=>setTimeout(resolve,120));
      const passed=visible&&await expect()&&errors===0;
-     reports.push({name,width,passed,errors});
+     reports.push({name,width,passed,errors,diagnostic});
    }finally{signal?.removeEventListener('abort',close);close();}
  }
  return {assets:digest(bundle),reports,passed:reports.every(r=>r.passed)};
 }
-const summary=proof=>proof.reports.map(r=>r.name+' '+r.width+'px '+(r.passed?'passed':'failed')+' ('+r.errors+' console error'+(r.errors===1?'':'s')+')').join(' · ');
+const summary=proof=>proof.reports.map(r=>r.name+' '+r.width+'px '+(r.passed?'passed':'failed')+' ('+r.errors+' console error'+(r.errors===1?'':'s')+(r.diagnostic?', '+r.diagnostic:'')+')').join(' · ');
 async function verifyCommit(services,bundle,proof){
  if(digest(bundle)!==proof.after.assets)throw Error('Integrated browser files changed. Review the candidate again.');
  const result=await diagnose(services,bundle,proof.flow);

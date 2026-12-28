@@ -1,13 +1,13 @@
 // Runs only in a disposable, offline renderer. Return bounded control data, never page instructions.
 function observe(){
  const visible=e=>e.checkVisibility({opacityProperty:true,visibilityProperty:true})&&e.getClientRects().length>0;
- const label=e=>(e.getAttribute('aria-label')||e.id||e.labels?.[0]?.innerText||e.innerText||e.placeholder||'').trim();
+ const label=e=>(e.getAttribute('aria-label')||(e.localName!=='select'&&e.innerText)||e.id||e.labels?.[0]?.innerText||e.placeholder||'').trim();
  const controls=Array.from(document.querySelectorAll('button,input,textarea,select,a[href],[role=button]')).filter(visible);
  if(controls.length>16)return null;
  return {
    controls:controls.map(e=>({tag:e.localName,type:e.type,label:label(e).slice(0,80),
      options:e.localName==='select'?Array.from(e.options).filter(o=>o.value&&!o.disabled).slice(0,3).map(o=>o.text.slice(0,80)):undefined})),
-   results:Array.from(document.querySelectorAll('output,[role=status],[role=alert]')).filter(visible).map(e=>e.innerText.trim().slice(0,80)).filter(Boolean).slice(0,2)
+   results:Array.from(document.querySelectorAll('output,[role=status]')).filter(visible).map(e=>e.innerText.trim().slice(0,80)).filter(Boolean).slice(0,2)
  };
 }
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -61,7 +61,7 @@ async function discover(services,bundle,request,signal,interact){
    for(let i=0;i<12;i++){
      await delay(100);
      const results=(await inspect())?.results;
-     if(results?.length===1&&safe(results[0]))return {steps,expected:results[0],inferred:true};
+     if(results?.length===1&&safe(results[0])&&!/\b(error|fail(?:ed|ure)?|invalid|denied|unable|missing|not|required)\b/i.test(results[0]))return {steps,expected:results[0],inferred:true};
    }
    fail();
  }finally{signal?.removeEventListener('abort',close);close();}

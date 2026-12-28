@@ -14,6 +14,8 @@ app.whenReady().then(async()=>{
   await wc.loadURL(wc.getURL());
   assert.equal(await wc.executeJavaScript("document.querySelector('button').textContent"),'1');
   assert.equal(await wc.executeJavaScript('typeof require'),'undefined');
+  // Hidden Windows CI runs can throttle animation frames until the watchdog expires.
+  wc.setBackgroundThrottling(false);
   await wc.executeJavaScript('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))');
   assert.match(await captureElement(wc,12,12),/^data:image\/png;base64,iVBOR/);
   await assert.rejects(captureElement(wc,-1,-1));
