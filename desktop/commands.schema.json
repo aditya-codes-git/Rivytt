@@ -1315,6 +1315,28 @@
       }
     }
   },
+  "goal-permissions": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "id",
+      "action"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "action": {
+        "const": "goal-permissions"
+      }
+    }
+  },
   "goal-revoke": {
     "type": "object",
     "additionalProperties": false,

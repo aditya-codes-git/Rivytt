@@ -133,8 +133,10 @@ test('one project rule reserves five submissions, supports revocation, never res
  await assert.rejects(f.send('Explain something different',id),/ID/);
  for(let i=0;i<4;i++)await f.send('Explain step '+i);
  assert.equal(f.reviews.length,1);
+ assert.equal(await f.cmd('goal-permissions'),null);
  await f.send('Why?');assert.equal(f.reviews.length,2);
- await f.cmd('goal-revoke');await f.send('Explain again');assert.equal(f.reviews.length,3);
+ const permission=await f.cmd('goal-permissions');assert.equal(permission.remaining,4);
+ await f.cmd('goal-revoke');assert.equal(await f.cmd('goal-permissions'),null);await f.send('Explain again');assert.equal(f.reviews.length,3);
  f.profiles.codex.account='replacement';
  await f.send('What changed?');assert.equal(f.reviews.length,4);
  assert.equal((await f.cmd('goal-history')).length,8);

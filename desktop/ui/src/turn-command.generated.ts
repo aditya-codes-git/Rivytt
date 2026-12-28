@@ -247,6 +247,10 @@ export type WorkspaceCommand = {
 } | {
   "version": 1;
   "id": string;
+  "action": "goal-permissions";
+} | {
+  "version": 1;
+  "id": string;
   "action": "goal-revoke";
 };
 export type TurnCommand = Extract<WorkspaceCommand, {action: "send" | "reset-thread" | "interrupt" | "provider-capabilities"}>;

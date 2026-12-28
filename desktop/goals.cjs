@@ -60,6 +60,14 @@ function goalLedger(db){
     const get=()=>db.prepare('SELECT * FROM goals_v1 WHERE task=? AND id=?').get(task,id);
     const rule=()=>db.prepare('SELECT remaining,expires FROM goal_grants_v1 WHERE project=? AND scope=? AND expires>? AND remaining>0').get(project,scope,Date.now());
     if(op==='goal-history')return db.prepare('SELECT revision,summary,state FROM goals_v1 WHERE task=? ORDER BY revision DESC LIMIT 12').all(task).map(r=>({...JSON.parse(r.summary),revision:r.revision,state:r.state}));
+    if(op==='goal-permissions'){
+      const grant=db.prepare('SELECT scope,remaining,expires FROM goal_grants_v1 WHERE project=? AND remaining>0 AND expires>?').get(project,Date.now());
+      if(!grant)return null;
+      const receipt=db.prepare("SELECT summary FROM goals_v1 WHERE json_extract(summary,'$.scope')=? ORDER BY rowid DESC LIMIT 1").get(grant.scope);
+      if(!receipt)return null;
+      const summary=JSON.parse(receipt.summary);
+      return {remaining:grant.remaining,expires:grant.expires,recipient:summary.account,intent:summary.intent,paths:summary.paths??null};
+    }
     if(op==='goal-revoke')return db.prepare('DELETE FROM goal_grants_v1 WHERE project=?').run(project).changes;
     if(op==='goal-rule')return rule()||null;
     if(op==='goal-finish')return db.prepare("UPDATE goals_v1 SET state=? WHERE task=? AND id=? AND state='reserved'").run(state,task,id).changes;
@@ -86,6 +94,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
     const project=hash(row.project),task=row.id;
     const call=(op,data={})=>core.goal({op,task,project,...data});
     if(input.action==='goal-history')return call('goal-history');
+    if(input.action==='goal-permissions')return call('goal-permissions');
     if(input.action==='goal-revoke'){
       epochs.set(project,(epochs.get(project)||0)+1);
       return call('goal-revoke');
@@ -232,20 +241,23 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
       let decision='blocked';
       if(!brief.reason){
         check();
-        const rule=!goal.graph&&!goal.expenses&&await call('goal-rule',{scope});
+        const canRemember=goal.mode==='ask';
+        const rule=canRemember&&await call('goal-rule',{scope});
         const details=[row.project,brief.constraint,brief.criterion,
           goal.expenses?'Offline Node expense starter. Share your request, test name and scoped module sources. Up to 3 calls including prior edits. Run independent Docker checks and local previews. No original changes.':goal.agent?'Up to 3 model calls per goal. Includes earlier candidate edits and pass/fail counts. Test body and output stay local. Run in offline Docker for up to 210 seconds: '+brief.checks.join(', '):'Shares the request, project name and same-scope history.',
           brief.paths.length?'Share these sources: '+brief.paths.join(', '):'No project files.',
           goal.proposed?'Private edit targets: '+[...goal.proposed.selection.writePaths,...goal.proposed.selection.newPaths].join(', '):'',
           row.contextGrant?.note&&goal.mode==='ask'?'Includes the approved note.':'',
-          !goal.expenses&&'A saved decision applies only to this project, account, scope and route. Revoke it in Auto.'].filter(Boolean).join('\n');
+          canRemember&&'A saved decision applies only to this project, account, scope and route. Revoke it in Auto.'].filter(Boolean).join('\n');
         decision=goal.expenses?(await confirm('Allow change with '+goal.account+'?',details)?'once':'cancel'):
-          goal.graph?(await confirm('Approve private assignments once?', [row.project,...goal.graph.lines].join('\n\n'))?'once':'cancel'):rule?'reuse':await approveGoal('Allow '+goal.intent+' with '+goal.account+'?',details);
+          goal.graph?(await confirm('Approve private assignments once?', [row.project,...goal.graph.lines].join('\n\n'))?'once':'cancel'):
+          rule?'reuse':await approveGoal('Allow '+goal.intent+' with '+goal.account+'?',details,canRemember);
+        if(!canRemember&&decision==='remember')decision='once';
         if(!['once','remember','reuse'].includes(decision))return {reason:'Canceled. Nothing sent.'};
         check();
       }
       const summary={intent:brief.intent,reason:brief.reason,account:brief.account,criterion:brief.criterion,
-        constraint:brief.constraint,checks:brief.checks,requestId:id,objective:input.text.trim().slice(0,180),
+        constraint:brief.constraint,checks:brief.checks,paths:brief.paths,requestId:id,objective:input.text.trim().slice(0,180),
         at:Date.now(),...(goal.graph&&{assignments:goal.graph.lines}),budget:decision==='remember'?5:1,scope};
       const reserved=await call('goal-reserve',{scope,id,digest,summary,decision});
       if(reserved==='duplicate')return {reason:'Goal already recorded. Check history before sending another request.'};
