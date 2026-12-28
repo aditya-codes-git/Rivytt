@@ -3,21 +3,25 @@ import {join} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 const lock=JSON.parse(readFileSync(new URL('./vite-lock.json',import.meta.url)));
 export const lockDigest=createHash('sha256').update(JSON.stringify(lock)).digest('hex');
+export const stackLock=JSON.parse(readFileSync(new URL('./stack-lock.json',import.meta.url)));
+export const stackLockDigest=createHash('sha256').update(JSON.stringify([lock,stackLock])).digest('hex');
+const stackPackages=Object.entries(stackLock.packages).filter(([name])=>name)
+  .map(([name,entry])=>[name.slice('node_modules/'.length),entry]);
 const cap=24*1024*1024;
 export function verifyPackage(bytes,entry){
   if(bytes.length>cap||'sha512-'+createHash('sha512').update(bytes).digest('base64')!==entry.integrity)
     throw Error('Vite package integrity mismatch. Discard the damaged cache and retry setup.');
 }
-export async function viteCache(directory,signal,allowFetch=false){
-  const root=join(directory,'vite-'+lockDigest);
+export async function viteCache(directory,signal,allowFetch=false,stack=false){
+  const root=join(directory,stack?'stack-'+stackLockDigest:'vite-'+lockDigest);
   mkdirSync(root,{recursive:true});
   if(lstatSync(root).isSymbolicLink())throw Error('Invalid cache directory');
   const archives=[];let total=0;
-  for(const [name,entry] of Object.entries(lock)){
+  for(const [name,entry] of (stack?[...Object.entries(lock),...stackPackages]:Object.entries(lock))){
     signal.throwIfAborted();
-    if(!/^(@[\w-]+\/)?[\w-]+$/.test(name)||new URL(entry.resolved).origin!=='https://registry.npmjs.org')
+    if(!/^(?:@[\w-]+\/)?[a-z0-9][\w.-]*(?:\/node_modules\/(?:@[\w-]+\/)?[a-z0-9][\w.-]*)*$/.test(name)||new URL(entry.resolved).origin!=='https://registry.npmjs.org')
       throw Error('Unapproved registry or package');
-    const file=join(root,name.replace('/','_')+'.tgz');
+    const file=join(root,name.replaceAll('/','_')+'.tgz');
     const stat=lstatSync(file,{throwIfNoEntry:false});
     let bytes;
     if(stat){

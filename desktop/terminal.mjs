@@ -1,6 +1,7 @@
 import {request} from 'node:http';
 import {randomUUID} from 'node:crypto';
 import {StringDecoder} from 'node:string_decoder';
+import {stackPath} from './private-tree.mjs';
 import {withTerminal} from './isolated-check.mjs';
 
 // Only the verified private container ID reaches the engine. No caller-supplied URL.
@@ -27,15 +28,22 @@ function control(id,action,signal,rows,cols){
 }
 export function terminals(leaseMs=600000){
  const sessions=new Map();
- async function open(task,files,vite,base){
+ async function open(task,files,vite,base,stack=false){
    for(const [key,value] of sessions)if(value.closed&&!value.error)sessions.delete(key);
    if(sessions.has(task)||sessions.size>=2)throw Error('Terminal already open or capacity reached.');
    const controller=new AbortController(),signal=controller.signal;
-   const state={controller,vite,names:files.map(f=>f.path).filter(p=>!p.includes("/")&&/\.(html|css|js|cjs|ts)$/.test(p)),key:randomUUID(),text:'',offset:0,started:false};
+   const state={controller,vite,stack,names:files.map(f=>f.path).filter(p=>stack?stackPath(p):!p.includes("/")&&/\.(html|css|js|cjs|ts)$/.test(p)),key:randomUUID(),text:'',offset:0,started:false};
    sessions.set(task,state);
    let ready;
    const connected=new Promise(resolve=>{ready=resolve;});
-   const timer=setTimeout(()=>controller.abort(),Math.min(leaseMs,600000));
+   let timer;
+   const duration=Math.min(leaseMs,600000);
+   const arm=()=>{clearTimeout(timer);state.expires=Date.now()+duration;timer=setTimeout(()=>controller.abort(),duration);};
+   arm();
+   state.renew=()=>{
+     if(!stack||state.renewed||Date.now()>=state.expires||signal.aborted)throw Error('This lease cannot be renewed.');
+     state.renewed=true;arm();return {expires:state.expires};
+   };
    state.done=withTerminal(signal,async(id,prepare)=>{
      await prepare(files);
      if(base){
@@ -62,7 +70,7 @@ for(const {path,text} of old){
        if(signal.aborted)return end();
        state.started=true;ready();socket.write('\r');
      });
-   },!!vite).catch(error=>{state.error=error.message;}).finally(()=>{
+   },!!vite,stack).catch(error=>{state.error=error.message;}).finally(()=>{
      clearTimeout(timer);state.closed=true;ready();
    });
    await connected;
@@ -71,9 +79,9 @@ for(const {path,text} of old){
  }
  async function command(input){
    const {task,action,key,files=[],cursor=0,data,rows,cols}=input;
-   if(action==='term-open')return open(task,files,input.vite,input.base);
+   if(action==='term-open')return open(task,files,input.vite,input.base,input.stack===true);
    const s=sessions.get(task);
-   if(action==='term-status')return s?{key:s.key,closed:s.closed,error:s.error,development:!!s.development,revision:s.revision}:null;
+   if(action==='term-status')return s?{key:s.key,closed:s.closed,error:s.error,development:!!s.development,revision:s.revision,expires:s.expires}:null;
    if(!s||s.key!==key)throw Error('Terminal expired. Reconnect to this task.');
    if(action==='term-stop'){
      s.controller.abort();await s.done;sessions.delete(task);
@@ -84,6 +92,7 @@ for(const {path,text} of old){
      return {reset,revision:s.revision,text:s.text.slice(reset?0:cursor-s.offset),cursor:s.offset+s.text.length,closed:s.closed,error:s.error};
    }
    if(s.closed||!s.started||s.socket.destroyed)throw Error('Terminal closed.');
+   if(action==='term-renew')return s.renew();
    if(action.startsWith('term-dev-')){
      const {developmentCommand}=await import('./dev-runtime.mjs');
      return developmentCommand(s,input);

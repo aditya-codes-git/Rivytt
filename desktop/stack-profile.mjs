@@ -1,0 +1,91 @@
+import {readFileSync,readdirSync,lstatSync} from 'node:fs';
+import {join} from 'node:path';
+import {contextIndex,workspaceSources} from './context.mjs';
+import {stackLock,stackLockDigest} from './vite-cache.mjs';
+import {stackPath,stackFileLimit,stackTotalLimit} from './private-tree.mjs';
+
+const manifest=stackLock.packages[''];
+const dependencies=manifest.dependencies;
+const required=['index.html','styles.css','src/main.jsx','server.cjs'];
+const otherLocks=['yarn.lock','pnpm-lock.yaml','npm-shrinkwrap.json','bun.lock','bun.lockb'];
+const seeds={
+ 'index.html':'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Expense tracker</title><link rel="stylesheet" href="./styles.css"><main id="root"></main><script src="./app.js" defer></script></html>',
+ 'styles.css':'body{margin:0;background:#101010;color:#eee;font:16px system-ui}main{max-width:44rem;margin:9vh auto;padding:24px}label{display:block;margin:12px 0}input,button{font:inherit;margin-left:8px;padding:8px;color:inherit;background:#232323;border:1px solid #666;border-radius:6px}li{padding:12px;border-bottom:1px solid #444}strong{font-size:1.4em}',
+ 'src/main.jsx':`import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {Expenses} from './Expenses.jsx';
+createRoot(document.querySelector('#root')).render(<Expenses/>);
+`,
+ 'src/Expenses.jsx':`import React,{useEffect,useState} from 'react';
+import {total,money} from '../packages/totals/src/money.js';
+export function Expenses(){
+ const [rows,setRows]=useState([]),[description,setDescription]=useState(''),[amount,setAmount]=useState(''),[notice,setNotice]=useState('');
+ const read=async()=>{const response=await fetch('/api/expenses');if(!response.ok)throw Error('Could not load expenses');setRows(await response.json());};
+ useEffect(()=>{read().catch(error=>setNotice(error.message));},[]);
+ async function add(event){
+   event.preventDefault();
+   try{
+     const response=await fetch('/api/expenses',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({description,cents:Math.round(Number(amount)*100)})});
+     if(!response.ok)throw Error('Could not save expense');
+     await read();setDescription('');setAmount('');setNotice('Saved');
+   }catch(error){setNotice(error.message);}
+ }
+ return <><h1>Expense tracker</h1><form onSubmit={add}>
+   <label>Description<input required maxLength={80} value={description} onChange={e=>setDescription(e.target.value)}/></label>
+   <label>Amount<input required type="number" min=".01" max="10000" step=".01" value={amount} onChange={e=>setAmount(e.target.value)}/></label>
+   <button type="submit">Add expense</button></form>
+   <p role="status">{notice}</p><strong>Total {money(total(rows))}</strong>
+   <ul>{rows.map(row=><li key={row.id}>{row.description} · {money(row.cents)}</li>)}</ul></>;
+}
+`,
+ 'packages/totals/src/money.js':"export const total=rows=>rows.reduce((sum,row)=>sum+row.cents,0);\nexport const money=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);\n",
+ 'server.cjs':`const express=require('express');
+const {DatabaseSync}=require('node:sqlite');
+const db=new DatabaseSync('/work/.rivytt-state/expenses.sqlite');
+db.exec('CREATE TABLE IF NOT EXISTS expenses(id INTEGER PRIMARY KEY, description TEXT NOT NULL,cents INTEGER NOT NULL) STRICT');
+const app=express();
+app.disable('x-powered-by');
+app.use(express.json({limit:'8kb'}));
+app.get('/health',(_req,res)=>res.json({nonce:process.env.RIVYTT_NONCE}));
+app.get('/api/expenses',(_req,res)=>res.json(db.prepare('SELECT * FROM expenses ORDER BY id').all()));
+app.post('/api/expenses',(req,res)=>{
+ const {description,cents}=req.body||{};
+ if(typeof description!=='string'||!description.trim()||description.length>80||!Number.isSafeInteger(cents)||cents<1||cents>1000000)
+   return res.status(400).json({error:'Enter a description and valid amount.'});
+ if(db.prepare('SELECT count(*) AS count FROM expenses').get().count>=120)
+   return res.status(409).json({error:'Expense limit reached.'});
+ db.prepare('INSERT INTO expenses(description,cents) VALUES(?,?)').run(description.trim(),cents);
+ res.status(201).json({ok:true});
+});
+app.listen(Number(process.env.PORT),'127.0.0.1');
+`,
+ 'package.json':JSON.stringify({...manifest,private:true},null,2)+'\n',
+ 'package-lock.json':JSON.stringify(stackLock,null,2)+'\n'
+};
+
+export const stackSeeds=Object.freeze(seeds);
+
+function validateLock(files){
+ const manifest=JSON.parse(files.find(file=>file.path==='package.json').text);
+ const locked=JSON.parse(files.find(file=>file.path==='package-lock.json').text);
+ if(Object.keys(manifest).some(key=>!['name','version','private','type','dependencies'].includes(key))||
+   Object.keys(manifest.dependencies||{}).length!==Object.keys(dependencies).length||
+   !Object.entries(dependencies).every(([name,version])=>manifest.dependencies[name]===version)||
+   JSON.stringify(locked)!==JSON.stringify(stackLock))
+   throw Error('Use the approved React and Express lockfile. Custom dependencies, scripts and workspaces are unsupported.');
+}
+
+export function selectStack(project,excluded=[]){
+ const index=contextIndex(project,excluded);
+ if(readdirSync(index.root).length===0)return {seeded:true,files:Object.entries(seeds).map(([path,text])=>({path,text})),lock:stackLockDigest};
+ if(otherLocks.some(path=>lstatSync(join(index.root,path),{throwIfNoEntry:false}))||
+   index.files.some(({path})=>/(^|\/)(next|vite)\.config\./.test(path)))
+   throw Error('Only the approved React and Express profile is supported. Custom build configs and other locks are disabled.');
+ const paths=index.files.map(file=>file.path).filter(stackPath);
+ if(required.some(path=>!paths.includes(path))||paths.length>32)throw Error('Choose the supported stack layout with up to 32 source files.');
+ const files=[...workspaceSources(index,paths,stackFileLimit),...workspaceSources(index,['package.json','package-lock.json'],96*1024)];
+ validateLock(files);
+ if(files.reduce((size,file)=>size+Buffer.byteLength(file.text),0)>stackTotalLimit)throw Error('Stack inputs exceed 160 KiB.');
+ return {seeded:false,files,lock:stackLockDigest};
+}
+

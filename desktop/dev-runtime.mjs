@@ -1,7 +1,8 @@
 // Runs only inside the existing networkless Docker PTY. No host ports or mounts.
 import {redact} from '../src/security.ts';
 import {tree} from './private-tree.mjs';
-import {viteCache,lockDigest} from './vite-cache.mjs';
+import {viteCache,lockDigest,stackLockDigest} from './vite-cache.mjs';
+import {launchStack,stackResponse,restartStackApi} from './stack-runtime.mjs';
 import {terminalExec} from './isolated-check.mjs';
 
 function supervise(){
@@ -96,14 +97,16 @@ export async function developmentCommand(session,input){
    if(session.development)throw Error('Server already started.');
    await exec([],"const s=require('node:net').createServer();s.on('error',()=>process.exit(1));s.listen(4173,'127.0.0.1',()=>s.close())").catch(()=>{throw Error('Private port 4173 already occupied. Stop the conflicting process.');});
    if(session.vite){
-     if(session.vite.lock!==lockDigest)throw Error('Vite dependency lock changed.');
-     const archives=await viteCache(session.vite.directory,session.controller.signal);
+     if(session.vite.lock!==(session.stack?stackLockDigest:lockDigest))throw Error('Vite dependency lock changed.');
+     const archives=await viteCache(session.vite.directory,session.controller.signal,false,session.stack);
      await exec(['-i'],'('+install.toString()+')()',JSON.stringify(archives));
-     await exec(['-d'],'('+viteServer.toString()+')()');
+     if(session.stack)await launchStack(session);
+     else await exec(['-d'],'('+viteServer.toString()+')()');
    }else await exec(['-d'],'('+supervise.toString()+')()');
    session.development=true;
    return true;
  }
+ if(session.development&&session.stack&&action==='term-dev-restart')return restartStackApi(session);
  if(session.development&&action==='term-dev-tree')return tree(session);
  if(session.development&&action==='term-dev-save')return tree(session,input);
  if(!session.development||action!=='term-dev-read')throw Error('No private server running.');
@@ -113,9 +116,9 @@ export async function developmentCommand(session,input){
  session.reading=(session.reading||0)+1;
  try{
    const before=!route&&await tree(session);
-   const result=JSON.parse(await exec(['-i'],'('+bridge.toString()+')().catch(()=>process.exit(1))',JSON.stringify({route,body})));
+   const result=session.stack?await stackResponse(session,input,before?.revision):JSON.parse(await exec(['-i'],'('+bridge.toString()+')().catch(()=>process.exit(1))',JSON.stringify({route,body})));
    if(route)return result.body;
    if((await tree(session)).revision!==before.revision)throw Error('Revision changed during preview.');
-   return {revision:before.revision,bundle:result.bundle,logs:redact(result.logs).replace(/[\x00-\x09\x0b-\x1f\x7f]/g,'').slice(-1500)};
+   return {revision:before.revision,bundle:result.bundle,logs:redact(result.logs||'').replace(/[\x00-\x09\x0b-\x1f\x7f]/g,'').slice(-1500)};
  }finally{session.reading--;}
 }

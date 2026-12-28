@@ -202,3 +202,12 @@ export function checkSnapshot(project,paths,check,excluded=[]){
     return {path,text,fileHash};
   });
 }
+
+
+export function workspaceSources(index,paths,limit){
+  const allowed=new Set(index.files.map(file=>file.path));
+  return paths.map(path=>{
+    if(!allowed.has(path))throw Error('Workspace file is missing or excluded.');
+    return {path,text:readText(index.root,path,limit).text};
+  });
+}

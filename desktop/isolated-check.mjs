@@ -157,7 +157,7 @@ async function supervisor(){
     env:{PATH:'/usr/local/bin'},stdio:['ignore','inherit','inherit']});
   child.on('exit',code=>process.exit(code===0?0:1));
 }
-async function container(payload,configId,signal,onCreated,terminal,adapter){
+async function container(payload,configId,signal,onCreated,terminal,adapter,terminalLimit=600){
   const memory=(adapter?.memory||256)+'m';
   const stdin=adapter?runtimeInput(payload.files,payload.check):JSON.stringify(payload);
   const name='rivytt-'+randomUUID();
@@ -169,7 +169,7 @@ async function container(payload,configId,signal,onCreated,terminal,adapter){
     ...(payload.archives?['--tmpfs','/tools:'+toolsMount]:[]),
     '--tmpfs','/work:'+(adapter?.scratch||profile.scratch),'--workdir=/work','--entrypoint',adapter?.executable||executable,adapter?.image||image,
     ...(adapter?.args||[
-    '-e',terminal?"process.execve('/usr/bin/timeout',['timeout','-k','1','600','/bin/sh','-i'],{HOME:'/work',TERM:'xterm-256color',PATH:'/usr/local/bin:/usr/bin:/bin'})":'('+supervisor.toString()+')().catch(()=>process.exit(1))'])],signal);
+    '-e',terminal?"process.execve('/usr/bin/timeout',['timeout','-k','1','"+terminalLimit+"','/bin/sh','-i'],{HOME:'/work',TERM:'xterm-256color',PATH:'/usr/local/bin:/usr/bin:/bin'})":'('+supervisor.toString()+')().catch(()=>process.exit(1))'])],signal);
   if(!/^[a-f0-9]{64}$/.test(id))throw Error('Invalid container identity');
   try{
     onCreated?.(id);
@@ -305,14 +305,14 @@ export async function runTemplate(kind,files,archives,signal){
   return {ok:false,environment};
 }
 
-export async function terminalExec(id,flags,script,signal,stdin=''){
+export async function terminalExec(id,flags,script,signal,stdin='',deadline){
   if(!/^[a-f0-9]{64}$/.test(id))throw Error('Invalid private workspace.');
-  const result=await cli(['exec',...flags,id,executable,'-e',script],{signal,stdin,limit:420000,timeout:stdin.length>1000000?30000:6000});
+  const result=await cli(['exec',...flags,'-e','UV_THREADPOOL_SIZE=1','-e','RAYON_NUM_THREADS=1',id,executable,'--v8-pool-size=1','-e',script],{signal,stdin,limit:420000,timeout:deadline??(stdin.length>1000000?30000:6000)});
   if(result.code!==0)throw Error('Private server unavailable.');
   return result.output;
 }
-export async function withTerminal(signal,attach,vite=false){
+export async function withTerminal(signal,attach,vite=false,stack=false){
   if(process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Private terminal disabled.');
   const {configId}=await diagnose(signal);
-  return container(vite?{archives:[]}: {},configId,signal,undefined,attach);
+  return container(vite?{archives:[]}: {},configId,signal,undefined,attach,undefined,stack?1200:600);
 }
