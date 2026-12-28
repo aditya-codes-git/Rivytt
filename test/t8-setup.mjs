@@ -1,0 +1,28 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { join, resolve } from 'node:path';
+import Conversations from '../desktop/conversations.cjs';
+
+const directory=resolve(process.argv[2]);
+const data=join(directory,'smoke-user-data');
+const project=join(directory,'expense-demo');
+const other=join(directory,'other-demo');
+for(const folder of [data,project,other])mkdirSync(folder,{recursive:true});
+const source='module.exports=(amount,min)=>amount>min;\n';
+writeFileSync(join(project,'pricing.cjs'),source);
+writeFileSync(join(project,'pricing.test.cjs'),"require('node:assert/strict').equal(require('./pricing.cjs')(100,100),true);\n");
+writeFileSync(join(other,'README.md'),'A separate task with a failed local check.\n');
+writeFileSync(join(data,'profiles.json'),JSON.stringify({google:{
+ name:'Fixture Google',provider:'antigravity',account:createHash('sha256').update('fixture@example.invalid').digest('hex'),
+ launcher:{executable:process.execPath,args:[resolve('test/p02-google.mjs'),join(directory,'provider-count.txt')]}
+}}));
+const store=new Conversations(join(data,'conversations-v1.json'));
+const blocker=store.create(other);
+blocker.title='Review the stalled check';
+blocker.lastCheck={status:'failed',check:'pending.test.cjs',at:Date.now(),environment:'fixture',digest:'fixture'};
+store.save();
+writeFileSync(join(directory,'setup.json'),JSON.stringify({
+ t8:true,project,blockerId:blocker.id,fixtureHash:createHash('sha256').update(source).digest('hex'),
+ axePath:resolve('node_modules/axe-core/axe.min.js')
+}));
+console.log(directory);

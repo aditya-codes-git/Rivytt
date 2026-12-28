@@ -1,5 +1,5 @@
 /* Approved Orchestrator-inspired shell. Existing Rivytt theme tokens remain authoritative. */
-.app{gap:0;padding:0;grid-template-rows:40px minmax(0,1fr);transition:none}
+.app{gap:0;padding:0;grid-template-rows:40px minmax(0,1fr);transition:none;overflow:clip}
 .topbar{padding:3px 12px;gap:8px;border-bottom:1px solid var(--chrome-line)}
 .top-actions{gap:10px}.topbar-spacer{flex:1}
 .topbar button{min-width:28px;width:28px;min-height:28px;height:28px;padding:5px}
@@ -244,3 +244,33 @@ details[open]>summary::before{transform:translateY(-65%) rotate(135deg)}
 .private-copy legend{font-weight:600}
 .private-copy pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;font:13px/1.5 Consolas,monospace}
 .private-copy summary{cursor:pointer}
+
+
+.task-options-controls:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.task-options-controls[hidden] { display: none; }
+.rail-search, .rail-resume { width: 100%; text-align: left; font-size: 12px; }
+.rail-search kbd { margin-inline-start: auto; color: var(--chrome-muted); white-space: nowrap; }
+.rail-group { margin-block: 8px; }
+.rail-group summary { padding-block: 6px; color: var(--chrome-ink); }
+.rail-group button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.rail-group small { color: var(--chrome-muted); }
+.rail-group button[aria-current="page"] { background: var(--chrome-line); }
+.project-permission { overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-effects="off"]) :is(.task-options, .rail-search, .rail-resume, .rail-group button) {
+    transition: background-color 160ms var(--ease);
+  }
+}

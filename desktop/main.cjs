@@ -209,10 +209,10 @@ function registerDesktopActions() {
   const workspace = createWorkspace({ core, conversations, runStore, operation, open, profiles: () => profiles,
     ...(githubFixture&&{githubApi:githubFixture.api,githubInterval:500}),
     onGithubChange:()=>{if(!window.isDestroyed())window.webContents.send('desktop:conversation-changed','!github-change');},
-    approveGoal:async (brief,detail)=>{
-      const buttons=['Allow once','Allow up to 5 requests · 1 hour','Cancel'];
-      const result=await dialog.showMessageBox(window,{type:'question',message:brief,detail,buttons,defaultId:2,cancelId:2});
-      return ['once','remember','cancel'][result.response];
+    approveGoal:async (brief,detail,canRemember=true)=>{
+      const buttons=canRemember?['Allow once','Save discussion preset · 5 requests or 1 hour','Cancel']:['Allow once','Cancel'];
+      const result=await dialog.showMessageBox(window,{type:'question',message:brief,detail,buttons,defaultId:buttons.length-1,cancelId:buttons.length-1});
+      return result.response===0?'once':canRemember&&result.response===1?'remember':'cancel';
     },
     retireContext:id=>core.retire(id),
     onChange:id=>{if(!window.isDestroyed())window.webContents.send('desktop:conversation-changed',id);},
@@ -544,6 +544,7 @@ async function start() {
   if(smokeFile&&workspaceSmoke&&setupSmoke?.ux){await require('./ux-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app,dialog});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.repairDemo){await require('./repair-smoke.cjs')({window,smokeFile,app,dialog,kind:setupSmoke.kind,id:setupSmoke.id});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.restrictedCheck){await require('./check-smoke.cjs')({window,smokeFile,app,positive:setupSmoke.positive,core,trayCheck:()=>{keepRunning();if(!tray)throw Error('Missing background controls');showWindow();},recovery:setupSmoke.recovery,task:conversations.rows[0]?.id});return;}
+  if(smokeFile&&workspaceSmoke&&setupSmoke?.t8){await require('./t8-smoke.cjs')({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversations});return;}
   if(githubFixture){await require('./t7-fixture.cjs').demo({window,dialog,app,smokeFile,setupSmoke,conversations,fixture:githubFixture});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.p03){await require('./p03-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.p02){await require('./p02-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app,chatHosts:core.hosts});return;}
