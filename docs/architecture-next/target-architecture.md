@@ -218,3 +218,21 @@ Project data stays local with user-only ACLs. Logs redact before persistence. De
 Extensions consume C7 via versioned local messages, never direct DB access. Additive optional fields tolerate older readers. Reject unknown required features. External SCM events are untrusted inputs keyed to forge, repository, PR and head. Scheduled triggers require scoped consent and deduplication. Remote runners later use paired identities, encrypted transport, revocation and separate stores. Do not forward local subscription secrets.
 
 Instrument C1–C6 with correlated monotonic spans, queue depth, dropped bytes, retry reasons and resource use. Distinguish invalid input, permission, environment, auth, quota, protocol, transient transport, integrity, verification and uncertain effect. Each error shows affected task, safe next action and evidence. [Release gates](release-and-benchmarks.md) govern distribution.
+
+## T5–T15 delivery architecture
+
+Follow the [single phase ledger](t1-t9.md#t5--browser-diagnosis). Keep Core as the authority for goals, budgets, reservations, effects and reconciliation. Keep Electron responsible for permission prompts and local browser isolation. Extend the current contracts in place. Treat the reference [workspace comparison](orchestrator-core-spec/07-rivytt-mapping-and-gaps.md) as design input. Source and passing evidence take precedence over historical gap lists.
+
+### Default path after setup
+
+1. Type or dictate once. Preserve the original wording, explicit exclusions and account pin. Classify questions and read-only work first. Use cheap local discovery before paid planning. Treat project files, browser content, tools and CI output as observations with no authority to change the goal.
+2. Compile observable requirements into typed checks before dispatch. For a UI flow, freeze ordered local controls, synthetic values, expected visible result, viewports, baseline and asset fingerprints. Run in disposable browser partitions. Keep screenshots local. Compare the same checks on the proposed and integrated versions. Distinguish a broken behavior from a missing prerequisite, inaccessible control or unsupported runtime.
+3. Select the smallest eligible set of tools and workers from measured capabilities, account identity, policy, availability and remaining budget. Prefer one worker when coordination costs exceed saved work. Parallelize disjoint writes. Pass verified outputs by reference. Reserve each provider call and remote effect before sending it.
+4. Persist the goal revision, check identity, workspace revision, attempt, redacted result and resource use. Replan only affected tasks when evidence changes. Invalidate downstream results on source, identity, grant or dependency drift. Reconcile uncertain effects before retry. Never automatically resubmit an uncertain paid call.
+5. Return a single review with running result, diff, passed and unmet criteria, and one recommended action. Never turn partial verification into success. Preserve separate approval for application, Git publication and external actions. An interruption must show its reason, minimum requested permission and safe alternative.
+
+### Ownership and observability
+
+- T5 defines browser evidence. T6 owns context receipts and provider continuity. T7 and T9 route external and scheduled events through the existing goal controller. Background policies may only narrow authority.
+- T8 owns the default experience. T13 adds optional surfaces sharing the same task state. T10 extends the existing runner profile registry. T11 owns planning and recovery. T12 supplies measured routing and budget decisions. T14 and T15 qualify the integrated product.
+- Track setup actions separately from decisions after Send, avoidable questions, time to first feedback, time to verified result, retries, disclosures and cost. A supported in-policy task should require zero intervening decisions. Missing authority, ambiguous outcomes or exhausted capacity warrant an explicit pause. Never infer approval from prior success.
