@@ -43,10 +43,11 @@ module.exports=function supervise(node,directory,onCrash=()=>{},smokeClock=false
       onCrash(exits.length>=6);
     });
   }
-  function request(input,options){
+  function request(input,options,expected){
     if(options?.signal?.aborted)return Promise.reject(Error('Request interrupted before dispatch'));
     if(closing)return Promise.reject(Error('Core is closing.'));
     if(backoff)return Promise.reject(Error('Core reconnecting. No automatic resend.'));
+    if(expected&&child!==expected)return Promise.reject(Error('Core generation changed. Inspect recovery.'));
     if(!child)start();
     if(!child.connected||pending.size>=64)return Promise.reject(Error('Core unavailable.'));
     const key=++seq,current=child;
@@ -62,14 +63,15 @@ module.exports=function supervise(node,directory,onCrash=()=>{},smokeClock=false
   async function effect(task,action,run,key){
     // A retry of a named turn must not dispatch after a missing renderer acknowledgement.
     const id=key?createHash('sha256').update(JSON.stringify([task,action,key])).digest('hex'):randomUUID();
-    await request({op:'intent',task,action,id});
+    const intent=request({op:'intent',task,action,id});
     const owner=child;
-    await request({op:'dispatched',task,id});
+    await intent;
+    await request({op:'dispatched',task,id},undefined,owner);
     if(owner!==child||!owner?.connected||closing)throw Error('Core generation changed. No automatic dispatch.');
     let value;
     try{value=await run();}
-    catch(error){await request({op:'unknown',task,id}).catch(()=>{});throw error;}
-    await request({op:'settled',task,id});
+    catch(error){await request({op:'unknown',task,id},undefined,owner).catch(()=>{});throw error;}
+    await request({op:'settled',task,id},undefined,owner);
     return value;
   }
   return {effect,hosts,goal:request,execute:(message,options={})=>request({op:'execute',message},options),

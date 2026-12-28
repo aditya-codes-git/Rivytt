@@ -165,18 +165,21 @@ async function container(payload,configId,signal,onCreated,terminal,adapter,term
   const name='rivytt-'+randomUUID();
   signal.throwIfAborted();
   const release=recordLease(name);
-  const id=await query(['create','--name',name,'--label','rivytt.lease='+name,'--pull=never','-i',...(terminal?['-t']:[]),'--network=none','--read-only',
+  let id,owned=false;
+  try{
+    id=await query(['create','--name',name,'--label','rivytt.lease='+name,'--pull=never','-i',...(terminal?['-t']:[]),'--network=none','--read-only',
     '--cap-drop=ALL','--security-opt=no-new-privileges','--ipc=private','--user',profile.user,
     '--memory='+memory,'--memory-swap='+memory,'--pids-limit='+(adapter?.pids||profile.pids),adapter===go?'--cpus=2':'--cpus=1','--log-driver=none',
     ...(payload.archives?['--tmpfs','/tools:'+(adapter?.tools||toolsMount)]:[]),
     '--tmpfs','/work:'+(adapter?.scratch||profile.scratch),'--workdir=/work','--entrypoint',adapter?.executable||executable,adapter?.image||image,
     ...(adapter?.args||[
     '-e',terminal?"process.execve('/usr/bin/timeout',['timeout','-k','1','"+terminalLimit+"','/bin/sh','-i'],{HOME:'/work',TERM:'xterm-256color',PATH:'/usr/local/bin:/usr/bin:/bin'})":'('+supervisor.toString()+')().catch(()=>process.exit(1))'])],signal);
-  if(!/^[a-f0-9]{64}$/.test(id))throw Error('Invalid container identity');
-  try{
-    onCreated?.(id);
+    if(!/^[a-f0-9]{64}$/.test(id))throw Error('Invalid container identity');
     const info=JSON.parse(await query(['container','inspect',id],signal))[0];
-    if(info.Name!=='/'+name||info.Config?.Labels?.['rivytt.lease']!==name)throw Error('Private check ownership changed.');
+    if(info.Id!==id||info.Name!=='/'+name||info.Config?.Labels?.['rivytt.lease']!==name||
+       info.Config.Image!==(adapter?.image||image))throw Error('Private check ownership changed.');
+    owned=true;
+    onCreated?.(id);
     verifyContainer(info,id,configId,!!payload.archives,adapter);
     if(terminal){
       if(!info.Config.Tty||!info.Config.OpenStdin)throw Error('Interactive isolation unavailable.');
@@ -195,9 +198,14 @@ async function container(payload,configId,signal,onCreated,terminal,adapter,term
       throw Error('Check exceeded limits or stopped unexpectedly');
     return {status:result.code===0?'exited':'failed',output:redact(result.output.replace(/[\x00-\x08\x0b-\x1f\x7f]/g,''))};
   }finally{
-    const removed=await cli(['rm','-f',id],{timeout:5000});
-    if(removed.code!==0||removed.output.trim()!==id)throw Error('Container cleanup unconfirmed. Inspect '+id);
-    release();
+    if(owned){
+      let cleaned=false;
+      try{
+        const removed=await cli(['rm','-f',id],{timeout:5000});
+        cleaned=removed.code===0&&removed.output.trim()===id;
+        if(!cleaned)throw Error('Container cleanup unconfirmed. Inspect '+id);
+      }finally{if(cleaned)release();else release.abandon();}
+    }else release.abandon();
   }
 }
 export async function boundaryTest(signal,onCreated){
