@@ -2,6 +2,8 @@
 
 **Status.** This is the acceptance scenario for the [revised architecture](target-architecture.md). [Internal.16](t15-evidence.md) supports opt-in Auto intake and private proposals. The complete spoken walkthrough is a target for [T1.5 through T5a](t1-t9.md). Demonstrate only what the installed build can perform.
 
+[Internal.21](t5-evidence.md) verified the typed expense request and empty-folder variant with a synthetic worker in source Electron. The full spoken, live multi-worker walkthrough remains unverified.
+
 ## The pitch
 
 “I built Rivytt because I wanted to describe an outcome once and let my coding accounts divide the work. The hard part is knowing when to split a task, what each worker may see and whether the resulting software actually meets the request.”
