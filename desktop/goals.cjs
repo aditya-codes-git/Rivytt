@@ -232,14 +232,15 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
       let decision='blocked';
       if(!brief.reason){
         check();
-        const rule=!goal.graph&&await call('goal-rule',{scope});
+        const rule=!goal.graph&&!goal.expenses&&await call('goal-rule',{scope});
         const details=[row.project,brief.constraint,brief.criterion,
           goal.expenses?'Offline Node expense starter. Share your request, test name and scoped module sources. Up to 3 calls including prior edits. Run independent Docker checks and local previews. No original changes.':goal.agent?'Up to 3 model calls per goal. Includes earlier candidate edits and pass/fail counts. Test body and output stay local. Run in offline Docker for up to 210 seconds: '+brief.checks.join(', '):'Shares the request, project name and same-scope history.',
           brief.paths.length?'Share these sources: '+brief.paths.join(', '):'No project files.',
           goal.proposed?'Private edit targets: '+[...goal.proposed.selection.writePaths,...goal.proposed.selection.newPaths].join(', '):'',
           row.contextGrant?.note&&goal.mode==='ask'?'Includes the approved note.':'',
-          'A saved decision applies only to this project, account, scope and route. Revoke it in Auto.'].filter(Boolean).join('\n');
-        decision=goal.graph?(await confirm('Approve private assignments once?', [row.project,...goal.graph.lines].join('\n\n'))?'once':'cancel'):rule?'reuse':await approveGoal('Allow '+goal.intent+' with '+goal.account+'?',details);
+          !goal.expenses&&'A saved decision applies only to this project, account, scope and route. Revoke it in Auto.'].filter(Boolean).join('\n');
+        decision=goal.expenses?(await confirm('Allow change with '+goal.account+'?',details)?'once':'cancel'):
+          goal.graph?(await confirm('Approve private assignments once?', [row.project,...goal.graph.lines].join('\n\n'))?'once':'cancel'):rule?'reuse':await approveGoal('Allow '+goal.intent+' with '+goal.account+'?',details);
         if(!['once','remember','reuse'].includes(decision))return {reason:'Canceled. Nothing sent.'};
         check();
       }

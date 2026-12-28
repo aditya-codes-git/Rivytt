@@ -64,6 +64,6 @@ async function visualFix({row,input,services,session,valid,profile,recipient,sig
  const after=flow?await diagnose(services,proposed,flow,signal):null;
  if(flow?!after.passed:!await probe(proposed))throw Error('The proposed change failed the browser check. Nothing applied.');
  guard();
- return {...result,...(flow&&{browserProof:{flow,before,after,runtime}}),localSelection:selection,localBase:base};
+ return {...result,...(flow&&{browserProof:{flow,before,after,runtime},checkedBundle:proposed}),localSelection:selection,localBase:base};
 }
 module.exports={visualFix};

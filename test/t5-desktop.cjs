@@ -73,6 +73,21 @@ require.cache[harness].exports=async({window,conversations,setupSmoke})=>{
    }
    for(const [path,text] of Object.entries(files))assert.equal(fs.readFileSync(join(root,path),'utf8'),text);
    assert.doesNotMatch(fs.readFileSync(join(dir,'capture'),'utf8'),/data:image|node:vm|private.txt/);
+   const preview='[...document.querySelectorAll("button")].find(b=>b.textContent.trim()==="Open checked preview"&&!b.disabled)';
+   await wait(preview);await ev('('+preview+').click();true');
+   let live;
+   for(let i=0;i<80&&!live;i++){
+     await delay(120);
+     live=BrowserWindow.getAllWindows().find(w=>w.getTitle().startsWith('Checked private preview'));
+   }
+   assert.ok(live);
+   if(expenses){
+     const evidence=await live.webContents.executeJavaScriptInIsolatedWorld(101,[{code:'('+require('../desktop/expense-check.cjs').exercise.toString()+')()'}]);
+     assert.ok(evidence.cases.length===4&&evidence.cases.every(c=>c.passed));
+     await live.webContents.executeJavaScript('document.querySelector("#minimum").value="1.00";document.querySelector("#minimum").dispatchEvent(new Event("input"));true');
+     await capture('interactive',live);
+   }
+   live.destroy();
    await command('approve-plan',{revision:row.revision});
    await command('control',{control:'start'});
    let snapshot,reviewed=false;

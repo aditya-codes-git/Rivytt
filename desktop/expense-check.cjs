@@ -51,10 +51,11 @@ async function verify(row,services,base,plan,signal){
    files[edit.path]=edit.after;
  }
  if(runtime.paths.some(path=>!files[path]))throw Error('Both expense modules are required.');
- const after=await probe(services,files,signal);
+ const checkedBundle=await require('./browser-profile.cjs').render(services,runtime.kind,files,signal);
+ const after=await diagnose(services,checkedBundle,flow,signal);
  if(!after.passed)throw Error('Expense checks failed. '+summary(after));
  if(base&&digest(await sources(row))!==digest(base.files))throw Error('Project changed during expense verification.');
- return {before:base?.proof,after,flow,runtime};
+ return {browserProof:{before:base?.proof,after,flow,runtime},checkedBundle};
 }
 function report({before,after}){
  return ['**Expense checks**',before?'Before · '+summary(before):'New local starter', 'After · '+summary(after),

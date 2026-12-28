@@ -304,7 +304,7 @@ module.exports = function workspace(services) {
           throw Error('Use a fresh task for a browser repair against the project snapshot.');
         const result=auto?.flow?await repair({},()=>!row.privateCopy):await dev(row,input,repair);
         if(!result)return false;
-        row.draft={...result,hash:digest(result.file)};row.revision++;
+        row.draft={...result,checkedScope:row.contextRevision,hash:digest(result.file)};row.revision++;
         if(auto?.flow)conversations.message(row,'user',auto.text,'plan');
         const evidence=result.browserProof;
         const describe=require('./browser-flow.cjs').summary;
@@ -348,6 +348,15 @@ module.exports = function workspace(services) {
     if(action==='preview-capture'||action==='preview-clear'){
       if(action==='preview-clear')await dev(row,{op:'clear'});
       return captures.get(row.id)??null;
+    }
+    if (action === 'preview-app'&&!row.run&&row.draft?.browserProof){
+      const {checkedBundle,browserProof,checkedScope}=row.draft;
+      if(busy.has(row.id)||row.contextRevision!==checkedScope||!checkedBundle||
+         require('./browser-flow.cjs').digest(checkedBundle)!==browserProof.after.assets)
+        throw Error('Preview unavailable or changed. Verify the browser task again.');
+      const window=await services.previewApp(checkedBundle);
+      window.setTitle('Checked private preview · '+browserProof.after.assets.slice(0,12));
+      return view(row);
     }
     if (action === 'preview-app') {
       if (!row.browserApp || !row.run || busy.has(row.id)) throw new Error('Select a verified browser app run');
@@ -680,12 +689,12 @@ module.exports = function workspace(services) {
             profile,recipient,partner,lead,recipe,repair:input.mode==='repair'||!!recipe||!!auto?.agent,workers:auto?.graph?.workers,agentTask:auto?.agent||auto?.graph?row.id:undefined,excluded:row.contextExcluded,executionGrant:auto?.proposed?.grant||row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template });
           if(turn.cancelled)throw new Error('Request interrupted');
           if(expense&&result.plan){
-            result.browserProof=await expense.verify(row,services,browserBaseline,result.plan,turn.controller.signal);
+            Object.assign(result,await expense.verify(row,services,browserBaseline,result.plan,turn.controller.signal));
             if(turn.cancelled)throw Error('Verification cancelled.');
           }
           if(auto?.proposed){checkGoal();row.selection=auto.proposed.selection;row.executionGrant=auto.proposed.grant;}
           if(lead&&!auto?.graph)delete row.leadCheckpoint;
-          row.revision++; row.draft = { ...result, hash: digest(result.file) };
+          row.revision++; row.draft = { ...result, checkedScope:row.contextRevision, hash: digest(result.file) };
           pending.plan = { base: result.base, plan: result.plan, intents: result.intents, questions: result.questions };
           pending.revision = row.revision;
           row.pendingGoal = result.plan ? undefined : goal;
