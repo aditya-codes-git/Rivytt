@@ -2,6 +2,7 @@ const assert=require('node:assert/strict');
 const {readFileSync,writeFileSync}=require('node:fs');
 const {join,dirname}=require('node:path');
 const {setTimeout:delay}=require('node:timers/promises');
+const {BrowserWindow}=require('electron');
 
 module.exports=async({window,dialog,app,smokeFile,setupSmoke})=>{
  const wc=window.webContents,second=process.env.RIVYTT_T13_REOPEN==='1',steps=[];
@@ -31,6 +32,15 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke})=>{
    if(image.isEmpty())throw Error('Empty screenshot');
    writeFileSync(smokeFile+'.'+name+'.png',image.toPNG());
  }
+ async function showPreviewFrame(){
+   const preview=BrowserWindow.getAllWindows().find(view=>view!==window&&view.webContents.getURL().startsWith('rivytt-preview:'));
+   assert.ok(preview,'Private preview window did not open');
+   preview.showInactive();
+   await preview.webContents.executeJavaScript('document.body.offsetHeight');
+   await delay(650);
+   await caption('Capture frame');
+   await wait('document.querySelector(".advanced-preview img")?.complete');
+ }
  async function heap(){
    wc.debugger.attach('1.3');
    try{
@@ -51,8 +61,7 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke})=>{
      assert.equal(await ev('document.querySelector("[data-advanced-focus=width]").value'),'61');
      await caption('Capture frame');
      await wait('document.querySelector(".advanced-preview")?.textContent.includes("Start a private preview")');
-     await call('dev',{op:'start'});await caption('Capture frame');
-     await wait('document.querySelector(".advanced-preview img")?.complete');
+     await call('dev',{op:'start'});await showPreviewFrame();
      const receipt=JSON.parse(readFileSync(smokeFile+'.stage.json','utf8'));
      assert.deepEqual(receipt.artifact,await advanced('artifact',receipt.artifactQuery));
      steps.push('Reopened the same discussion, artifact focus, unsent draft and split width after restart. Reconnected a fresh preview explicitly.');
@@ -75,8 +84,7 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke})=>{
    const idleDelta=(await heap())-initial;
    assert.ok(idleDelta<8*1024*1024,'Heap growth '+idleDelta+' bytes');
    await call('dev',{op:'start'});
-   await caption('Capture frame');
-   await wait('document.querySelector(".advanced-preview img")?.complete');
+   await showPreviewFrame();
    const width='[data-advanced-focus=width]';
    await ev(`(()=>{const e=document.querySelector('${width}');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'61');e.dispatchEvent(new Event('input',{bubbles:true}));return e.value;})()`);
    await wait('JSON.parse(localStorage.getItem('+JSON.stringify('rivytt-advanced:'+setupSmoke.task)+')).width===61');
