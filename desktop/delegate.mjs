@@ -1,5 +1,6 @@
 import {checkSnapshot} from './context.mjs';
 import {discoverRepair,executionContextGrant,inspectProject,validateExecutionContext} from './project.mjs';
+import {runtimeFor,python} from './runtime-adapters.mjs';
 import {diagnose,runCandidate} from './isolated-check.mjs';
 import {createHash} from 'node:crypto';
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -80,7 +81,16 @@ export async function delegate(message,repo,ask,compile,signal,emit){
  }
  if(message.lead){
    const {runLead}=await import('./lead.mjs');
-   return runLead({message,parts,count,original,base,runtime,ask,compile,signal:stop,emit,guard});
+   const runtimes=new Map([[undefined,runtime]]);
+   for(const part of parts){
+     const adapter=runtimeFor(part.check);
+     if(!runtimes.has(adapter))runtimes.set(adapter,await diagnose(stop,adapter));
+   }
+   return runLead({message,parts,count,original,base,runtime,ask,compile,signal:stop,emit,guard},(files,path,_runtime,signal,countTests)=>{
+     const adapter=runtimeFor(path);
+     return runCandidate(adapter?[files[0],...files.slice(1).filter(file=>file.path.endsWith(adapter===python?'.py':'.go'))]:files,
+       path,runtimes.get(adapter),signal,countTests).then(result=>({...result,environment:runtimes.get(adapter).environment}));
+   });
  }
  async function work({request,path,check,after},i){
    guard();

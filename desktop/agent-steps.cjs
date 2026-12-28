@@ -10,23 +10,28 @@ function journal(db){
    task TEXT NOT NULL, goal TEXT NOT NULL,n INTEGER NOT NULL,account TEXT NOT NULL,
    input TEXT NOT NULL,started INTEGER NOT NULL,finished INTEGER,outcome TEXT,
    PRIMARY KEY(task,goal,n)) STRICT`);
- const workers=db.prepare("SELECT n,'worker' AS kind,input,started,finished,outcome FROM worker_leases_v1 WHERE task=? AND goal=? ORDER BY n");
+ const workers=db.prepare("SELECT n,CASE WHEN n>4 THEN 'repair-worker' ELSE 'worker' END AS kind,input,started,finished,outcome FROM worker_leases_v1 WHERE task=? AND goal=? ORDER BY n");
  const find=db.prepare("SELECT state FROM goals_v1 WHERE task=? AND id=?");
  const list=db.prepare("SELECT n,kind,input,started,finished,outcome FROM agent_steps_v1 WHERE task=? AND goal=? ORDER BY n");
  return (task,goal,step)=>{
    if(!step)return list.all(task,goal).concat(workers.all(task,goal)).map(r=>({...r,outcome:r.outcome?JSON.parse(r.outcome):{status:'unconfirmed'}}));
    const {n,kind,input,outcome}=step;
-   if(kind==='worker'){
+   if(kind==='worker'||kind==='repair-worker'){
+     const repair=kind==='repair-worker';
      const {account}=step;
-     if(find.get(task,goal)?.state!=='reserved'||!Number.isInteger(n)||n<1||n>4||
+     if(find.get(task,goal)?.state!=='reserved'||!Number.isInteger(n)||n<(repair?5:1)||n>(repair?8:4)||
        ![account,input].every(v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v)))throw Error('Invalid worker lease.');
      if(outcome){
        if(!['verified','blocked','failed','interrupted'].includes(outcome.status)||JSON.stringify(outcome).length>1024||
          !db.prepare('UPDATE worker_leases_v1 SET finished=?,outcome=? WHERE task=? AND goal=? AND n=? AND account=? AND input=? AND finished IS NULL')
          .run(Date.now(),JSON.stringify(outcome),task,goal,n,account,input).changes)throw Error('Stale worker result.');
      }else{
-       const active=db.prepare("SELECT w.account FROM worker_leases_v1 w JOIN goals_v1 g ON w.task=g.task AND w.goal=g.id WHERE w.finished IS NULL AND g.state='reserved'").all();
-       if(active.length>=2||active.some(row=>row.account===account))throw Error('Account or worker slot already leased.');
+       const active=db.prepare("SELECT w.account FROM worker_leases_v1 w JOIN goals_v1 g ON w.task=g.task AND w.goal=g.id WHERE w.n<=4 AND w.finished IS NULL AND g.state='reserved'").all();
+       if(repair){
+         const parent=db.prepare('SELECT account,finished FROM worker_leases_v1 WHERE task=? AND goal=? AND n=?').get(task,goal,n-4);
+         const prior=db.prepare('SELECT 1 FROM worker_leases_v1 WHERE task=? AND goal=? AND n>4').get(task,goal);
+         if(prior||parent?.account!==account||parent.finished!==null)throw Error('Repair lease unavailable.');
+       }else if(active.length>=2||active.some(row=>row.account===account))throw Error('Account or worker slot already leased.');
        db.prepare('INSERT INTO worker_leases_v1(task,goal,n,account,input,started) VALUES (?,?,?,?,?,?)').run(task,goal,n,account,input,Date.now());
      }
      return true;

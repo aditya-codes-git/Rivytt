@@ -191,6 +191,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
           brief.mode=goal.mode='plan';
           brief.paths=selection.writePaths;
           brief.checks=selection.checks;
+          if(parts.some(part=>part.runtime))lines.push('Run frozen baseline and integration checks locally. At most one repair request may go to the same approved account after a failing check.');
           brief.criterion='Verify each task privately, then rerun all checks together.';
           scope=goal.scope=hash([base,lead.approval,route]);
         }else if(row.leadCheckpoint?.auto||row.executionGrant?.splitBase){

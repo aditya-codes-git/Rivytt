@@ -1,11 +1,12 @@
 import {createHash} from 'node:crypto';
 import {checkSnapshot} from './context.mjs';
 import {inspectProject} from './project.mjs';
+import {runtimeFor,python,go} from './runtime-adapters.mjs';
 import {pinSplit} from './delegate.mjs';
 
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const words=s=>s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-const roles={ui:['frontend','form','view','screen','button','interface'],service:['backend','api','server','endpoint']};
+const roles={ui:['frontend','form','view','screen','button','interface'],service:['backend','api','server','endpoint'],auth:['login','auth','signin','authentication'],analytics:['analytics','metrics','reporting']};
 const role=name=>Object.keys(roles).find(k=>words(name).some(w=>w===k||roles[k].includes(w)))||'module';
 const matches=(stem,text)=>words(text).some(w=>words(stem).includes(w)||role(stem)!=='module'&&role(w)===role(stem));
 
@@ -35,14 +36,18 @@ export function discoverGraph(repository,goal,recipient,excluded=[]){
  if(integration.length!==1)return null;
  const candidates=[];
  for(const check of info.checks){
-   const stem=check.match(/^([a-zA-Z][\w-]*)\.(?:test|spec)\.[cm]?js$/)?.[1];
+   const adapter=runtimeFor(check);
+   const stem=(adapter===python?check.match(/^test_([A-Za-z]\w*)\.py$/):
+     adapter===go?check.match(/^([A-Za-z]\w*)_test\.go$/):check.match(/^([a-zA-Z][\w-]*)\.(?:test|spec)\.[cm]?js$/))?.[1];
    if(!stem||check===integration[0])continue;
-   const files=info.files.filter(f=>f.split('.')[0]===stem&&/^[\w-]+\.[cm]?js$/.test(f));
-   if(files.length===1)candidates.push({stem,check,path:files[0]});
+   const names=adapter===python?[stem+'.py']:adapter===go?[stem+'.go']:[stem+'.js',stem+'.cjs',stem+'.mjs'];
+   const files=info.files.filter(path=>names.includes(path));
+   if(files.length===1)candidates.push({stem,check,path:files[0],adapter});
+
  }
  let selected=candidates.filter(p=>matches(p.stem,goal));
  // Infer both sides of a named feature only when its integration check owns exactly that pair.
- if(!selected.length&&candidates.length===2&&new Set(candidates.map(c=>role(c.stem))).size===2&&
+ if(!selected.length&&candidates.length===2&&candidates.every(c=>!c.adapter)&&new Set(candidates.map(c=>role(c.stem))).size===2&&
     candidates.every(c=>role(c.stem)!=='module')){
    const [test]=checkSnapshot(repository,[],integration[0],excluded);
    const label=test.text.match(/(?:\btest|require\(['"]node:test['"]\))\s*\(\s*['"]([^'"]+)/)?.[1];
@@ -60,20 +65,43 @@ export function discoverGraph(repository,goal,recipient,excluded=[]){
    return i;
  });
  const n=selected.length;
- if(new Set(imports(snap[n])).size!==n)throw Error('Integration must exercise all selected modules.');
+ const mixed=selected.some(p=>p.adapter);
+ if(mixed&&!selected.some(p=>!p.adapter))return null;
+ const contract=snap[n];
+ const covered=new Set(imports(contract));
+ // Integration can read frozen contract declarations from selected foreign sources.
+ for(const [,path] of contract.text.matchAll(/\breadFileSync\(\s*['"](?:\.\/)?([A-Za-z][\w-]*\.(?:py|go))['"]\s*,\s*['"]utf8['"]/g)){
+   const index=selected.findIndex(p=>p.adapter&&p.path===path);
+   if(index<0)throw Error('Integration references an unapproved source.');
+   covered.add(index);
+ }
+ if(!contract.text.includes('node:test')||covered.size!==n)throw Error('Integration must exercise all selected modules.');
  const clauses=goal.split(/\s+and\s+|\s+then\s+|[;\n]+/i).map(s=>s.trim()).filter(Boolean);
  const separate=clauses.length===n&&clauses.every(c=>selected.filter(p=>matches(p.stem,c)).length===1)&&
    selected.every(p=>clauses.some(c=>matches(p.stem,c)));
- const parts=selected.map(({path,check,stem},i)=>{
-   const file=snap[n+1+i],tests=imports(snap[i]);
-   if(!tests.includes(i)||!snap[i].text.includes('node:test'))throw Error('Each module needs its own independent Node test.');
-   const after=new Set([...imports(file),...tests.filter(j=>j!==i)]);
+ const parts=selected.map(({path,check,stem,adapter},i)=>{
+   const file=snap[n+1+i],test=snap[i];
+   let after;
+   if(adapter===python){
+     const modules=[...test.text.matchAll(/^\s*(?:from|import) +([A-Za-z]\w*)/gm)].map(m=>m[1]);
+     if(!modules.includes(stem)||!modules.includes('unittest'))throw Error('Each Python module needs an independent unittest check.');
+     after=new Set(selected.flatMap((p,j)=>j!==i&&p.adapter===python&&
+       (modules.includes(p.stem)||new RegExp('^\\s*(?:from|import) +'+p.stem+'\\b','m').test(file.text))?[j]:[]));
+   }else if(adapter===go){
+     if(!/\bfunc Test[A-Za-z0-9_]+\s*\(/.test(test.text))throw Error('Each Go module needs an independent Go test.');
+     if(selected.filter(p=>p.adapter===go).length!==1)throw Error('Mixed graphs support one Go module.');
+     after=new Set();
+   }else{
+     const tests=imports(test);
+     if(!tests.includes(i)||!test.text.includes('node:test'))throw Error('Each module needs its own independent Node test.');
+     after=new Set([...imports(file),...tests.filter(j=>j!==i)]);
+   }
    const request=separate?clauses.find(c=>matches(stem,c)):goal;
    if(/\bthen\b/i.test(goal)){
      if(!separate)throw Error('Clarify the order of dependent changes.');
      for(let j=0;j<n;j++)if(clauses.findIndex(c=>matches(selected[j].stem,c))<clauses.indexOf(request))after.add(j);
    }
-   return {path,check,request,role:role(stem),after:[...after].sort(),bytes:Buffer.byteLength(file.text),input:hash([file.fileHash,snap[i].fileHash])};
+   return {path,check,request,role:role(stem),after:[...after].sort(),bytes:Buffer.byteLength(file.text),...(mixed&&{runtime:adapter===python?'python':adapter===go?'go':'node'}),input:hash([file.fileHash,test.fileHash,...(mixed?[contract.fileHash]:[])])};
  });
  validateGraph(parts,selection);
  const pinned=pinSplit(repository,selection,recipient,excluded);
@@ -96,7 +124,7 @@ export function assign(parts,profiles,primary,pinned,history={},reuse=[]){
    for(const [key,profile] of candidates){
      const cap=profile.capabilities||{},id=profile.account;
      const budget=remaining.get(id)??cap.remainingCalls;
-     if((!used.has(id)&&used.size>=2)||cap.patch===false||cap.roles&&!cap.roles.includes(p.role)||
+     if((!used.has(id)&&used.size>=2)||cap.patch===false||cap.roles&&!cap.roles.includes(p.role)||cap.runtimes&&p.runtime&&!cap.runtimes.includes(p.runtime)||
        cap.contextBytes<bytes||budget!==undefined&&(!Number.isInteger(budget)||budget<=0))continue;
      const parallel=owners.slice(0,i).some((k,j)=>!reuse[j]&&profiles[k].account!==id&&!depends(i,j)&&!depends(j,i));
      const stats=history[hash([id,p.role])]||0;
