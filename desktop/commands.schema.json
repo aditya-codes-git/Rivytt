@@ -1254,6 +1254,25 @@
       }
     }
   },
+  "advanced-workspace": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["version", "action", "id", "op"],
+    "properties": {
+      "version": {"const": 1},
+      "action": {"const": "advanced-workspace"},
+      "id": {"type": "string", "minLength": 1, "maxLength": 128},
+      "op": {"enum": ["view", "artifact", "new", "fork", "frame", "usage", "send", "stop"]},
+      "session": {"type": "string", "minLength": 1, "maxLength": 128},
+      "message": {"type": "string", "minLength": 1, "maxLength": 128},
+      "token": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+      "profile": {"type": "string", "minLength": 1, "maxLength": 128},
+      "head": {"type": "string", "minLength": 1, "maxLength": 128},
+      "requestId": {"type": "string", "pattern": "^[a-f0-9-]{36}$"},
+      "turnId": {"type": "string", "pattern": "^[a-f0-9-]{36}$"},
+      "text": {"type": "string", "minLength": 1, "maxLength": 4096}
+    }
+  },
   "automation": {
     "type": "object",
     "additionalProperties": false,

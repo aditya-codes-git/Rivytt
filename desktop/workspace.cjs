@@ -107,6 +107,11 @@ module.exports = function workspace(services) {
       return view(row);
     }
     const row = conversations.get(input.id);
+    if(action==='advanced-workspace'){
+      const isBusy=id=>busy.has(id)||preparing.has(id)||turns.has(id);
+      return require('./advanced-workspace.cjs')({store:conversations,row,input,active:isBusy(row.id)||projectBusy.has(row.project),
+        isBusy,notify,dev,core:services.core,confirm:services.confirm,profiles,recipientFor,dispatch:handle,resourceUsage:services.resourceUsage});
+    }
     if(action==='automation'){
       if(!row.project||row.importedScheduler||!services.core)throw Error('Choose a local project task.');
       const {op}=input;

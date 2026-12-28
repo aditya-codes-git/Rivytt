@@ -5,18 +5,8 @@ module.exports=function changeQueue(store,row,input,active,origin){
     const checkpoint=row.messages.at(-1);
     if(active||!checkpoint||checkpoint.id!==input.checkpoint||checkpoint.status!=='complete'||checkpoint.role!=='assistant')
       throw Error('Finish the response before forking its checkpoint.');
-    const child=store.create(row.project);
-    try{
-      child.projectKind=row.projectKind;
-      child.parent={task:row.id,checkpoint:checkpoint.id};
-      child.title=('Fork · '+row.title).slice(0,110);
-      child.contextRequired=true;
-      // Copy only a local transcript excerpt. Never inherit sources, authority, provider sessions or executable actions.
-      child.messages=row.messages.filter(m=>['user','assistant'].includes(m.role)&&(!m.status||m.status==='complete')).slice(-8)
-        .map(m=>({id:randomUUID(),role:m.role,text:m.text.slice(0,4096),kind:'text',at:m.at}));
-      store.message(child,'system','Forked checkpoint. Earlier messages are local only. Approve fresh context before sending.','notice');
-      return child;
-    }catch(error){store.rows=store.rows.filter(item=>item!==child);store.save();throw error;}
+    return module.exports.branch(store,row,checkpoint);
+
   }
   const before=row.queue||[],revision=row.queueRevision||0;
   if(input.revision!==revision)throw Error('Queue changed. Reopen to refresh.');
@@ -35,4 +25,20 @@ module.exports=function changeQueue(store,row,input,active,origin){
   row.queue=next;row.queueRevision=revision+1;
   try{store.save();}catch(error){row.queue=before;row.queueRevision=revision;throw error;}
   return row;
+};
+
+module.exports.branch=function branch(store,row,checkpoint,root=row){
+  return store.create(row.project,child=>{
+    child.projectKind=row.projectKind;
+    child.parent={task:root.id,...(checkpoint&&{checkpoint:checkpoint.id,source:row.id})};
+    child.title=(checkpoint?'Fork · ':'Discussion · ')+row.title.slice(0,96);
+    child.contextRequired=true;
+    if(!checkpoint)return;
+    // Earlier messages are local excerpts. Never inherit sources, authority or provider sessions.
+    const end=row.messages.indexOf(checkpoint);
+    if(end<0)throw Error('Checkpoint no longer available.');
+    child.messages=row.messages.slice(0,end+1).filter(m=>['user','assistant'].includes(m.role)&&(!m.status||m.status==='complete')).slice(-8)
+      .map(m=>({id:randomUUID(),role:m.role,text:m.text.slice(0,4096),kind:'text',at:m.at}));
+    child.messages.push({id:randomUUID(),role:'system',text:'Forked checkpoint. Earlier messages stay local unless separately approved.',kind:'notice',at:Date.now()});
+  });
 };

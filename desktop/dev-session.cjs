@@ -27,6 +27,18 @@ function development(services,captures){
        paths:session?.copy?.base.map(f=>f.path),ready:!!session,live:!!session?.live,serving:session?.ready??!!session,
        logs:[...(session?.logs||[]),...(session?.output?[session.output]:[])],target:session?.target};
    };
+   if(op==='frame'){
+     if(!current?.ready&&current?.live||!current?.window||current.window.isDestroyed())return null;
+     const {window}=current,before=current.digest;
+     pending.add(id);
+     try{
+       const image=await window.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true});
+       if(sessions.get(id)!==current||window.isDestroyed()||current.digest!==before||image.isEmpty()||
+         current.copy?.authorized&&!current.copy.authorized())return null;
+       const png=image.resize({width:560}).toPNG();
+       return png.length<=438000?{png:'data:image/png;base64,'+png.toString('base64'),revision:current.revision||before}:null;
+     }finally{pending.delete(id);}
+   }
    if(op==='status')return view();
    if(op==='discard'){
      if(current)throw Error('Stop the preview before discarding the private copy.');

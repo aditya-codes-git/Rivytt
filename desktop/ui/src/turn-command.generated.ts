@@ -234,6 +234,19 @@ export type WorkspaceCommand = {
   "stamp"?: string;
 } | {
   "version": 1;
+  "action": "advanced-workspace";
+  "id": string;
+  "op": "view" | "artifact" | "new" | "fork" | "frame" | "usage" | "send" | "stop";
+  "session"?: string;
+  "message"?: string;
+  "token"?: string;
+  "profile"?: string;
+  "head"?: string;
+  "requestId"?: string;
+  "turnId"?: string;
+  "text"?: string;
+} | {
+  "version": 1;
   "action": "automation";
   "id": string;
   "op": "view" | "preview" | "create" | "disable" | "revoke" | "stop";

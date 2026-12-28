@@ -30,11 +30,14 @@ module.exports = class Conversations {
     try { fsyncSync(descriptor); } finally { closeSync(descriptor); }
     renameSync(this.file + '.tmp', this.file);
   }
-  create(project) {
+  create(project,initialize) {
     if (this.rows.length >= 200) throw new Error('Conversation limit reached');
     const row = { id: randomUUID(), project, name: basename(project), title: 'New task', updatedAt: Date.now(),
       messages: [], selection: { readPaths: [], writePaths: [], newPaths: [], checks: [] }, revision: 0 };
-    this.rows.unshift(row); this.save(); return row;
+    initialize?.(row);
+    this.rows.unshift(row);
+    try{this.save();}catch(error){this.rows.shift();throw error;}
+    return row;
   }
   get(id) { const row = this.rows.find(row => row.id === id); if (!row) throw new Error('Conversation not found'); return row; }
   message(row, role, text, kind = 'text', requestId) {
