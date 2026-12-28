@@ -118,6 +118,10 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke})=>{
    assert.equal(await ev('document.querySelector(".advanced-artifact").children.length'),0);
    await ev('document.querySelector(".advanced-artifact").focus();true');
    await shot('artifact');
+   const expectedFocus=await ev('document.activeElement.dataset.advancedFocus');
+   const savedFocus=await ev('JSON.parse(localStorage.getItem('+JSON.stringify('rivytt-advanced:'+setupSmoke.task)+')).focus');
+   assert.equal(expectedFocus,'artifact-content');
+   assert.equal(savedFocus,expectedFocus);
    stage='accessibility';
    await ev(readFileSync(setupSmoke.axePath,'utf8')+';true');
    const audit=await ev('axe.run(document.querySelector(".advanced-workspace"),{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21aa"]}}).then(r=>r.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)})))');
@@ -126,9 +130,9 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke})=>{
    assert.doesNotMatch(wire,/Earlier checkpoint|Later checkpoint|Ready for review/);
    for(const [path,text] of Object.entries(setupSmoke.files))assert.equal(readFileSync(join(setupSmoke.project,path),'utf8'),text);
    steps.push('Forked an older reply, sent an independent discussion and displayed its artifact as literal text. Reviewed scoped resources and inbox.');
-   writeFileSync(smokeFile+'.stage.json',JSON.stringify({packaged:app.isPackaged,steps,idleDelta,artifactQuery,artifact,audit},null,2));
+   writeFileSync(smokeFile+'.stage.json',JSON.stringify({packaged:app.isPackaged,steps,idleDelta,artifactQuery,artifact,audit,savedFocus},null,2));
  }catch(error){
-   writeFileSync(smokeFile,JSON.stringify({passed:false,second,stage,error:error.stack,steps},null,2));
+   writeFileSync(smokeFile,JSON.stringify({passed:false,second,stage,error:error.stack,steps,focus:await ev('document.activeElement?.dataset.advancedFocus').catch(()=>null)},null,2));
    await shot('failure').catch(()=>{});process.exitCode=1;
  }finally{dialog.showMessageBox=originalConfirm;app.quit();}
 };

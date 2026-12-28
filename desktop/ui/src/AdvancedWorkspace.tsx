@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import type {Conversation,Profile,Recent,Task} from './types';
 import type {WorkspaceCommand} from './turn-command.generated';
 import './advanced-workspace.css';
@@ -40,7 +40,9 @@ export function AdvancedWorkspace({task,profiles,items,working,onPreview,onRevie
  const [layout,setLayout]=useState(()=>storage(key)),layoutRef=useRef(layout),mounted=useRef(true);
  const [snapshot,setSnapshot]=useState<Snapshot>(),[preview,setPreview]=useState<Preview|null>(),[artifact,setArtifact]=useState<Artifact>(),[usage,setUsage]=useState<Usage>();
  const [error,setError]=useState(''),[busy,setBusy]=useState(''),[refresh,update]=useState(0);
- const focusHost=useRef<HTMLElement>(null),restore=useRef(true),focusAfterFork=useRef(false),flight=useRef(false),artifactFence=useRef(0);
+ const focusHost=useRef<HTMLElement>(null);
+ const restoreTarget=useRef(layout.pane==='Artifacts'&&layout.artifact&&layout.focus==='heading'?'artifact-content':layout.focus);
+ const restore=useRef(true),focusAfterFork=useRef(false),focusAfterArtifact=useRef(false),flight=useRef(false),artifactFence=useRef(0);
  const selected=layout.session||task.id;
  function change(patch:Partial<Layout>){
    const next={...layoutRef.current,...patch};layoutRef.current=next;
@@ -79,19 +81,18 @@ export function AdvancedWorkspace({task,profiles,items,working,onPreview,onRevie
    return ()=>{active=false;clearTimeout(timer);unsub?.();};
  },[task.id,selected,refresh]);
  const current=snapshot?.selected.id===selected?snapshot:undefined;
- useEffect(()=>{
-   if(!current||!restore.current&&!focusAfterFork.current)return;
-   const saved=focusAfterFork.current?'side-composer':layoutRef.current.focus;
-   if(saved==='artifact-content'&&layout.pane==='Artifacts'&&!artifact&&!error&&
-      current.artifacts.some(item=>item.id===layout.artifact))return;
-   restore.current=false;focusAfterFork.current=false;
-   requestAnimationFrame(()=>{
-     if(!mounted.current)return;
-     const root=focusHost.current;
-     const element=root?.querySelector<HTMLElement>('[data-advanced-focus="'+CSS.escape(saved)+'"]');
-     (element&&!element.hasAttribute('disabled')?element:root?.querySelector<HTMLElement>('#advanced-heading'))?.focus();
-   });
+ useLayoutEffect(()=>{
+   if(!current||!restore.current&&!focusAfterFork.current&&!focusAfterArtifact.current)return;
+   const saved=focusAfterFork.current?'side-composer':focusAfterArtifact.current?'artifact-content':restoreTarget.current;
+   const waiting=saved==='artifact-content'&&layout.pane==='Artifacts'&&!artifact&&!error&&
+      current.artifacts.some(item=>item.id===layout.artifact);
+   if(waiting)return;
+   restore.current=false;focusAfterFork.current=false;focusAfterArtifact.current=false;
+   const root=focusHost.current;
+   const element=root?.querySelector<HTMLElement>('[data-advanced-focus="'+CSS.escape(saved)+'"]');
+   (element&&!element.hasAttribute('disabled')?element:root?.querySelector<HTMLElement>('#advanced-heading'))?.focus({preventScroll:true});
  },[current,artifact,error,layout.pane,layout.artifact]);
+
  async function operate(name:string,work:()=>Promise<void>){
    if(flight.current)return;
    flight.current=true;setBusy(name);setError('');
@@ -103,11 +104,11 @@ export function AdvancedWorkspace({task,profiles,items,working,onPreview,onRevie
    const value=await send<Preview|null>('frame');
    if(mounted.current)setPreview(value&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(value.png)&&value.png.length<585000?value:null);
  }
- async function read(item:Item){
+ async function read(item:Item,focus=false){
    const generation=++artifactFence.current,owner=selected;
    const value=await send<Artifact>('artifact',{message:item.id,token:item.token,...(selected!==task.id&&{session:selected})});
    if(mounted.current&&artifactFence.current===generation&&(layoutRef.current.session||task.id)===owner&&value.session===owner){
-     setArtifact(value);change({artifact:item.id});
+     focusAfterArtifact.current=focus;setArtifact(value);change({artifact:item.id,...(focus&&{focus:'artifact-content'})});
    }
  }
  useEffect(()=>{
@@ -198,7 +199,7 @@ export function AdvancedWorkspace({task,profiles,items,working,onPreview,onRevie
      {!current.artifacts.length&&<p>Completed replies and plan summaries appear here.</p>}
      <ul className="advanced-list">{current.artifacts.map(item=><li key={item.id}>
        <button aria-pressed={artifact?.id===item.id} data-advanced-focus={'artifact-'+item.id}
-         onClick={()=>void operate('Reading artifact…',()=>read(item))}>{item.title} · {time(item.at)}</button></li>)}</ul>
+         onClick={()=>void operate('Reading artifact…',()=>read(item,true))}>{item.title} · {time(item.at)}</button></li>)}</ul>
      {artifact&&artifact.session===selected&&current.artifacts.some(item=>item.id===artifact.id&&item.token===artifact.token)&&<pre className="advanced-artifact" tabIndex={0} data-advanced-focus="artifact-content"
        aria-label="Artifact text">{artifact.text}</pre>}
    </>}
