@@ -189,6 +189,11 @@ export type WorkspaceCommand = {
   "cols": number;
 } | {
   "version": 1;
+  "action": "term-add";
+  "id": string;
+  "key": string;
+} | {
+  "version": 1;
   "action": "term-stop";
   "id": string;
   "key": string;

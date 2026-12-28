@@ -171,7 +171,7 @@ module.exports = function workspace(services) {
       notify(changed.id);return view(changed);
     }
     if(action==='recovery')return services.core?.inspect(row.id)??[];
-    if(['term-open','term-status','term-read','term-write','term-resize','term-stop'].includes(action)){
+    if(['term-open','term-status','term-read','term-write','term-resize','term-stop','term-add'].includes(action)){
       if(!row.project||row.importedScheduler||!services.core)throw Error('Choose a local task first.');
       const command={task:row.id,action,key:input.key,data:input.data,cursor:input.cursor,rows:input.rows,cols:input.cols};
       if(action==='term-open'){

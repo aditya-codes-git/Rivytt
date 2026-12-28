@@ -68,3 +68,36 @@ test('sustained terminal output bounds replay and keeps control responsive',{ski
  await cmd('term-stop',{key});
  assert.equal(await cmd('term-status'),null);
 });
+
+
+test('stack terminal tabs share files, isolate output, and close independently',{skip:process.env.RIVYTT_CHECK_DOCKER!=='1',timeout:50000},async t=>{
+ const service=terminals();t.after(()=>service.close());
+ const run=(action,key,extra)=>service.command({action,task:'stack',key,...extra});
+ const primary=(await run('term-open',undefined,{stack:true})).key;
+ const secondary=(await run('term-add',primary)).key;
+ await assert.rejects(run('term-add',primary),/free terminal slot/);
+ await assert.rejects(run('term-dev-tree',secondary));
+ await run('term-resize',secondary,{rows:34,cols:86});
+ await run('term-write',secondary,{data:"printf 'shared marker' > shared.txt; stty size; sleep 120\r"});
+ const readUntil=async(key,pattern)=>{
+   for(let i=0;i<40;i++){
+     const {text}=await run('term-read',key);
+     if(pattern.test(text))return text;
+     await delay(100);
+   }
+   assert.fail('Terminal output did not match '+pattern);
+ };
+ await readUntil(secondary,/\n34 86\r?\n/);
+ await run('term-write',primary,{data:"cat shared.txt; echo; ps -eo pid,sid,comm\r"});
+ const before=await readUntil(primary,/\nshared marker\r?\n/);
+ assert.doesNotMatch(before,/34 86/);
+ await run('term-stop',secondary);
+ await assert.rejects(run('term-read',secondary));
+ await run('term-write',primary,{data:"ps -eo comm | grep -x sleep || echo clean-$((5+5))\r"});
+ const after=await readUntil(primary,/\nclean-10\r?\n/);
+ assert.doesNotMatch(after,/\nsleep\r?\n/);
+ const next=(await run('term-add',primary)).key;
+ await run('term-stop',primary);
+ await assert.rejects(run('term-read',next));
+ assert.equal(await run('term-status'),null);
+});
