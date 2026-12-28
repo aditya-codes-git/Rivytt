@@ -27,7 +27,7 @@ test('one request maps mixed checks and freezes integration and ownership',()=>{
 });
 
 function harness(t,modes=[],dual=false){
- const dir=temp(),root=temp(),unchanged=fixture.setup(root),file=join(dir,'history.json');
+ const dir=temp(),root=temp(),unchanged=fixture.setup(root,modes.includes('--go-t11')),file=join(dir,'history.json');
  const id=new Conversations(file).create(root).id;
  const capture=join(dir,'worker'),accounts={};
  for(const [index,key] of (dual?['one','two']:['one']).entries())accounts[key]={
@@ -96,4 +96,12 @@ test('Stop cancels both in-flight mixed workers and records no result',{skip:!do
  assert.equal(result.conversation.plan,undefined);
  const [record]=await api({version:1,action:'goal-history',id:stalled.id});
  assert.deepEqual(record.steps.map(step=>step.outcome.status),['interrupted','interrupted']);
+});
+
+
+test('mixed Go and Node use a pinned Go image and a fresh Node contract check',{skip:!docker,timeout:175000},async t=>{
+ const go=harness(t,['--go-t11'],true);
+ const result=await go.reopen()(go.goal());
+ assert.equal(result.conversation.turn.status,'complete',result.conversation.messages.at(-1).text);
+ assert.deepEqual(edits(result.conversation),fixture.goAccepted);
 });
