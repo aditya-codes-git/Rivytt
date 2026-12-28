@@ -11,7 +11,7 @@ import diagnostics from '../desktop/diagnostics.cjs';
 
 const minutes=Number(process.argv[2]||120);
 if(!Number.isFinite(minutes)||minutes<=0||minutes>480)throw Error('Choose a positive soak length up to 480 minutes.');
-const full=minutes>=120,root=mkdtempSync(join(tmpdir(),'rivytt-t14-soak-'));
+const full=minutes>=120,docker=process.env.RIVYTT_CHECK_DOCKER==='1',root=mkdtempSync(join(tmpdir(),'rivytt-t14-soak-'));
 const large=join(root,'large'),small=join(root,'small'),home=join(root,'login-profiles','fixture');
 for(const path of [large,small,home])mkdirSync(path,{recursive:true});
 const file=join(root,'result.json'),inputFile=join(root,'offline-input');
@@ -33,8 +33,8 @@ const profile={provider:'codex',name:'Offline soak peer',credentials:'file',home
 const budgets={controlP95Ms:100,largeDiscoveryMs:1000,retainedCoreGrowthBytes:64*1024*1024};
 const sourceFiles=['desktop/core.mjs','desktop/core-supervisor.cjs','desktop/core-operations.cjs','desktop/check-leases.mjs','desktop/isolated-check.mjs'];
 const sourceDigest=createHash('sha256').update(sourceFiles.map(path=>readFileSync(path)).join('\n')).digest('hex');
-const counters={calls:0,interrupted:0,duplicateEffects:0,lostEdits:0,orphanLeases:0,leakedSecrets:0,coreCrashes:0};
-const evidence={status:'baseline',full,minutes,revision,sourceDigest,machine:{node:process.version,os:release(),
+const counters={calls:0,interrupted:0,duplicateEffects:0,lostEdits:0,orphanLeases:0,leakedSecrets:0,coreCrashes:0,recoveredLeases:0};
+const evidence={status:'baseline',full,minutes,docker,revision,sourceDigest,machine:{node:process.version,os:release(),
  cpu:cpus()[0].model,cores:cpus().length,memoryBytes:totalmem()},dataset:{projects:2,largeFiles:10000},budgets,counters,samples:[]};
 function save(){writeFileSync(file+'.tmp',JSON.stringify(evidence,null,2));renameSync(file+'.tmp',file);}
 const p95=values=>values.length?[...values].sort((a,b)=>a-b)[Math.ceil(values.length*.95)-1]:null;
@@ -77,7 +77,14 @@ try{
    const tick=performance.now(),stop=new AbortController(),message=args('Explain isolated fixture recovery.');
    let sampledProvider;
    const started=new Promise(resolve=>{sampledProvider=resolve;});
-   const slow=cycle%6===3;
+   const slow=cycle%6===3,crash=cycle%12===9;
+   const receiptDir=join(root,'check-leases');
+   let ownLease;
+   if(crash&&docker){
+     await core.execute({action:'term-open',task:'other-project',files:[{path:'lease.txt',text:'Private soak fixture'}]});
+     const files=readdirSync(receiptDir).filter(name=>name.endsWith('.lease'));
+     assert.equal(files.length,1);ownLease=join(receiptDir,files[0]);
+   }
    if(slow)message.messages[0].text='Hold while revoking the synthetic turn.';
    const dispatch=core.effect('fixture','chat',()=>core.execute(message,{signal:stop.signal,onProgress:e=>{if(e.stage==='provider-start')sampledProvider(true);}}),message.traceId);
    const outcome=dispatch.then(()=>true,()=>false);
@@ -86,11 +93,16 @@ try{
    for(let i=0;i<8;i++)controls.push(await timed(()=>core.inspect('other-project')));
    if(slow){
      await Promise.race([started,delay(12000).then(()=>{throw Error('Fixture provider did not start');})]);
-     if(cycle%12===9){core.process.kill();counters.coreCrashes++;}
+     if(crash){core.process.kill();counters.coreCrashes++;}
      else stop.abort();
      assert.equal(await outcome,false);counters.interrupted++;
      await ready();
      assert.equal((await core.inspect('fixture')).filter(row=>row.action==='chat').length>0,true);
+     if(ownLease){
+       const until=Date.now()+12000;
+       while(existsSync(ownLease)&&Date.now()<until)await delay(200);
+       if(!existsSync(ownLease))counters.recoveredLeases++;
+     }
    }else assert.equal(await outcome,true);
    const one=await discovery;
    const before=calls();
@@ -98,7 +110,7 @@ try{
    await assert.rejects(core.effect('fixture','chat',()=>{redispatched=true;throw Error('Duplicate fixture dispatch');},message.traceId));
    if(redispatched||calls()!==before)counters.duplicateEffects++;
    if(readFileSync(artifact,'utf8')!==approved)counters.lostEdits++;
-   if(existsSync(join(root,'check-leases'))&&readdirSync(join(root,'check-leases'),{withFileTypes:true}).some(entry=>entry.name.endsWith('.lease')))counters.orphanLeases++;
+   if(existsSync(receiptDir)&&readdirSync(receiptDir,{withFileTypes:true}).some(entry=>entry.name.endsWith('.lease')))counters.orphanLeases++;
    log.renderer({kind:'error',type:'Error',fingerprint:'b4ba1c1e',message:sentinel});
    if([JSON.stringify(log.summary()),readFileSync(join(root,'desktop-lifecycle.jsonl'),'utf8'),readFileSync(inputFile,'utf8')].some(text=>text.includes(sentinel)))counters.leakedSecrets++;
    counters.calls++;
@@ -113,6 +125,10 @@ try{
  assert.ok(evidence.summary.controlP95Ms<budgets.controlP95Ms,'Interaction proxy exceeded budget.');
  assert.ok(evidence.summary.peakCoreGrowthBytes<budgets.retainedCoreGrowthBytes,'Core memory growth exceeded budget.');
  for(const key of ['duplicateEffects','lostEdits','orphanLeases','leakedSecrets'])assert.equal(counters[key],0,key);
+ if(full){
+   assert.ok(docker&&counters.recoveredLeases>0&&counters.coreCrashes>0&&counters.interrupted>1,'Full soak must exercise crash recovery and private leases.');
+   assert.ok(evidence.samples.length>=100,'Insufficient soak observations.');
+ }
  evidence.status=full?'passed':'preview-passed';
 }catch(error){evidence.status='failed';evidence.error=error.name+': '+error.message;process.exitCode=1;}
 finally{evidence.finishedAt=new Date().toISOString();save();core.close();console.log(JSON.stringify({status:evidence.status,summary:evidence.summary,error:evidence.error}));}
