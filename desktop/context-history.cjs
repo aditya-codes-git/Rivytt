@@ -1,6 +1,6 @@
 // Deterministic reconstruction packets. Provider-owned threads can retain previously shared turns.
 module.exports=function historyPacket(row,recipient,key,currentMessageId){
-  const eligible=row.messages.filter(message=>['user','assistant'].includes(message.role)&&(!message.status||message.status==='complete')&&(!message.recipientId||message.recipientId===recipient.id)&&message.recipientGeneration===recipient.generation&&message.contextKey===key);
+  const eligible=row.messages.filter(message=>['user','assistant'].includes(message.role)&&(!message.status||message.status==='complete')&&message.recipientId===recipient.id&&message.recipientGeneration===recipient.generation&&message.contextKey===key);
   const current=eligible.find(message=>message.id===currentMessageId);
   const messages=[];let bytes=0,truncated=0;
   for(const message of eligible.filter(message=>message.id!==currentMessageId).slice(current?-7:-8).reverse()){

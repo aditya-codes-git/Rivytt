@@ -13,13 +13,17 @@ function host(mode='ok'){return new CodexSessionHost(profile,{executable:process
 
 test('native host negotiates real controls, streams before completion and reuses its own thread',async()=>{
  const peer=host(),updates=[],stages=[];try{
+  const request={...context,messages:[{role:'assistant',text:'Prior approved answer. '.repeat(32)},...context.messages]};
   const start=performance.now(),catalog=await peer.capabilities();
   assert.equal(catalog.transport,'codex-app-server');assert.deepEqual(catalog.models[0].efforts,['low','high']);
-  const first=await peer.reply(context,{signal:new AbortController().signal,model:'fixture-model',effort:'low',update:text=>updates.push({text,ms:performance.now()-start})});
+  const first=await peer.reply(request,{signal:new AbortController().signal,model:'fixture-model',effort:'low',update:text=>updates.push({text,ms:performance.now()-start})});
   const finished=performance.now()-start;assert.equal(first.session.continuity,'reconstructed');assert.ok(updates.some(value=>value.ms<finished));assert.ok(updates.every(value=>!value.text.includes('MUST NOT APPEAR')));
-  stages.push({kind:'cold',totalMs:finished,firstTextMs:updates[0].ms});
-  const warm=performance.now();const second=await peer.reply({...context,messages:[{role:'user',text:'Related question'}]},{signal:new AbortController().signal,model:'fixture-model',effort:'low',update:()=>{}});
-  assert.equal(first.session.threadId,second.session.threadId);assert.equal(second.session.continuity,'warm');stages.push({kind:'warm',totalMs:performance.now()-warm});
+  stages.push({kind:'cold',totalMs:finished,firstTextMs:updates[0].ms,...first.session.transfer});
+  const warm=performance.now();const second=await peer.reply(request,{signal:new AbortController().signal,model:'fixture-model',effort:'low',update:()=>{}});
+  assert.equal(first.session.threadId,second.session.threadId);assert.equal(second.session.continuity,'warm');stages.push({kind:'warm',totalMs:performance.now()-warm,...second.session.transfer});
+  assert.ok(second.session.transfer.savedBytes>0);
+  assert.ok(second.session.transfer.sentBytes<first.session.transfer.sentBytes);
+  assert.equal(first.session.transfer.calls+second.session.transfer.calls,2);
   const revised=await peer.reply(context,{signal:new AbortController().signal,model:'fixture-model',effort:'high',update:()=>{}});
   assert.equal(revised.session.continuity,'reconstructed');
   assert.notEqual(revised.session.threadId,second.session.threadId);

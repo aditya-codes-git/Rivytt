@@ -127,7 +127,7 @@ export class CodexSessionHost {
     })();
     try{await this.identityCheck;}finally{this.identityCheck=undefined;}
   }
-  async reply(context:any,options:{signal:AbortSignal;model?:string;effort?:string;update:(text:string)=>void;session?:(value:{continuity:string;model:string})=>void}):Promise<{answer:string;session:{threadId:string;continuity:string;model:string;transport:string;adapterVersion:string}}>{
+  async reply(context:any,options:{signal:AbortSignal;model?:string;effort?:string;update:(text:string)=>void;session?:(value:{continuity:string;model:string})=>void}):Promise<{answer:string;session:{threadId:string;continuity:string;model:string;transport:string;adapterVersion:string;transfer:{sentBytes:number;savedBytes:number;calls:number}}}>{
     const catalog=await this.capabilities();if(catalog.transport!=='codex-app-server')throw new Error('Native connection is unavailable');
     if(options.signal.aborted)throw new Error('Request interrupted');if(this.active)throw new Error('This provider thread is busy');
     const selected=options.model?catalog.models.find(model=>model.id===options.model):undefined;
@@ -154,14 +154,17 @@ export class CodexSessionHost {
       timer=setTimeout(()=>this.fail(new Error('Provider turn deadline exceeded. No automatic retry.')),120000);
       timing('provider-start');
       const prompt=warm?{latestRequest:context.messages.at(-1),currentPlan:context.brief?.currentPlan,execution:context.execution}:context;
-      const started=await this.rpc('turn/start',{threadId:thread,input:[{type:'text',text:JSON.stringify(prompt)}],outputSchema:answerSchema,...(options.effort?{effort:options.effort}:{})});
+      const promptText=JSON.stringify(prompt);
+      const sentBytes=Buffer.byteLength(promptText);
+      const savedBytes=warm?Math.max(0,Buffer.byteLength(JSON.stringify(context))-sentBytes):0;
+      const started=await this.rpc('turn/start',{threadId:thread,input:[{type:'text',text:promptText}],outputSchema:answerSchema,...(options.effort?{effort:options.effort}:{})});
       const active=this.active as Active|undefined;
       if(active&&started.turn?.id){if(active.id&&active.id!==started.turn.id)throw new Error('Provider turn identity changed');active.id=started.turn.id;}
       const outcome=await observed;if('error'in outcome)throw outcome.error;
       timing('provider-complete');await this.identity();
       const value=JSON.parse(outcome.text);if(!value||Object.keys(value).join(',')!=='answer'||typeof value.answer!=='string'||value.answer.length>12000||!safeText(value.answer))throw new Error('Invalid provider answer');
       timing('response-validated');
-      return {answer:value.answer,session:{threadId:thread,continuity:warm?'warm':'reconstructed',model:this.resolvedModel,transport:'codex-app-server',adapterVersion:catalog.versionLabel}};
+      return {answer:value.answer,session:{threadId:thread,continuity:warm?'warm':'reconstructed',model:this.resolvedModel,transport:'codex-app-server',adapterVersion:catalog.versionLabel,transfer:{sentBytes,savedBytes,calls:1}}};
     }catch(error){await this.close();throw error;}
     finally{if(timer)clearTimeout(timer);options.signal.removeEventListener('abort',abort);this.active=undefined;}
   }

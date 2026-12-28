@@ -1,8 +1,11 @@
 import {runtimeFor} from './runtime-adapters.mjs';
 import {readdirSync,lstatSync,realpathSync,openSync,fstatSync,readSync,closeSync} from 'node:fs';
-import {resolve,join,relative,isAbsolute} from 'node:path';
+import {resolve,join,relative,isAbsolute,dirname} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import ignore from 'ignore';
+import {spawnSync} from 'node:child_process';
+import {findGit} from '../src/git/repository.ts';
+import {operatorEnvironment} from '../src/security.ts';
 import {safeText,sensitivePath} from '../src/security.ts';
 import {gitPath,pathKey} from '../src/git/plan.ts';
 
@@ -64,7 +67,7 @@ export function contextIndex(project,excluded=[],proposed=[]){
       if(!child.isFile()){omitted++;continue;}
       const stat=lstatSync(join(root,path));if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||stat.size>contextLimits.fileBytes){omitted++;continue;}
       const key=pathKey(path);if(keys.has(key)){collisions.add(key);omitted++;continue;}keys.set(key,path);
-      entries.push({path,bytes:stat.size});
+      entries.push({path,bytes:stat.size,modifiedAt:stat.mtimeMs});
     }
   };
   const started=performance.now();walk('',[],0);
@@ -72,6 +75,23 @@ export function contextIndex(project,excluded=[],proposed=[]){
   const files=entries.filter(entry=>!collisions.has(pathKey(entry.path)));
   const policyHash=digest(JSON.stringify({policies,excluded:[...denied].sort(),version:1}));
   return {root,files,policyHash,omitted:omitted+collisions.size,visited,durationMs:performance.now()-started,limits:contextLimits};
+}
+
+const factLifetimeMs=7*24*60*60*1000;
+function branchFingerprint(root){
+  let directory=root;
+  while(!lstatSync(join(directory,'.git'),{throwIfNoEntry:false})){
+    const parent=dirname(directory);
+    if(parent===directory)return 'folder';
+    directory=parent;
+  }
+  const git=args=>spawnSync(findGit(),args,{cwd:directory,env:operatorEnvironment(),encoding:'utf8',
+    timeout:3000,maxBuffer:4096,windowsHide:true});
+  const symbolic=git(['symbolic-ref','--quiet','HEAD']);
+  if(symbolic.status===0)return digest(directory+'\n'+symbolic.stdout.trim());
+  const detached=git(['rev-parse','--verify','HEAD']);
+  if(detached.status!==0)throw Error('Could not verify the current Git branch.');
+  return digest(directory+'\n'+detached.stdout.trim());
 }
 
 function rangeFrom(index,selection,id,loaded){
@@ -89,7 +109,25 @@ export function suggestRanges(project,query,excluded=[]){
   const index=contextIndex(project,excluded),words=[...new Set(String(query).toLowerCase().match(/[a-z][a-z0-9_]{2,}/g)||[])].filter(word=>!['the','and','with','where','does','this','happens','please'].includes(word)).slice(0,24);
   const overview=/\b(project|codebase|repository|app)\b/i.test(query)&&/\b(about|overview|summari[sz]e|explain|purpose|what)\b/i.test(query);
   const overviewRank=path=>/(^|\/)readme(?:\.[^/]*)?$/i.test(path)?24:/(^|\/)(package\.json|pyproject\.toml|pom\.xml|cargo\.toml|go\.mod)$/i.test(path)?20:/(^|\/)(main|app|index)\.[^/]+$/i.test(path)?12:0;
-  const candidates=index.files.filter(entry=>/\.(?:[cm]?[jt]sx?|py|rs|go|css|html|md|json|toml|xml|mod)$/i.test(entry.path)).map(entry=>({...entry,score:words.reduce((n,word)=>n+(entry.path.toLowerCase().includes(word)?8:0),0)+(overview?overviewRank(entry.path):0)})).sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path)).slice(0,contextLimits.searchFiles);
+  const manifest=path=>/(^|\/)(package\.json|pyproject\.toml|pom\.xml|cargo\.toml|go\.mod)$/i.test(path);
+  const pathInQuery=path=>String(query).toLowerCase().includes(path.toLowerCase());
+  const diagnosticPaths=index.files.filter(entry=>pathInQuery(entry.path)).slice(0,12).map(entry=>entry.path);
+  const relatedPaths=new Set(diagnosticPaths.flatMap(path=>{
+    const parents=path.split('/').slice(0,-1);
+    return parents.map((_,i)=>parents.slice(0,i+1).join('/')+'/');
+  }));
+  const recentCutoff=Date.now()-86400000;
+  const candidates=index.files.filter(entry=>/\.(?:[cm]?[jt]sx?|py|rs|go|css|html|md|json|toml|xml|mod)$/i.test(entry.path)).map(entry=>{
+    const reasons=[];
+    let score=words.reduce((n,word)=>n+(entry.path.toLowerCase().includes(word)?8:0),0);
+    if(overview&&overviewRank(entry.path)){score+=overviewRank(entry.path);reasons.push('Project overview');}
+    if(diagnosticPaths.includes(entry.path)){score+=40;reasons.push('Path named in question');}
+    if(manifest(entry.path)&&relatedPaths.has(entry.path.slice(0,entry.path.lastIndexOf('/')+1))){
+      score+=18;reasons.push('Package dependencies for named path');
+    }
+    if(entry.modifiedAt>=recentCutoff){reasons.push('Recently edited');}
+    return {...entry,score,reasons};
+  }).sort((a,b)=>b.score-a.score||Number(b.modifiedAt>=recentCutoff)-Number(a.modifiedAt>=recentCutoff)||a.path.localeCompare(b.path)).slice(0,contextLimits.searchFiles);
   const ranges=[];let searchedBytes=0,skippedFiles=0;
   for(const entry of candidates){
     if(searchedBytes+entry.bytes>contextLimits.searchBytes){skippedFiles++;continue;}searchedBytes+=entry.bytes;
@@ -98,7 +136,7 @@ export function suggestRanges(project,query,excluded=[]){
       lines.forEach((line,i)=>{const value=words.reduce((n,word)=>n+(line.toLowerCase().includes(word)?1:0),0);if(value>best){best=value;score=entry.score+value;entry.line=i;}});
       if(!score)continue;
       const startLine=Math.max(1,(entry.line||0)-8),endLine=Math.min(lines.length,startLine+39);
-      ranges.push({...rangeFrom(index,{path:entry.path,startLine,endLine,reason:best?'Query terms matched near line '+((entry.line||0)+1):'Query matched the path'},'suggestion',file),score});
+      ranges.push({...rangeFrom(index,{path:entry.path,startLine,endLine,reason:[...entry.reasons,...(best?['Query matched near line '+((entry.line||0)+1)]:[])].join(' · ')||'Query matched the path'},'suggestion',file),score:score+Number(entry.modifiedAt>=recentCutoff)});
     }catch{skippedFiles++;}
   }
   ranges.sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path));
@@ -118,13 +156,23 @@ export function approveContext(project,input,recipient,revision){
   });
   const bytes=ranges.reduce((n,range)=>n+range.bytes,0);if(bytes>contextLimits.totalBytes)throw Error('Source budget exceeds 64 KiB');
   const note=String(input.note||'');if(Buffer.byteLength(note)>2048||!safeText(note))throw Error('Context note exceeds 2 KiB or contains sensitive data');
-  const manifest={version:1,id:randomUUID(),revision,root:index.root,recipient,ranges,excluded,policyHash:index.policyHash,note,bytes,mode:input.wholeFiles?'whole':'ranges',approvedAt:Date.now()};
-  return {...manifest,hash:digest(JSON.stringify(manifest))};
+  const approvedAt=Date.now();
+  if(note.trim()&&!ranges.length)throw Error('Choose an approved source for the project note.');
+  const manifest={version:2,id:randomUUID(),revision,root:index.root,recipient,ranges,excluded,policyHash:index.policyHash,
+    branch:branchFingerprint(index.root),bytes,mode:input.wholeFiles?'whole':'ranges',approvedAt,
+    ...(note.trim()&&{fact:{hash:digest(note),provenance:'User-reviewed project note',expiresAt:approvedAt+factLifetimeMs}})};
+  return {...manifest,hash:digest(JSON.stringify(manifest)),...(manifest.fact&&{note})};
 }
-export function validateContext(project,manifest,recipient){
+export function validateContext(project,manifest,recipient,citation=false){
   try{
-  if(!manifest||manifest.version!==1||manifest.recipient?.generation!==recipient?.generation||manifest.recipient?.id!==recipient?.id)throw Error('Context needs approval for the selected account');
-  const {hash,...body}=manifest;if(digest(JSON.stringify(body))!==hash)throw Error('Context approval changed');
+  if(!manifest||![1,2].includes(manifest.version)||manifest.recipient?.generation!==recipient?.generation||manifest.recipient?.id!==recipient?.id)throw Error('Context needs approval for the selected account');
+  const {hash,...body}=manifest;
+  if(manifest.version===2)delete body.note;
+  if(digest(JSON.stringify(body))!==hash)throw Error('Context approval changed');
+  if(!citation&&manifest.version===1)throw Error('Review this context again to bind it to the current branch.');
+  if(manifest.version===2&&branchFingerprint(manifest.root)!==manifest.branch)throw Error('Git branch changed. Review context again.');
+  if(!citation&&manifest.fact&&(typeof manifest.note!=='string'||digest(manifest.note)!==manifest.fact.hash||Date.now()>=manifest.fact.expiresAt))
+    throw Error('Project note is expired or changed. Review context again.');
   const index=contextIndex(project,manifest.excluded);
   if(index.root!==manifest.root||index.policyHash!==manifest.policyHash)throw Error('Context policy changed. Review and approve again.');
   const sources=manifest.ranges.map(item=>{
@@ -132,13 +180,13 @@ export function validateContext(project,manifest,recipient){
     if(range.fileHash!==item.fileHash||range.rangeHash!==item.rangeHash)throw Error('Source changed after approval. Review and approve again.');
     return range;
   });
-  return {sources,note:{text:manifest.note,provenance:'User-curated conversation note',revision:manifest.revision,approvedAt:manifest.approvedAt},bytes:manifest.bytes,manifestId:manifest.id,revision:manifest.revision};
+  return {sources,note:!citation&&manifest.fact?{text:manifest.note,provenance:manifest.fact.provenance,sourceIds:sources.map(source=>source.id),expiresAt:manifest.fact.expiresAt}:undefined,bytes:manifest.bytes,manifestId:manifest.id,revision:manifest.revision};
   }catch(error){error.contextInvalid=true;throw error;}
 }
 export function citationSource(project,manifest,id,excluded=[]){
   const source=manifest?.ranges.find(range=>range.id===id);
   if(!source||excluded.some(path=>pathKey(source.path)===pathKey(path)||pathKey(source.path).startsWith(pathKey(path)+'/')))throw Error('Citation is not an approved source');
-  const packet=validateContext(project,manifest,manifest.recipient);return packet.sources.find(range=>range.id===id);
+  const packet=validateContext(project,manifest,manifest.recipient,true);return packet.sources.find(range=>range.id===id);
 }
 
 export function checkSnapshot(project,paths,check,excluded=[]){

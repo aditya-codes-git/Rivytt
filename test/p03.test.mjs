@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,linkSync,symlinkSync} from 'node:fs';
 import {resolve,join} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
-import {fork} from 'node:child_process';
+import {fork,execFileSync} from 'node:child_process';
 import {contextIndex,suggestRanges,previewRange,approveContext,validateContext,citationSource} from '../desktop/context.mjs';
 import historyPacket from '../desktop/context-history.cjs';
 import Conversations from '../desktop/conversations.cjs';
@@ -66,10 +66,10 @@ test('real worker sends no file body before consent and sends only approved rang
  const calls=readFileSync(capture+'.calls','utf8');writeFileSync(join(project,'validation.js'),'changed after approval');await assert.rejects(operation({...base,contextManifest:manifest}),/range|changed/i);assert.equal(readFileSync(capture+'.calls','utf8'),calls);
 });
 test('history stays bounded and never carries revoked or other-recipient assistant content',()=>{
- const row={messages:Array.from({length:1000},(_,i)=>({id:String(i),role:'assistant',text:'message '+i,recipientGeneration:recipient.generation,contextKey:'current'}))};
+ const row={messages:Array.from({length:1000},(_,i)=>({id:String(i),role:'assistant',text:'message '+i,recipientId:recipient.id,recipientGeneration:recipient.generation,contextKey:'current'}))};
  row.messages[999].contextKey='revoked';row.messages[998].recipientGeneration='another-account';
  const packet=historyPacket(row,recipient,'current');assert.equal(packet.messages.length,8);assert.ok(packet.budget.bytes<=12288);assert.equal(packet.budget.omitted,992);assert.ok(!packet.messages.some(message=>['998','999'].includes(message.messageId)));
- row.messages.push({id:'new-request',role:'user',text:'x'.repeat(4096),recipientGeneration:recipient.generation,contextKey:'current'});const full=historyPacket(row,recipient,'current','new-request');assert.equal(full.messages.at(-1).text.length,4096);assert.equal(full.budget.requestBytes,4096);assert.ok(full.messages.length<=8);
+ row.messages.push({id:'new-request',role:'user',text:'x'.repeat(4096),recipientId:recipient.id,recipientGeneration:recipient.generation,contextKey:'current'});const full=historyPacket(row,recipient,'current','new-request');assert.equal(full.messages.at(-1).text.length,4096);assert.equal(full.budget.requestBytes,4096);assert.ok(full.messages.length<=8);
 });
 test('revocation fences an active turn and leaves no provider authority in the public view',async()=>{
  const {root,project}=fixture(),store=new Conversations(join(root,'conversations.json')),row=store.create(project);let finish;
@@ -94,4 +94,24 @@ test('10k-file discovery remains metadata-first and exposes bounded search omiss
  const {workspaceMap}=await import('../desktop/workspace-map.mjs');
  assert.ok(workspaceMap(index).paths.includes('file-09999.js'));
  writeFileSync(resolve('.desktop/p03/discovery.json'),JSON.stringify({files:10000,metadataMs:totalMs,indexMs:index.durationMs,searchedBytes:suggested.searchedBytes,unsearched:suggested.unsearched,targetMs:1000,metTarget:totalMs<1000},null,2));
+});
+
+test('project notes require evidence and are fenced by branch, expiry and recipient',t=>{
+ const {project}=fixture();
+ execFileSync('git',['init','-q'],{cwd:project,stdio:'ignore'});
+ const range=previewRange(project,{path:'validation.test.js',wholeFile:true});
+ const input={ranges:[range],note:'Use the validation policy.'};
+ assert.throws(()=>approveContext(project,{...input,ranges:[]},recipient,1),/approved source/);
+ const grant=approveContext(project,input,recipient,1);
+ const {note,...receipt}=grant;
+ assert.deepEqual(validateContext(project,grant,recipient).note.sourceIds,['S1']);
+ assert.equal(citationSource(project,receipt,'S1').text,range.text);
+ assert.throws(()=>validateContext(project,receipt,recipient),/changed/);
+ assert.throws(()=>validateContext(project,grant,{...recipient,id:'other'}),/selected account/);
+ t.mock.method(Date,'now',()=>grant.fact.expiresAt);
+ assert.throws(()=>validateContext(project,grant,recipient),/expired/);
+ assert.equal(citationSource(project,receipt,'S1').text,range.text);
+ t.mock.reset();
+ execFileSync('git',['symbolic-ref','HEAD','refs/heads/t6-other'],{cwd:project,stdio:'ignore'});
+ assert.throws(()=>validateContext(project,grant,recipient),/branch changed/);
 });

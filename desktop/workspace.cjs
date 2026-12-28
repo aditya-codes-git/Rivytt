@@ -66,7 +66,7 @@ module.exports = function workspace(services) {
     }
     const sequence=(viewSequences.get(row.id)||0)+1;viewSequences.set(row.id,sequence);
     const grant=row.contextGrant;
-    const context=grant?{id:grant.id,revision:grant.revision,recipient:{id:grant.recipient.id,name:grant.recipient.name},ranges:grant.ranges,bytes:grant.bytes,note:grant.note}:undefined;
+    const context=grant?{id:grant.id,revision:grant.revision,recipient:{id:grant.recipient.id,name:grant.recipient.name},ranges:grant.ranges,bytes:grant.bytes,note:grant.note,expiresAt:grant.fact?.expiresAt}:undefined;
     return { ...conversations.public(row),context,sourceEpoch:epoch,viewSequence:sequence, folderMode: Boolean(row.folderRun || row.projectKind === 'folder'), folderApplication, busy: busy.has(row.id) };
   };
   const goals=require('./goals.cjs').coordinator(services,recipientFor);
@@ -615,7 +615,8 @@ module.exports = function workspace(services) {
         if(turn.cancelled||turns.get(row.id)!==turn)return;
         if(event.session&&['warm','reconstructed'].includes(event.session.continuity)&&typeof event.session.model==='string'){
           if(pending?.delivery)pending.delivery.connection=event.session.continuity;
-          row.turn.continuity=event.session.continuity;row.turn.model=event.session.model.slice(0,100);if(pending)pending.model=row.turn.model;notify(row.id);return;
+          row.turn.continuity=event.session.continuity;row.turn.model=event.session.model.slice(0,100);if(pending)pending.model=row.turn.model;
+          if(result.session?.transfer)pending.delivery.transfer=result.session.transfer;notify(row.id);return;
         }
         if(typeof event.text==='string'&&pending&&event.text.length<=12000){
           turn.hadPartial=true;
@@ -660,9 +661,13 @@ module.exports = function workspace(services) {
           return operation(request,options);
         },input.requestId);
         if (input.mode === 'ask') {
-          const packet=historyPacket(row,recipient,contextKey,user.id);pending.contextReceipt=auto?.manifest||row.contextGrant;
+          const packet=historyPacket(row,recipient,contextKey,user.id);const manifest=auto?.manifest||row.contextGrant;
+          if(manifest?.version===2){
+            const {note,...receipt}=manifest;
+            pending.contextReceipt=receipt;
+          }else pending.contextReceipt=manifest;
           const result = await dispatch({ action: 'chat',sessionId:row.id,model:input.model,effort:input.effort,native:input.native!==false, traceId:input.requestId, repository: row.importedScheduler ? undefined : row.project,
-            name: row.name, messages:packet.messages,historyBudget:packet.budget, selection:auto||row.contextRequired?{readPaths:[],writePaths:[]}:row.selection,profile,contextManifest:pending.contextReceipt,recipient,contextGeneration:createHash('sha256').update(JSON.stringify([input.profile,contextKey])).digest('hex'),
+            name: row.name, messages:packet.messages,historyBudget:packet.budget, selection:auto||row.contextRequired?{readPaths:[],writePaths:[]}:row.selection,profile,contextManifest:manifest,recipient,contextGeneration:createHash('sha256').update(JSON.stringify([input.profile,contextKey])).digest('hex'),
             brief: { currentPlan: [],...(auto&&{instruction:auto.criterion}) },
             execution });
           if(turn.cancelled)throw new Error('Request interrupted');
@@ -674,6 +679,7 @@ module.exports = function workspace(services) {
           if(result.session){row.turn.continuity=result.session.continuity;row.turn.model=result.session.model;}
           pending.delivery.connection=result.session?.continuity==='warm'?'warm':result.session?'reconstructed':'independent';
           pending.model=row.turn.model;
+          if(result.session?.transfer)pending.delivery.transfer=result.session.transfer;
           pending.text = result.answer; pending.kind = 'text';
         } else {
           const previousGoal=row.pendingGoalRecipient===recipient?.generation?row.pendingGoal:undefined;
