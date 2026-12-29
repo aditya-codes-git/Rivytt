@@ -1,0 +1,127 @@
+const {readdirSync}=require('node:fs');
+const {setTimeout:delay}=require('node:timers/promises');
+const {hash}=require('./goals.cjs');
+
+function scope(row){
+  return hash([row.id,row.project,row.revision,row.contextRevision,row.draft?.hash,row.draft?.plan,row.draft?.base,row.draft?.directory]);
+}
+
+async function checkPreview(services,edits){
+  const files=Object.fromEntries(edits.map(edit=>[edit.path,edit.after]));
+  const {starterPaths}=await import('./bootstrap.mjs');
+  if(edits.length!==starterPaths.length||starterPaths.some(path=>!files[path]))throw Error('Unexpected starter files.');
+  delete files['README.md'];
+  for(const width of [1100,390]){
+    let error=false;
+    const preview=await services.previewApp(files,undefined,level=>{if(level==='Browser error')error=true;},undefined,true,{width,height:800});
+    try{
+      const visible=await preview.webContents.executeJavaScriptInIsolatedWorld(999,[{code:
+        '!!document.body && (document.body.innerText.trim().length>0 || !!document.querySelector("canvas,svg,img")) && document.documentElement.scrollWidth<=innerWidth+2'}]);
+      if(!visible||error)throw Error('Preview failed at '+width+'px. Check for script errors, blank output or horizontal overflow.');
+    }finally{if(!preview.isDestroyed())preview.destroy();}
+  }
+}
+
+// Durable intent is stored with the draft. The scheduler journal owns actual progress.
+// Never replay a provider turn or infer authorization from a previous manual task.
+function controller({services,runtime,view,invoke,notify}){
+  const active=new Set();
+  function begin(row,id){
+    if(!row.draft?.plan||row.importedScheduler||row.delivery?.state==='running')throw Error('Select a local draft.');
+    row.delivery={id,scope:scope(row),state:'running',stage:'Preparing private workspace',
+      starter:!!(row.draft.browserApp&&!row.draft.template&&row.draft.folderDirectory)};
+  }
+  const save=row=>{services.conversations.save();notify(row.id);};
+  async function run(row){
+    const d=row.delivery;
+    if(active.has(row.id)||d?.state!=='running')return;
+    active.add(row.id);
+    function guard(){
+      if(d.stop||row.delivery!==d||scope(row)!==d.scope||!row.draft?.plan||
+        row.run&&(row.run.path!==require('node:path').join(row.draft.directory,'run')||row.run.kind!=='state'))
+        throw Error('Delivery stopped or the draft changed.');
+    }
+    function stage(text){guard();if(d.stage!==text){d.stage=text;save(row);}}
+    const command=(action,data={})=>{guard();return invoke({action,id:row.id,...data},guard);};
+    try{
+      guard();
+      if(!row.run)await command('approve-plan',{revision:row.revision});
+      const tasks=row.draft.plan.tasks;
+      const deadline=Date.now()+300000;
+      let starts=0;
+      for(;;){
+        guard();
+        const s=await runtime(row,'');
+        guard();
+        if(!s.git||s.git.cancelled||s.cancelledAt!=null||s.pausedAt!=null||s.git.staleBase||
+          ['failed','cancelled','unresolved','blocked'].includes(s.state)||s.git.verdict==='failed')
+          throw Error('Private run stopped. Check the recorded results.');
+        if(s.git.published){
+          if(s.git.published!==d.commit)throw Error('Unexpected publication. Review the saved run.');
+          const applied=view(row).folderApplication;
+          if(d.starter&&!applied&&readdirSync(row.project).length===0){
+            stage('Saving new files');
+            await command('folder-apply',{commit:d.commit});
+          }
+          const record=view(row).folderApplication;
+          if(record&&(record.state!=='complete'||record.commit!==d.commit))throw Error('Check the folder backup before continuing.');
+          d.stage=record?'Saved to your project':'Ready in a private workspace';
+          d.state='complete';return;
+        }
+        if(Date.now()>deadline)throw Error('Local checks timed out.');
+        if(s.coordinator){await delay(350);continue;}
+        if(s.state==='passed'){
+          stage('Checking changes');
+          for(const task of tasks){
+            const path='/review/'+task.id;
+            const p=await runtime(row,path);
+            if(p.receipt){
+              // Never supersede a recorded rejection.
+              if(p.receipt.verdict!=='approved')throw Error('A reviewer rejected this change.');
+            }
+            if(p.previewRedacted||!p.diff||p.task!==task.id||!/^([a-f0-9]{40}|[a-f0-9]{64})$/.test(p.commit)||
+               !s.tasks.some(t=>t.id===task.id&&t.state==='passed'))throw Error('Incomplete review evidence.');
+            const proof=await services.operation({action:'delivery-review',path:row.run.path,runId:row.run.runId,task,commit:p.commit});
+            if(!proof.verified)throw Error('Candidate verification failed.');
+            guard();
+            if(!p.receipt)await runtime(row,path,{task:task.id,commit:p.commit,packetHash:p.packetHash,reviewer:'Rivytt automated policy v1',
+              notes:'Independent checks passed. Verified exact file set, contents and modes against the planned edits. No deletions.',verdict:'approved'});
+          }
+          const gate=s.git.approval;
+          if(gate){
+            if(gate.last?.decision==='rejected'||s.git.verdict!=='passed'||gate.commit!==s.git.candidate||d.commit&&d.commit!==gate.commit)
+              throw Error('Private publication gate changed.');
+            if(d.starter&&d.commit!==gate.commit){
+              stage('Testing desktop and mobile previews');
+              if(tasks.length!==1)throw Error('Unexpected starter plan.');
+              await checkPreview(services,tasks[0].edits);
+            }
+            guard();d.commit=gate.commit;save(row);
+            if(!gate.current)await command('control',{control:'approve',commit:d.commit});
+          }
+        }
+        if(++starts>4)throw Error('No further progress. Check the private run.');
+        stage(s.state==='passed'?'Integrating verified changes':'Running independent checks');
+        await command('control',{control:'start'});
+        await delay(300);
+      }
+    }catch(error){
+      d.state=d.stop?'stopped':'attention';
+      d.stage=d.stop?'Stopped':error.message.slice(0,240);
+      if(d.stop&&row.run)await runtime(row,'/control/cancel',{}).catch(()=>{d.stage='Stop requested. Check run status.';});
+    }finally{active.delete(row.id);save(row);}
+  }
+  // Only one embedded scheduler is active at a time. Queue local work independently of renderer IPC.
+  let tail=Promise.resolve();
+  function enqueue(row){
+    tail=tail.then(async()=>{
+      const d=row.delivery;
+      await run(row);
+      if(d&&d===row.delivery&&d.state!=='running')
+        await services.core?.goal({op:'goal-delivered',task:row.id,id:d.id,state:d.state});
+    }).catch(()=>{ /* Stored delivery and journal survive a Core disconnect. */ });
+    return tail;
+  }
+  return {begin,enqueue,stop(row){row.delivery.stop=true;save(row);}};
+}
+module.exports={controller,checkPreview};

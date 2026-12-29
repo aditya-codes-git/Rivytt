@@ -88,6 +88,10 @@ function goalLedger(db){
     }
     if(op==='goal-revoke')return db.prepare('DELETE FROM goal_grants_v1 WHERE project=?').run(project).changes;
     if(op==='goal-rule')return rule()||null;
+    if(op==='goal-delivered'){
+      if(!['complete','attention','stopped'].includes(state))throw Error('Invalid delivery state');
+      return db.prepare("UPDATE goals_v1 SET state=? WHERE task=? AND id=? AND state IN ('reserved','running','uncertain') AND json_extract(summary,'$.delivery')='private-checks-v1'").run(state,task,id).changes;
+    }
     if(op==='goal-finish')return db.prepare("UPDATE goals_v1 SET state=? WHERE task=? AND id=? AND state='reserved'").run(state,task,id).changes;
     if(op!=='goal-reserve')throw Error('Unknown goal command');
     db.exec('BEGIN IMMEDIATE');
@@ -105,11 +109,13 @@ function goalLedger(db){
     }catch(error){db.exec('ROLLBACK');throw error;}
   };
 }
-function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor){
+function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},recipientFor){
   const active=new Set(),epochs=new Map();
   const resolve=(row,input)=>resolveGoal(row,input,profiles(),recipientFor);
   return async (row,input,dispatch)=>{
     const project=hash(row.project),task=row.id;
+    const prompt=input.deliver&&askInChat?async(title,detail)=>(await askInChat(row,title,detail))==='once':confirm;
+    const allow=input.deliver&&askInChat?(...args)=>askInChat(row,...args):approveGoal;
     const call=(op,data={})=>core.goal({op,task,project,...data});
     if(input.action==='goal-history')return call('goal-history');
     if(input.action==='goal-permissions')return call('goal-permissions');
@@ -142,7 +148,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
     if(input.action==='goal-preview')return brief;
     if(active.has(task))throw Error('A goal is already being reviewed.');
     active.add(task);
-    const id=input.requestId,digest=hash([input.text,input.pin]);
+    const id=input.requestId,digest=hash([input.text,input.pin,...(input.deliver?['delivery-v1']:[])]);
     const check=()=>{
       if(goal.graph?.route.owners.some((key,i)=>!profiles()[key]||goal.graph.identities[i]!==recipientFor(key,profiles()[key]).generation||goal.graph.capabilities[i]!==hash([profiles()[key].capabilities,profiles()[key].available])))throw Error('Worker changed. Review the assignments again.');
       if(epochs.get(project)!==epoch||resolve(row,input).scope!==base)throw Error('Goal scope changed. Review again.');
@@ -274,20 +280,26 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
         check();
         const canRemember=goal.mode==='ask';
         const rule=canRemember&&await call('goal-rule',{scope});
+        goal.deliver=input.deliver===true&&brief.intent==='change';
+        if(goal.deliver)brief.constraint='Run checks and integrate privately. Save new offline apps only into empty folders.';
         const details=[row.project,brief.constraint,brief.criterion,
           goal.expenses?'Offline Node expense starter. Share your request, test name and scoped module sources. Up to 3 calls including prior edits. Run independent Docker checks and local previews. No original changes.':goal.agent?'Up to 3 model calls per goal. The agent can read and search only the listed sources. Includes earlier candidate edits and pass/fail counts. Test body and output stay local. Run in offline Docker for up to 210 seconds: '+brief.checks.join(', '):'Shares the request, project name and same-scope history.',
           brief.paths.length?'Share these sources: '+brief.paths.join(', '):'No project files.',
           goal.proposed?'Private edit targets: '+[...goal.proposed.selection.writePaths,...goal.proposed.selection.newPaths].join(', '):'',
           row.contextGrant?.note&&goal.mode==='ask'?'Includes the approved note.':'',
           canRemember&&'A saved decision applies only to this project, account, scope and route. Revoke it in Auto.'].filter(Boolean).join('\n');
-        decision=goal.expenses?(await confirm('Allow change with '+goal.account+'?',details)?'once':'cancel'):
-          goal.graph?(await confirm('Approve private assignments once?', [row.project,...goal.graph.lines].join('\n\n'))?'once':'cancel'):
-          rule?'reuse':await approveGoal('Allow '+goal.intent+' with '+goal.account+'?',details,canRemember);
+        // Send authorizes the chosen recipient for the prompt. New disclosures still require consent.
+        const promptOnly=input.deliver&&!goal.ranges&&!goal.graph&&!goal.proposed&&!brief.paths.length&&!row.contextGrant&&!row.executionGrant;
+        const scoped=input.deliver&&!goal.ranges&&!goal.graph&&!goal.proposed&&
+          (goal.mode==='ask'?!!row.contextGrant:!!row.executionGrant);
+        decision=promptOnly||scoped?'once':goal.expenses?(await prompt('Allow change with '+goal.account+'?',details)?'once':'cancel'):
+          goal.graph?(await prompt('Approve private assignments once?', [row.project,...goal.graph.lines].join('\n\n'))?'once':'cancel'):
+          rule?'reuse':await allow('Allow '+goal.intent+' with '+goal.account+'?',details,canRemember);
         if(!canRemember&&decision==='remember')decision='once';
         if(!['once','remember','reuse'].includes(decision))return {reason:'Canceled. Nothing sent.'};
         check();
       }
-      const summary={intent:brief.intent,reason:brief.reason,account:brief.account,criterion:brief.criterion,
+      const summary={...(goal.deliver&&{delivery:'private-checks-v1'}),intent:brief.intent,reason:brief.reason,account:brief.account,criterion:brief.criterion,
         constraint:brief.constraint,checks:brief.checks,paths:brief.paths,requestId:id,objective:input.text.trim().slice(0,180),
         at:Date.now(),...(goal.graph&&{assignments:goal.graph.lines}),budget:goal.graph?goal.graph.lead.checkpoint.slots.filter(slot=>!slot).length+(goal.graph.lead.checkpoint.parts.some(part=>part.runtime)?1:0):goal.agent?3:decision==='remember'?5:1,scope};
       const reserved=await call('goal-reserve',{scope,id,digest,summary,decision});
@@ -297,7 +309,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
       let state='uncertain';
       try{
         if(goal.proposed?.prepare){
-          if(!await confirm('Download the pinned six 1.17.0 Python wheel?', 'Fetch 11,050 bytes from files.pythonhosted.org. No project data is uploaded. SHA-256 verification is required. Tests stay offline.')){
+          if(!await prompt('Download the pinned six 1.17.0 Python wheel?', 'Fetch 11,050 bytes from files.pythonhosted.org. No project data is uploaded. SHA-256 verification is required. Tests stay offline.')){
             state='blocked';return {reason:'Dependency download declined. No model request made.'};
           }
           check();
@@ -307,7 +319,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
         check();
         const conversation=await dispatch({action:'send',version:1,id:task,requestId:id,profile:goal.profile,
           mode:goal.mode,text:input.text.trim()},goal,check);
-        state=conversation.turn?.id===id?conversation.turn.status:'blocked';
+        state=conversation.delivery?.id===id?conversation.delivery.state:conversation.turn?.id===id?conversation.turn.status:'blocked';
         if(goal.agent&&state==='complete'&&row.pendingGoal)state='needs scope review';
         return {conversation,profile:goal.profile};
       }finally{await call('goal-finish',{id,state});}

@@ -1295,6 +1295,29 @@
       "stop": {"type": "boolean"}
     }
   },
+  "delivery-decision": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["version","action","id","nonce","decision"],
+    "properties": {
+      "version": {"const":1},
+      "action": {"const":"delivery-decision"},
+      "id": {"type":"string","minLength":1,"maxLength":128},
+      "nonce": {"type":"string","minLength":36,"maxLength":36},
+      "decision": {"enum":["once","remember","cancel"]}
+    }
+  },
+  "finish-delivery": {
+    "type":"object",
+    "additionalProperties":false,
+    "required":["version","action","id","revision"],
+    "properties":{
+      "version":{"const":1},
+      "action":{"const":"finish-delivery"},
+      "id":{"type":"string","minLength":1,"maxLength":128},
+      "revision":{"type":"integer","minimum":0}
+    }
+  },
   "goal-submit": {
     "type": "object",
     "additionalProperties": false,
@@ -1317,6 +1340,7 @@
       "action": {
         "const": "goal-submit"
       },
+      "deliver": { "const": true },
       "requestId": {
         "type": "string",
         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"

@@ -69,6 +69,23 @@ module.exports = function workspace(services) {
        question.recipientGeneration!==recipientFor(origin.profile,profile).generation)
       throw Error('This correction belongs to a different turn, account or context. Review it locally.');
   }
+  const decisions=new Map();
+  function askInChat(row,title,details,remember=false){
+    if(decisions.has(row.id))throw Error('A decision is already pending.');
+    return new Promise(resolve=>{
+      const prompt={nonce:randomUUID(),title,details,remember};
+      const timer=setTimeout(()=>settle('cancel'),300000);
+      timer.unref();
+      function settle(answer){
+        clearTimeout(timer);
+        decisions.delete(row.id);
+        resolve(answer);
+        notify(row.id);
+      }
+      decisions.set(row.id,{prompt,settle});
+      notify(row.id);
+    });
+  }
   const view = row => {
     let folderApplication;
     const file = row.folderRun && join(row.folderRun, 'folder-apply.json');
@@ -79,10 +96,13 @@ module.exports = function workspace(services) {
     const sequence=(viewSequences.get(row.id)||0)+1;viewSequences.set(row.id,sequence);
     const grant=row.contextGrant;
     const context=grant?{id:grant.id,revision:grant.revision,recipient:{id:grant.recipient.id,name:grant.recipient.name},ranges:grant.ranges,bytes:grant.bytes,expiresAt:grant.fact?.expiresAt}:undefined;
-    return { ...conversations.public(row),context,sourceEpoch:epoch,viewSequence:sequence, folderMode: Boolean(row.folderRun || row.projectKind === 'folder'), folderApplication, busy: busy.has(row.id) };
+    return { ...conversations.public(row),decision:decisions.get(row.id)?.prompt,context,sourceEpoch:epoch,viewSequence:sequence, folderMode: Boolean(row.folderRun || row.projectKind === 'folder'), folderApplication, busy: busy.has(row.id)&&row.delivery?.state!=='running' };
   };
-  const goals=require('./goals.cjs').coordinator(services,recipientFor);
+  const goals=require('./goals.cjs').coordinator({...services,askInChat},recipientFor);
+  const token=Symbol('local delivery');
+  const delivery=require('./delivery.cjs').controller({services,runtime,view,notify,invoke:(input,guard)=>handle(input,token,guard)});
   async function handle(input,auto,checkGoal) {
+    const internal=auto===token;
     input = validateCommand(input);
     const { action } = input;
     if (action === 'list') return conversations.list();
@@ -118,6 +138,26 @@ module.exports = function workspace(services) {
       return view(row);
     }
     const row = conversations.get(input.id);
+    if(action==='delivery-decision'){
+      const pending=decisions.get(row.id);
+      if(!pending||pending.prompt.nonce!==input.nonce||input.decision==='remember'&&!pending.prompt.remember)
+        throw Error('Decision expired. Check the current request.');
+      pending.settle(input.decision);return view(row);
+    }
+    if(row.delivery?.state==='running'&&!internal){
+      if(action==='interrupt'&&input.turnId===row.delivery.id&&row.delivery.stage!=='Saving new files'){
+        delivery.stop(row);return view(row);
+      }
+      if(!['get','snapshot','repository','goal-history','goal-preview','goal-permissions','transcript-sync','provider-capabilities','review-packet'].includes(action))
+        throw Error('Wait for delivery or stop it in chat.');
+    }
+    if(action==='finish-delivery'){
+      if(input.version!==1||!row.draft?.plan||row.revision!==input.revision||busy.has(row.id)||preparing.has(row.id)||
+        row.pendingSubmission||row.delivery||!row.draft.browserApp||row.draft.template||!row.draft.folderDirectory)
+        throw Error('Select a pending browser starter.');
+      delivery.begin(row,randomUUID());conversations.save();notify(row.id);
+      delivery.enqueue(row);return view(row);
+    }
     if(row.standalone&&(!['get','repository','transcript-sync','provider-capabilities','send','interrupt','reset-thread'].includes(action)||
       action==='send'&&(input.mode!=='ask'||input.proposal||input.partner||input.correction)))
       throw Error('Open a project for files, tools or changes.');
@@ -363,7 +403,10 @@ module.exports = function workspace(services) {
         const commit = snapshot.git?.published;
         if (!commit || commit !== input.commit) throw new Error('Review the exact published result before applying it');
         const restore = action === 'folder-restore';
-        if (!await services.confirm(restore ? 'Restore folder files from backup?' : 'Apply verified changes to your folder?',
+        if(internal){
+          checkGoal();
+          if(restore||!row.delivery.starter||readdirSync(row.project).length)throw Error('Folder changed. Private copy preserved.');
+        }else if (!await services.confirm(restore ? 'Restore folder files from backup?' : 'Apply verified changes to your folder?',
           `Commit ${commit}. Changed files are checked against the saved snapshot. Concurrent edits are preserved; backups stay in Rivytt data.`)) return view(row);
         const result = await effect(row,action,()=>operation({ action: 'folder-apply', directory: row.folderRun, path: row.run.path,
           repository: row.project, commit, restore }));
@@ -768,6 +811,7 @@ module.exports = function workspace(services) {
         }
         else if(input.mode!=='ask')delete row.leadCheckpoint;
         checkGoal?.();
+        if(input.mode!=='ask')delete row.delivery;
         row.draft = input.mode !== 'ask' ? undefined : row.draft;
         if(row.messages.length>998)throw Error('Start a new conversation to continue this project');
         const user=conversations.message(row, 'user', input.text.trim(), 'text', input.requestId);
@@ -841,6 +885,10 @@ module.exports = function workspace(services) {
             pending.text=expense.report(result.browserProof);
           }else pending.text = result.plan ? (auto?.graph?'Individual and combined checks passed. Review the private diff before creating a run.':auto?.agent?'The frozen test failed on the original and passed twice on the private changes. Review any requirements beyond that test and inspect the diff.':'Plan prepared. Review the exact changes before creating a private run.') : result.questions.join('\n');
         }
+        if(auto?.deliver&&row.draft?.plan&&input.mode!=='ask'){
+          delivery.begin(row,input.requestId);
+          pending.text='Prepared '+row.draft.plan.tasks.length+(row.draft.plan.tasks.length===1?' task':' tasks')+' for local verification.';
+        }
         pending.status = 'complete';
         row.turn.status='complete';row.turn.stage='Response complete';
       } catch (error) {
@@ -850,6 +898,7 @@ module.exports = function workspace(services) {
         if (pending) { pending.status = turn.cancelled?'interrupted':'error'; pending.text = turn.revoked?'Context revoked. Response discarded.':turn.cancelled?(turn.hadPartial?pending.text+'\n\n[Interrupted. This reply is incomplete.]':'This request was interrupted. Send a new request when ready.'):error.message; }
         else throw error;
       } finally { turns.delete(row.id);busy.delete(row.id); conversations.save();notify(row.id); }
+      if(row.delivery?.id===input.requestId){preparing.delete(row.id);delivery.enqueue(row);}
       return view(row);
       } finally { preparing.delete(row.id); }
     }
@@ -858,7 +907,7 @@ module.exports = function workspace(services) {
       if (digest(row.draft.file) !== row.draft.hash) throw new Error('The draft changed after preview. Prepare a new plan.');
       if (row.draft.folderDirectory) await operation({ action: 'folder-validate', directory: row.draft.folderDirectory, repository: row.project });
       const reviewed=row.draft;
-      if (!await services.confirm('Create this private run?', 'Trusted projects only. Baseline and delivery checks use restricted host Node in a private copy, outside Docker. Start work afterward to execute tasks.')) return view(row);
+      if (!internal&&!await services.confirm('Create this private run?', 'Trusted projects only. Baseline and delivery checks use restricted host Node in a private copy, outside Docker. Start work afterward to execute tasks.')) return view(row);
       if(row.run||row.draft!==reviewed||digest(reviewed.file)!==reviewed.hash||busy.has(row.id)||preparing.has(row.id))throw Error('Plan changed during approval.');
       if(reviewed.localSelection){
         await operation({action:'repair-validate',repository:row.project,selection:reviewed.localSelection,excluded:row.contextExcluded,repairBase:reviewed.localBase});
@@ -871,6 +920,7 @@ module.exports = function workspace(services) {
       }
       busy.add(row.id);
       try {
+        if(internal)checkGoal();
         row.pendingSubmission = { path: join(row.draft.directory, 'run'), approvedAt: Date.now(), base: row.draft.base,
           planHash: createHash('sha256').update(JSON.stringify(row.draft.plan)).digest('hex'),
           ...(row.draft.folderDirectory && { folderDirectory: row.draft.folderDirectory }) };
@@ -889,14 +939,14 @@ module.exports = function workspace(services) {
         if (row.draft.browserApp) row.browserApp = true;
         if (row.draft.folderDirectory) row.folderRun = row.draft.folderDirectory;
         delete row.pendingSubmission;
-        conversations.message(row, 'system', 'Private run created. Baseline checks are recorded. Choose Start work to execute the plan.', 'run');
+        if(!internal)conversations.message(row, 'system', 'Private run created. Baseline checks are recorded. Choose Start work to execute the plan.', 'run');
       } finally { busy.delete(row.id); conversations.save(); }
       return view(row);
     }
     if (action === 'control') {
       if (!['start','pause','resume','cancel','approve','reject'].includes(input.control)) throw new Error('Unknown run control');
       const publication = ['approve','reject'].includes(input.control);
-      if ((publication || input.control === 'cancel') && !await services.confirm(publication ? 'Confirm private publication decision?' : 'Cancel unfinished work?',
+      if (!internal&&(publication || input.control === 'cancel') && !await services.confirm(publication ? 'Confirm private publication decision?' : 'Cancel unfinished work?',
         publication ? 'This applies only to the exact verified commit displayed. Your checkout is preserved.' : 'Unfinished work will be fenced. Accepted evidence remains available.')) return view(row);
       if(input.control==='approve'&&(row.run?.browserProof||row.draft?.browserProof)){
         const draft=row.draft,run=row.run;
@@ -914,10 +964,11 @@ module.exports = function workspace(services) {
           if(row.run!==run||row.draft!==draft)throw Error('Task changed during browser verification.');
         }finally{preparing.delete(row.id);}
       }
+      if(internal)checkGoal();
       const control=()=>runtime(row,'/control/'+input.control,publication?{commit:input.commit}:{});
       if(publication)await effect(row,'publication-'+input.control,control);else await control();
-      if(input.control==='approve')await continueBrowserRun(row);
-      conversations.message(row, 'system', { start: 'Execution requested.', pause: 'New tasks paused.', resume: 'Resume requested.', cancel: 'Cancellation requested.', approve: 'Exact-commit publication approval recorded.', reject: 'Publication rejected.' }[input.control], 'action');
+      if(!internal&&input.control==='approve')await continueBrowserRun(row);
+      if(!internal)conversations.message(row, 'system', { start: 'Execution requested.', pause: 'New tasks paused.', resume: 'Resume requested.', cancel: 'Cancellation requested.', approve: 'Exact-commit publication approval recorded.', reject: 'Publication rejected.' }[input.control], 'action');
       return view(row);
     }
     if (action === 'review') {
@@ -928,6 +979,9 @@ module.exports = function workspace(services) {
     }
     throw new Error('Unknown workspace action');
   }
+  handle.resumeDeliveries=async()=>{
+    for(const row of conversations.rows)if(row.delivery?.state==='running')delivery.enqueue(row);
+  };
   handle.closeGithub=watcher.close;
   return handle;
 };

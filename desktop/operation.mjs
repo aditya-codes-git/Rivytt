@@ -336,6 +336,14 @@ process.on('message', async message => {
         ...(message.bootstrap && { browserApp: true,template:message.template }),
         ...(message.recipe?.web&&{browserApp:true,template:'node'}),
         ...(folder && { folderDirectory: directory }) };
+    } else if (message.action === 'delivery-review') {
+      const run=readGitRun(message.path), git=new Git(message.path,run.git,run.stamp);
+      const task=run.plan.tasks.find(t=>t.id===message.task.id);
+      if(run.runId!==message.runId||!task||JSON.stringify(task)!==JSON.stringify(message.task)||!task.checks.length||
+         task.edits.some(edit=>edit.after===null))throw Error('Review scope changed or has no independent check.');
+      const base=git.text(['show','-s','--format=%P',message.commit]);
+      git.checkCandidate(base,message.commit,task,run.plan.quality?.frozenPaths||[]);
+      result={verified:true};
     } else if (message.action === 'submit-draft') {
       const draft = loadDraft(message.file);
       result = submitGit(join(message.directory, 'run'), draft.repository, draft.plan, draft, undefined, undefined, message.browserCheck);

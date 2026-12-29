@@ -259,8 +259,20 @@ export type WorkspaceCommand = {
   "stop"?: boolean;
 } | {
   "version": 1;
+  "action": "delivery-decision";
+  "id": string;
+  "nonce": string;
+  "decision": "once" | "remember" | "cancel";
+} | {
+  "version": 1;
+  "action": "finish-delivery";
+  "id": string;
+  "revision": number;
+} | {
+  "version": 1;
   "id": string;
   "action": "goal-submit";
+  "deliver"?: true;
   "requestId": string;
   "text": string;
   "pin"?: string;
