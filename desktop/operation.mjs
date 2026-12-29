@@ -292,7 +292,7 @@ process.on('message', async message => {
           'Implement the user request following starterInstructions. One task id app, no readPaths, no dependencies. Use compact code, native form controls, no libraries. Keep app.js under 7000 bytes, CSS under 3000 bytes. Do not include markdown fences.':
           agentActions?'Return one JSON action using agent.protocol. Only Rivytt can perform approved operations.':
           (message.lead&&input.instruction)||'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.';
-        return (await generateGoogle({...input,instruction},agentActions?agentActionSchema:proposalSchema,worker.account,{launcher:worker.launcher,signal})).value;
+        return (await generateGoogle({...input,instruction},agentActions?agentActionSchema:proposalSchema,worker.account,{launcher:worker.launcher,signal,...(message.bootstrap&&!t&&{inlineSchema:true,timeoutMs:195000})})).value;
       };
       let draft,repairBase;
       if(message.partner){

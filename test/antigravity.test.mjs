@@ -91,3 +91,17 @@ test('long Google discussion stays intact and oversized or unsafe replies fail e
   assert.throws(()=>finish('€'.repeat(22000)),/64 KiB/);
   assert.throws(()=>finish(text+'\0'),/unsafe/);
 });
+
+test('single-pass starter accepts one JSON document and rejects ambiguity or missing completion',()=>{
+  function stream(text){
+    const events=new AntigravityEvents();
+    events.push(Buffer.from(JSON.stringify({event:'init',init:{permission_mode:'strict'}})+'\n'));
+    if(text)events.push(Buffer.from(JSON.stringify({event:'result',result:{status:'SUCCESS',response:text}})+'\n'));
+    return events;
+  }
+  const fence=String.fromCharCode(96).repeat(3);
+  assert.deepEqual(stream(fence+'json\n{"version":1}\n'+fence).finish(),{version:1});
+  assert.throws(()=>stream('{} {}').finish(),/invalid JSON/);
+  assert.throws(()=>stream('partial').finish(),/invalid JSON/);
+  assert.throws(()=>stream().finish(),/before sending a final response/);
+});
