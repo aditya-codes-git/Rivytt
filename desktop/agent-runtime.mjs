@@ -109,7 +109,7 @@ export async function runAgent({context, tool, guard, signal, ask, progress, eva
     for (const edit of decision.proposal.tasks[0]?.edits ?? []) {
       if (!sources.canEdit(edit?.path)) throw Error('Edit requires a supplied, approved source file.');
     }
-    const result = await evaluate(decision.proposal,turn,run);
+    const result = await evaluate(decision.proposal,run);
     validate();
     if (result.done) return result.value;
     if (decision.action === 'clarify') throw Error('Scope review required.');

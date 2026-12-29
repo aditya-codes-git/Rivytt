@@ -49,7 +49,8 @@ export async function repair({message,repo,scope,context,ask,progress,signal,rec
   }
   const runtime=await diagnose(signal,runtimeFor(check));
   function record(stage,details={}){
-    const event={stage:agent?stage+' · '+(3-requests)+' calls left · '+Math.max(0,Math.ceil(210-(performance.now()-startedAt)/1000))+'s left':stage,at:Date.now(),requests,elapsedMs:Math.round(performance.now()-startedAt),...details};events.push(event);progress(event);
+    const left=agentSteps.limits.provider-requests;
+    const event={stage:agent?stage+' · '+left+(left===1?' call':' calls')+' left · '+Math.max(0,Math.ceil(210-(performance.now()-startedAt)/1000))+'s left':stage,at:Date.now(),requests,elapsedMs:Math.round(performance.now()-startedAt),...details};events.push(event);progress(event);
   }
   let baselineCounts,baselineCases,observation;
   async function verify(files,stage){
@@ -91,7 +92,7 @@ export async function repair({message,repo,scope,context,ask,progress,signal,rec
   }
   const contract=recipe?.web?'Provide both ui.cjs and api.cjs as plain CommonJS modules, below 5 KiB combined. No imports, I/O or side effects. ui.cjs exports {title:string,minimum:boolean}. The browser displays a minimum amount field when minimum is true. api.cjs exports (rows,min)=>array where rows have id, name and integer cents. Preserve input order and all fields. '+(recipe.filter?'Enable minimum. Include rows with cents greater than or EQUAL to min.':'Return all rows. Keep minimum false unless requested.'):'';
 
-  async function evaluate(proposal,step,run){
+  async function evaluate(proposal,run){
     const draft=await run('apply',{base,proposal},()=>compileDraft(repo,message.goal,scope,proposal,message.profile.provider==='antigravity'?'antigravity-google':'codex-chatgpt'));
     const finish=()=>({done:true,value:{draft,events,base:recipe?.blank?undefined:base}});
     if(!draft.plan&&draft.questions.length){
@@ -116,7 +117,7 @@ export async function repair({message,repo,scope,context,ask,progress,signal,rec
     const candidate=hash(files.map(f=>[f.path,f.text]));
     if(seen.has(candidate)||hash(files)===base)throw Error('No progress. Repeated or unchanged candidate.');
     seen.add(candidate);
-    const outcome=await verify(files,'Candidate '+step);
+    const outcome=await verify(files,'Candidate '+seen.size);
     if(outcome.status==='exited'){
       if((await verify(files,'Fresh check')).status!=='exited')throw Error('Fresh verification failed.');
       validateExecutionContext(repository,selection,executionGrant,recipient);
@@ -146,7 +147,7 @@ export async function repair({message,repo,scope,context,ask,progress,signal,rec
       instruction:(recipe?'Implement the requested change and keep independent tests passing. '+contract:'Fix the failing test.')+' Return one task with complete replacements against the original files. The previous candidate, if present, failed. Never edit tests. If another file or permission is required, return questions naming the missing path and why, with an empty tasks array.'}};
     const proposal=await ask(request,signal);
     guard();
-    const result=await evaluate(proposal,step,tool);
+    const result=await evaluate(proposal,tool);
     if(result.done)return result.value;
     previous=result.feedback.previous;
   }

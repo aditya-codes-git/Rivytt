@@ -2,9 +2,9 @@
 
 **Say or type the outcome once. Rivytt manages the work and shows the proof.** One account is sufficient. A second worker earns its place only when a safe split improves delivery.
 
-**Start here** for the [goal-driven architecture](target-architecture.md), [T1–T9 implementation sequence](t1-t9.md) and [interview demo](goal-demo.md). These supersede earlier product defaults. Keep the existing safety and release gates.
+**Start here** for the [U1–U11 delivery plan](u1-u11.md), [goal-driven architecture](target-architecture.md), [T1–T15 implementation sequence](t1-t9.md) and [interview demo](goal-demo.md). Keep the existing safety and release gates.
 
-**Current baseline** is [internal.16](t15-evidence.md). Auto is opt-in. [T1 evidence](t1-t9.md#t1-evidence--internal15) covers working-file navigation. The microphone needs a separate local model installation. End-to-end autonomous delivery remains a design target. The original 0.6.0 review below is historical.
+**Installed baseline** is [internal.31](../mockup-ui-verification.md). [U1 source evidence](u1-evidence.md) covers the first runtime caller. Auto is opt-in. The microphone needs a separate local model installation. End-to-end autonomous delivery remains a design target. The original 0.6.0 review below is historical.
 
 ## Foundations and prior decisions
 

@@ -2,7 +2,8 @@ import React,{useEffect,useState} from 'react';
 import type {WorkspaceCommand} from './turn-command.generated';
 import type {Conversation} from './types';
 type Goal={intent:string;criterion:string;account?:string;constraint?:string;reason?:string;checks?:string[];paths?:string[]};
-type Step={n:number;kind:string;started:number;finished?:number;outcome:{status:string;counts?:{tests:number;pass:number};requestBytes?:number;adapterMs?:number}};
+type Step={n:number;kind:string;started:number;finished?:number;outcome:{status:string;action?:string;files?:number;counts?:{tests:number;pass:number};requestBytes?:number;adapterMs?:number}};
+const toolNames:Record<string,string>={inspect:'Inspect snapshot',apply:'Prepare private edits',provider:'Agent',search:'Search approved sources',read:'Read approved source',check:'Independent check'};
 type Receipt=Goal&{revision:number;objective:string;state:string;assignments?:string[];steps?:Step[]};
 export const goalCall=<T,>(command:Extract<WorkspaceCommand,{action:'goal-submit'|'goal-preview'|'goal-history'|'goal-revoke'|'goal-permissions'}>)=>window.rivyttDesktop.workspace(command) as Promise<T>;
 export type Submission={localPreview?:boolean;conversation?:Conversation;profile?:string;reason?:string};
@@ -36,8 +37,9 @@ export function AutoGoal({id,text,pin,refresh,disabled,showDetails=true,notify}:
        <p>{item.objective}</p><p>{item.account} {item.reason||item.criterion}</p>
        {item.assignments?.map((line,i)=><p key={i} style={{whiteSpace:"pre-line"}}>{line}</p>)}
        {!!item.steps?.length&&<ol aria-label="Private repair history">{item.steps.map(({n,kind,started,finished,outcome})=>
-         <li key={n}>{kind==='apply'?'Prepare private edits':kind} · {outcome.counts?outcome.counts.pass+'/'+outcome.counts.tests+' passed':outcome.status}
-           {finished!==undefined&&' · '+(finished-started)+' ms elapsed'}
+         <li key={n}>{toolNames[kind]||kind} · {outcome.counts?outcome.counts.pass+'/'+outcome.counts.tests+' passed':outcome.action||outcome.status}
+           {outcome.files!==undefined&&' · '+outcome.files+(outcome.files===1?' file':' files')}
+           {finished!=null&&' · '+(finished-started)+' ms'}
            {outcome.requestBytes!==undefined&&' · '+outcome.requestBytes+' context bytes · '+outcome.adapterMs+' ms adapter'}</li>)}</ol>}
        </article>)}
    </details>}

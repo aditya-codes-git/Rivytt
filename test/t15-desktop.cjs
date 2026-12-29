@@ -8,10 +8,12 @@ const file=join(directory,'smoke-user-data','profiles.json');
 const {codex}=JSON.parse(fs.readFileSync(file));
 const graph=process.argv.includes('--graph');
 const repair=graph||process.argv.includes('--repair');
+const lookup=process.argv.includes('--lookup');
 const language=process.argv.find(a=>['python','go'].includes(a));
 const fixture=graph?require('./t3-fixture.cjs'):language?require('./t2b-fixture.cjs')(language,language==='python'):require('./t2-fixture.cjs');
 const unchanged=repair&&fixture.setup(join(directory,'safe-project'));
 codex.launcher.args=[resolve('test/p03-provider.mjs'),join(directory,'capture'),graph?'--graph':language?'--'+language:repair?'--t2-demo':'--auto-demo'];
+if(lookup)codex.launcher.args.push('--lookup');
 const second=graph?{...codex,name:'Fixture Second',home:join(directory,'second'),account:require('node:crypto').createHash('sha256').update('second@example.invalid').digest('hex'),
  launcher:{...codex.launcher,args:[resolve('test/p03-provider.mjs'),join(directory,'second-output'),'--graph','--second']}}:undefined;
 if(graph)fs.mkdirSync(second.home);
@@ -43,12 +45,16 @@ require.cache[harness].exports=async({window,app,smokeFile,conversations,setupSm
      assert.match(options.detail,/quota unknown|Recheck locally/);
      reviews++;return {response:0};
    }
-   if(options.message.startsWith('Allow ')){reviews++;return {response:1};}
+   if(options.message.startsWith('Allow ')){
+     assert.equal(options.buttons[0],'Allow once');
+     reviews++;return {response:options.buttons.length===3?1:0};
+   }
    return {response:options.cancelId};
  };
  try{
-   await click('.project-group nav button:enabled');await wait('document.querySelector("#mode:enabled")');
-   await evaluate('(()=>{const m=document.querySelector("#mode");m.value="auto";m.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
+   await click('.project-group nav button:enabled');
+   await click('.empty-thread-actions button[aria-label="Try Auto"]');
+   await click('.task-options');
    await wait('document.querySelector(".auto-goal")');
    if(graph){
      const row=()=>conversations.get(setupSmoke.id);
@@ -100,8 +106,9 @@ require.cache[harness].exports=async({window,app,smokeFile,conversations,setupSm
      assert.doesNotMatch(fs.readFileSync(join(directory,'capture'),'utf8'),/\b381\b|\b127\b|node:assert|TestQuantity|test_quantity/);
      await capture('verified');
      await evaluate('document.querySelector(".auto-goal summary").click();true');
-     await wait('document.querySelectorAll(".auto-goal article li").length===6');
-     await evaluate('document.querySelector(".auto-goal article li:last-child").scrollIntoView({block:"nearest"});true');
+     await wait('document.querySelectorAll(".auto-goal article li").length==='+(lookup?8:6));
+     if(lookup)assert.match(await evaluate('document.querySelector(".auto-goal article").innerText'),/search/i);
+     await evaluate('document.querySelector(".auto-goal article li:last-child").scrollIntoView({block:"nearest",behavior:"instant"});true');
      await capture('steps');
      await click('#main-tab-Changes');
      await wait('document.querySelector("#main-panel-Changes:not([hidden])")');
