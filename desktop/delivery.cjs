@@ -47,6 +47,7 @@ function controller({services,runtime,view,invoke,notify}){
       guard();
       if(!row.run)await command('approve-plan',{revision:row.revision});
       const tasks=row.draft.plan.tasks;
+      if(!tasks.length)throw Error('No tasks in this plan.');
       const deadline=Date.now()+300000;
       let starts=0;
       for(;;){
@@ -57,6 +58,7 @@ function controller({services,runtime,view,invoke,notify}){
           ['failed','cancelled','unresolved','blocked'].includes(s.state)||s.git.verdict==='failed')
           throw Error('Private run stopped. Check the recorded results.');
         if(s.git.published){
+          if(s.state!=='passed'||s.git.verdict!=='passed')throw Error('Missing verification evidence.');
           if(s.git.published!==d.commit)throw Error('Unexpected publication. Review the saved run.');
           const applied=view(row).folderApplication;
           if(d.starter&&!applied&&readdirSync(row.project).length===0){

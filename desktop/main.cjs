@@ -163,11 +163,13 @@ function registerDesktopActions() {
     return showProfiles();
   };
   const handle = (name, action) => ipcMain.handle('desktop:' + name, async event => {
+    if(window.isDestroyed()||event.sender.isDestroyed()||!event.senderFrame)return;
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame
       || ![startPage, workspacePage].includes(event.senderFrame.url)) throw new Error('Return to Home before managing projects or accounts');
     return action();
   });
   const withInput = (name, action) => ipcMain.handle('desktop:' + name, async (event, input) => {
+    if(window.isDestroyed()||event.sender.isDestroyed()||!event.senderFrame)return;
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame
       || ![startPage, workspacePage].includes(event.senderFrame.url)) throw new Error('Return to Home before managing projects or accounts');
     if (JSON.stringify(input).length > 128 * 1024) throw new Error('Desktop input exceeds 128 KiB');
@@ -450,6 +452,7 @@ function registerDesktopActions() {
     await open('db', result.filePath);
     return { runId: resultRun.runId };
   });
+  return workspace;
 }
 
 async function start() {
@@ -469,7 +472,9 @@ async function start() {
       const remembered = runStore.remember('state', path, row.title);
       row.run = { kind: 'state', path, runId: recovered.runId, historyId: remembered.id };
       if (row.pendingSubmission.folderDirectory) row.folderRun = row.pendingSubmission.folderDirectory;
-      conversations.message(row, 'system', 'Recovered the approved private run after an interrupted submission. Choose Start work to continue.', 'run');
+      if(row.draft?.browserApp)row.browserApp=true;
+      if(row.draft?.browserProof)row.run.browserProof=row.draft.browserProof;
+      if(!row.delivery)conversations.message(row, 'system', 'Recovered the approved private run after an interrupted submission. Choose Start work to continue.', 'run');
     } catch {
       row.draft = undefined; row.revision++;
       conversations.message(row, 'system', 'Private run creation was interrupted before a valid submission. Prepare a fresh plan; your checkout is preserved.', 'notice');
@@ -481,7 +486,7 @@ async function start() {
     selectedDraft = undefined;
     await window.loadFile(join(__dirname, smokeFile && !workspaceSmoke ? 'welcome.html' : 'renderer/index.html'));
   });
-  registerDesktopActions();
+  const workspace=registerDesktopActions();
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   session.defaultSession.on('will-download', event => event.preventDefault());
@@ -558,6 +563,8 @@ async function start() {
   if(smokeFile&&workspaceSmoke&&setupSmoke?.t11){await require('./t11-smoke.cjs')({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversations});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.t10){await require('./t10-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,conversations});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.t9){await require('./t9-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,core});return;}
+  void workspace.resumeDeliveries();
+  if(smokeFile&&workspaceSmoke&&setupSmoke?.delivery){await require('./delivery-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,conversations});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.chatReview){await require('./chat-review-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,conversations});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.u2){await require('./u2-smoke.cjs')({window,app,smokeFile,setupSmoke,conversations});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.u1){await require('./u1-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,conversations});return;}

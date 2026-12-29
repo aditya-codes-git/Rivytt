@@ -72,7 +72,7 @@ function App() {
   const homeDraft=useRef(text);
   const [help,setHelp]=useState(false);
   const [projectPicker,setProjectPicker]=useState<'browse'|'send'|null>(null);
-  const [autoTask,setAutoTask]=useState(''),[goalRefresh,setGoalRefresh]=useState(0);
+  const [autoTask,setAutoTask]=useState('home'),[goalRefresh,setGoalRefresh]=useState(0);
   const auto=autoTask===(conversation?.id??'home')&&!conversation?.importedScheduler&&!conversation?.standalone;
   const [pinVersion,refreshPin]=useState(0);
   const autoPin=auto?(conversation?localStorage.getItem('rivytt-account:'+conversation.id)||'':profile):'';
@@ -215,7 +215,7 @@ function App() {
     nearBottom.current=!chatScroll.current;
     if(typeof saved.navigationWidth==='number')setNavigationWidth(Math.max(200,Math.min(340,saved.navigationWidth)));
     if(typeof saved.detailsWidth==='number')setDetailsWidth(Math.max(320,Math.min(520,saved.detailsWidth)));
-    setAutoTask(localStorage.getItem('rivytt-auto:'+id)==='on'?id:'');
+    setAutoTask((localStorage.getItem('rivytt-auto:'+id)??(current.messages.length?'off':'on'))==='on'?id:'');
     setConversation(current);setMode(current.hasRun?'plan':'ask');setPreflight(false);setNavigationOpen(false);
     setInspector(!current.standalone&&!overlayInspector.matches&&saved.inspector===true);
     setSelection(current.contextSuggestion||current.selection);
@@ -292,7 +292,7 @@ function App() {
     return()=>{clearTimeout(listTimer);watcher.stop();unsubscribe?.();};
   },[]);
   useEffect(()=>{const stable=Boolean(run&&(run.git?.published||run.git?.cancelled||['failed','unresolved','cancelled'].includes(run.state)||(!run.git&&run.state==='passed')));
-    if(!conversation || (!conversation.hasRun && !conversation.busy && !loading) || (stable&&!loading))return;
+    if(!conversation || (!conversation.hasRun && !conversation.busy && !loading && conversation.delivery?.state!=='running') || (stable&&!loading&&conversation.delivery?.state!=='running'))return;
     const id=conversation.id;let stopped=false,inFlight=false;
     let dirty=false;
     const refresh=async()=>{if(stopped)return;if(inFlight){dirty=true;return;}inFlight=true;
@@ -300,10 +300,10 @@ function App() {
         if(current.hasRun){const snapshot=await call<Run>('snapshot',{id});if(!stopped&&selected.current===id)setRun(snapshot);}
       }catch(error){if(!stopped)setNotice(cleanError(error));}finally{inFlight=false;if(dirty&&!stopped){dirty=false;void refresh();}}
     };
-    const unsubscribe=api.onConversationChanged?.(name=>{if(name==='!runtime'&&conversation.hasRun)void refresh();});
+    const unsubscribe=api.onConversationChanged?.(name=>{if(name===id&&conversation.delivery?.state==='running'||name==='!runtime'&&conversation.hasRun)void refresh();});
     const timer=setInterval(refresh,api.onConversationChanged?5000:1500);
     return()=>{stopped=true;clearInterval(timer);unsubscribe?.();};
-  },[conversation?.id,conversation?.hasRun,conversation?.busy,Boolean(loading),run?.git?.published,run?.state]);
+  },[conversation?.id,conversation?.hasRun,conversation?.delivery?.state,conversation?.busy,Boolean(loading),run?.git?.published,run?.state]);
   const transcriptMarker=useRef({id:'',count:0,runCursor:undefined as number|undefined});
   useEffect(()=>{
     const next={id:conversation?.id||'',count:conversation?.messages.length||0,runCursor:run?.cursor};
@@ -316,7 +316,7 @@ function App() {
     if(!node)return;
     node.scrollTop=nearBottom.current?node.scrollHeight:chatScroll.current;
     if(changed)setActivity(!nearBottom.current);
-  },[centerView,conversation?.id,conversation?.messages.length,run?.cursor,loading]);
+  },[centerView,conversation?.id,conversation?.messages.length,conversation?.delivery?.stage,conversation?.decision?.nonce,run?.cursor,loading]);
   useEffect(()=>{document.documentElement.dataset.effects=effects?'on':'off';localStorage.setItem('rivytt-effects',effects?'on':'off');},[effects]);
   useEffect(()=>{
     if(conversation?.id)localStorage.setItem('rivytt-draft:'+conversation.id,text);
@@ -331,7 +331,7 @@ function App() {
     setSelection(emptySelection);setReviewFocus('');setPreflight(false);setOptionsTask('');setModel('');setEffort('');setPacket(null);setGate(undefined);setPartner('');
     ++taskLoad.current;
     selected.current=null;handoff.current='';
-    setConversation(null);setRepo(null);setRun(null);setNotice('');setAutoTask('');setMode('ask');
+    setConversation(null);setRepo(null);setRun(null);setNotice('');setAutoTask('home');setMode('ask');
     setInspector(false);setCenterView('Chat');setNavigationOpen(false);setSidebarView('projects');localStorage.removeItem('rivytt-resume-workspace');
     markContextDirty(false);setText(homeDraft.current);
     requestAnimationFrame(()=>document.getElementById('composer')?.focus());
@@ -346,7 +346,7 @@ function App() {
     markContextDirty(false);
     if(profile)localStorage.setItem('rivytt-account:'+id,profile);
     if(conversation&&!draft){setModel('');setEffort('');}
-    const nextAuto=auto&&!conversation&&!result.conversation.standalone;
+    const nextAuto=(auto||!!conversation)&&!result.conversation.standalone;
     if(nextAuto)localStorage.setItem('rivytt-auto:'+id,'on');
     setReviewFocus('');setPreflight(false);setGate(undefined);setPartner('');setAutoTask(nextAuto?id:'');setOptionsTask('');setOpenDiffs([]);setProjectPicker(null);
     const nextMode=nextAuto||result.conversation.standalone?'ask':result.repository?.empty&&(!draft.trim()||mode!=='ask')?'build':mode==='plan'?'plan':'ask';
@@ -409,7 +409,7 @@ function App() {
       try{
         await job('Reviewing goal…',async()=>{
           await painted;
-          const result=await goalCall<Submission>({action:'goal-submit',version:1,id,text:body,requestId,...(autoPin&&{pin:autoPin})});
+          const result=await goalCall<Submission>({action:'goal-submit',version:1,deliver:true,id,text:body,requestId,...(autoPin&&{pin:autoPin})});
           record('response-received');
           if(result.conversation)acknowledgePrompt(result.conversation);
           if(selected.current!==id)return;
@@ -422,7 +422,7 @@ function App() {
             setConversation(result.conversation);
             requestAnimationFrame(()=>record('response-frame'));
             if(result.localPreview){openPanel('Browser');setText(old=>old===body?'':old);}
-            if(result.conversation.plan?.plan)openPanel('Plan');
+            if(!result.conversation.delivery&&result.conversation.plan?.plan)openPanel('Plan');
             await refreshList();
           }
         });
@@ -521,7 +521,16 @@ function App() {
     await refreshList();
   }
   const openReview=(task:string)=>job('Loading exact review packet…',async()=>{if(conversation){const id=conversation.id,value=await call<Packet>('review-packet',{id,task});if(selected.current===id)setPacket(value);}});
-  const working=Boolean(loading||conversation?.busy||sourceWorking);
+  const delivery=conversation?.delivery;
+  const decision=conversation?.decision;
+  async function answerDecision(answer:'once'|'remember'|'cancel'){
+    if(!conversation||!decision)return;
+    try{
+      const next=await call<Conversation>('delivery-decision',{version:1,id:conversation.id,nonce:decision.nonce,decision:answer});
+      if(selected.current===next.id)setConversation(next);
+    }catch(error){setNotice(cleanError(error));}
+  }
+  const working=Boolean(decision||loading||conversation?.busy||sourceWorking||delivery?.state==='running');
   useEffect(()=>{
     const navigate=(event:KeyboardEvent)=>{
       if(!event.altKey||event.ctrlKey||event.metaKey||document.querySelector('dialog[open]')||working)return;
@@ -730,12 +739,34 @@ function App() {
             {message.browserChecked&&!conversation.hasRun&&message.revision===conversation.revision&&<Button disabled={working} onClick={()=>void job('Opening checked preview…',async()=>{await call('preview-app',{id:conversation.id});})}>Open checked preview</Button>}
             {message.workspaceRepair&&verifiedRepair?.task===conversation.id&&verifiedRepair.id===message.workspaceRepair&&
               <Button className="review-result" icon="branches" disabled={working} onClick={()=>{openPanel('Browser');setReviewFocus(verifiedRepair.id);}}>Review repair</Button>}
-            {message.plan?.plan&&message.revision===conversation.revision&&plannedFiles(conversation).length>0&&
+            {!conversation.delivery&&message.plan?.plan&&message.revision===conversation.revision&&plannedFiles(conversation).length>0&&
               <Button className="review-result" icon="branches" disabled={working} onClick={()=>{openCenter('Changes');requestAnimationFrame(()=>document.getElementById('changes-heading')?.focus());}}>Review changes</Button>}
             {message.repair&&<details open={!message.browserChecked}><summary>Repair activity</summary><ol aria-label="Repair progress">{message.repair.map((event,index)=><li key={index}>{event.stage}{event.status&&' · '+(event.status==='exited'?'Exit code 0':'Failed')}{event.candidate&&<code> · {event.candidate.slice(0,10)}</code>}{event.ms!==undefined&&' · '+event.ms+' ms'}</li>)}</ol></details>}
-            {message.kind==='plan'&&message.plan?.plan&&(!message.browserChecked||!inspector||currentTab!=='Plan')&&<PlanCard draft={message.plan} current={message.revision===conversation.revision} canApprove={!conversation.hasRun&&message.revision===conversation.revision} working={working} onApprove={()=>void job('Creating private run and baseline evidence…',async()=>{const current=await call<Conversation>('approve-plan',{id:conversation.id,revision:conversation.revision});const snapshot=current.hasRun?await call<Run>('snapshot',{id:current.id}):null;if(selected.current===current.id){setConversation(current);if(snapshot){setRun(snapshot);setTab('Agents');setInspector(true);}}await refreshList();})}/>}
+            {(!conversation.delivery||conversation.delivery.state==='attention')&&message.kind==='plan'&&message.plan?.plan&&(!message.browserChecked||!inspector||currentTab!=='Plan')&&<PlanCard draft={message.plan} current={message.revision===conversation.revision} canApprove={!conversation.hasRun&&message.revision===conversation.revision} working={working} onApprove={()=>void job('Creating private run and baseline evidence…',async()=>{const current=await call<Conversation>('approve-plan',{id:conversation.id,revision:conversation.revision});const snapshot=current.hasRun?await call<Run>('snapshot',{id:current.id}):null;if(selected.current===current.id){setConversation(current);if(snapshot){setRun(snapshot);setTab('Agents');setInspector(true);}}await refreshList();})}/>}
           </div></article>)}
-        {run&&<section className="execution-card" aria-label="Verified run state"><div className="execution-title"><Icon name="branches"/><div><h2>{runTitle(run)}</h2><p>{run.summary.passed} of {run.summary.tasks} tasks checked · journal {run.cursor}</p></div><span className="badge">{run.coordinator?'Working':label(run.state)}</span></div>
+        {decision&&<section className="execution-card" aria-label="Permission">
+          <h2>{decision.title}</h2>
+          <p style={{whiteSpace:'pre-line',overflowWrap:'anywhere'}}>{decision.details}</p>
+          <div className="actions">
+            <Button className="primary" onClick={()=>void answerDecision('once')}>Allow once</Button>
+            {decision.remember&&<Button onClick={()=>void answerDecision('remember')}>Allow 5 questions for 1 hour</Button>}
+            <Button onClick={()=>void answerDecision('cancel')}>Cancel</Button>
+          </div>
+        </section>}
+        {delivery&&conversation&&<section className="execution-card" aria-label="Delivery">
+          <div className="execution-title" role="status"><Icon name={delivery.state==='complete'?'check':'branches'}/><h2>{delivery.stop&&delivery.state==='running'?'Stopping':conversation.folderApplication?.state==='restored'?'Original files restored':delivery.stage}</h2></div>
+          {delivery.state==='running'&&<Button disabled={delivery.stop||delivery.stage==='Saving new files'} onClick={()=>void call<Conversation>('interrupt',{version:1,id:conversation.id,turnId:delivery.id}).then(next=>{if(selected.current===next.id)setConversation(next);},error=>setNotice(cleanError(error)))}>Stop</Button>}
+          {delivery.state==='complete'&&<>
+            <p>{conversation.folderApplication?.state==='complete'&&delivery.starter?'Desktop and mobile previews loaded. Open index.html in your browser to keep data between visits.':conversation.folderApplication?.state==='complete'?'Verified changes applied.':'Checks passed. Your original files are unchanged.'}</p>
+            <div className="actions">
+              {conversation.browserApp&&<Button className="primary" disabled={working} onClick={()=>void job('Opening preview...',async()=>{await call('preview-app',{id:conversation.id});})}>Open app</Button>}
+              <Button onClick={()=>openCenter('Changes')}>View changes</Button>
+              {conversation.folderMode&&conversation.folderApplication?.state!=='restored'&&<Button disabled={working||!run?.git?.published} onClick={()=>void folderAction(conversation.folderApplication?.state==='complete')}>{conversation.folderApplication?'Restore backup':'Apply to folder'}</Button>}
+            </div>
+          </>}
+        </section>}
+        {run&&!delivery&&conversation?.browserApp&&conversation.folderMode&&!run.git?.published&&!run.coordinator&&run.state==='passed'&&<Button className="primary" disabled={working} onClick={()=>void job('Finishing...',async()=>{const next=await call<Conversation>('finish-delivery',{version:1,id:conversation.id,revision:conversation.revision});if(selected.current===next.id)setConversation(next);})}>Finish automatically</Button>}
+        {run&&(!delivery||delivery.state==='attention'||delivery.state==='stopped')&&<section className="execution-card" aria-label="Verified run state"><div className="execution-title"><Icon name="branches"/><div><h2>{runTitle(run)}</h2><p>{run.summary.passed} of {run.summary.tasks} tasks checked · journal {run.cursor}</p></div><span className="badge">{run.coordinator?'Working':label(run.state)}</span></div>
           <progress max={Math.max(1,run.summary.tasks)} value={run.summary.passed} aria-label="Verified task progress"/>
           <WorkSummary run={run} onChanges={()=>openCenter('Changes')} onChecks={()=>openCenter('Checks')}/><p>{runGuidance(run)}</p><div className="actions"><Button className="primary" icon="play" hidden={terminal||run.coordinator||run.pausedAt!==null} disabled={working||terminal||run.coordinator||run.pausedAt!==null} onClick={()=>void control('start')}>Start work</Button>
             <Button icon="pause" hidden={terminal||!run.coordinator||run.pausedAt!==null||run.state==='passed'} disabled={working||terminal||run.pausedAt!==null||run.state==='passed'} onClick={()=>void control('pause')}>Pause</Button><Button icon="play" hidden={terminal||(run.pausedAt===null&&run.state!=='blocked')} disabled={working||terminal||(run.pausedAt===null&&run.state!=='blocked')} onClick={()=>void control('resume')}>Resume</Button>
@@ -749,7 +780,7 @@ function App() {
             </div></>}
           </div>}
         </section>}
-        {(loading||sendState||conversation?.busy)&&<div className="working-note" role="status"><span className="activity-marker"/>{conversation?.busy?conversation.turn?.stage||loading:sendState||loading}</div>}
+        {!decision&&(!delivery||delivery.state!=='running'&&conversation?.busy)&&(loading||sendState||conversation?.busy)&&<div className="working-note" role="status"><span className="activity-marker"/>{conversation?.busy?conversation.turn?.stage||loading:sendState||loading}</div>}
       </div>
       <section className="center-detail" id="main-panel-Changes" role="tabpanel" aria-labelledby="main-tab-Changes" hidden={centerView!=='Changes'}>{changesPanel}</section>
       {conversation&&!conversation.importedScheduler&&
@@ -807,7 +838,7 @@ function App() {
             <button type="button" className="voice-open" aria-label="Dictate request" title="Dictate request" disabled={working||dictating} onClick={()=>void dictate('open')}>
               <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg>
             </button>
-            {conversation?.busy&&conversation.turn?<Button className="stop-turn" icon="stop" disabled={conversation.turn.status==='stopping'} onClick={()=>void interrupt()}>{conversation.turn.status==='stopping'?'Stopping…':'Stop response'}</Button>:
+            {delivery?.state!=='running'&&conversation?.busy&&conversation.turn?<Button className="stop-turn" icon="stop" disabled={conversation.turn.status==='stopping'} onClick={()=>void interrupt()}>{conversation.turn.status==='stopping'?'Stopping…':'Stop response'}</Button>:
               <button className="send-button" type="submit" title="Send message" disabled={working||dictating||!text.trim()||Boolean(conversation?.importedScheduler&&run?.localOnly)} aria-label="Send message"><Icon name="send"/></button>}
           </div>
         </div>
@@ -888,7 +919,7 @@ function App() {
       forked={async id=>{setQueueOpen(false);await job('Opening checkpoint…',async()=>{await refreshList();await load(id);});}}/>}
     {help&&<Modal title="Quick guide" onClose={()=>setHelp(false)}>
       <p>Ask a question in a standalone session. Choose a project to work with files.</p>
-      <p>Use Auto for a build or repair. Review changes before applying.</p>
+      <p>Auto checks changes privately. New offline apps save to empty folders.</p>
       <p>Ctrl+P · Commands and tasks<br/>Ctrl+K · Focus message<br/>Ctrl+Shift+M · Models</p>
     </Modal>}
     {projectPicker&&!modal&&<Modal title="New project" busy={working} onClose={()=>{setProjectPicker(null);requestAnimationFrame(()=>document.getElementById("composer")?.focus());}}>

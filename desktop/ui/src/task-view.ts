@@ -22,6 +22,9 @@ export function boardState(item:Recent){return item.status==='working'?'working'
 
 export function taskAttention(item:Recent,current:Conversation|null,run:Run|null):Recent{
   if(item.id!==current?.id)return item;
+  if(current.delivery?.state==='running')return {...item,blocker:undefined,status:'working'};
+  if(current.delivery?.state==='attention')return {...item,blocker:'Checks',status:'attention'};
+  if(current.delivery?.state==='stopped')return {...item,blocker:undefined,status:'stopped'};
   const git=run?.git;
   let status=item.status;
   if(git?.published)status='published';

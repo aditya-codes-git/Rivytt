@@ -191,3 +191,27 @@ test('Auto shows cross-account handoffs and stops if a recipient or its capacity
  assert.equal(f.calls.length,0);
  unchanged();
 });
+
+test('desktop Auto sends prompt only once and keeps new file disclosure in chat',async t=>{
+ const f=setup(t);
+ const submit=(text,requestId=randomUUID())=>f.cmd('goal-submit',{text,requestId,deliver:true,pin:'antigravity'});
+ const id=randomUUID();
+ await submit('Explain sorting',id);
+ await submit('Explain sorting',id);
+ assert.equal(f.calls.length,1);assert.equal(f.reviews.length,0);
+ writeFileSync(resolve(f.project,'checkout.js'),'export function checkout(){return 7}');
+ const pending=submit('Explain the checkout function in this project');
+ let decision;
+ for(let i=0;i<100&&!decision;i++){
+   await new Promise(resolve=>setTimeout(resolve,10));
+   decision=(await f.cmd('get')).decision;
+ }
+ assert.ok(decision);
+ assert.match(decision.details,/checkout.js/);
+ assert.equal(f.calls.length,1);
+ await assert.rejects(f.cmd('delivery-decision',{nonce:randomUUID(),decision:'once'}),/expired/);
+ await f.cmd('delivery-decision',{nonce:decision.nonce,decision:'cancel'});
+ assert.match((await pending).reason,/Canceled/);
+ await assert.rejects(f.cmd('delivery-decision',{nonce:decision.nonce,decision:'once'}),/expired/);
+ assert.equal(f.calls.length,1);
+});

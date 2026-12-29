@@ -26,7 +26,7 @@ export function AutoGoal({id,text,pin,refresh,disabled,showDetails=true,notify}:
  },[id,refresh]);
  return <div className="auto-goal">
    <div role="status">{goal?<><strong>{goal.intent==='ask'?'Question':goal.intent==='plan'?'Plan':goal.intent==='change'?'Change':'Needs you'}</strong>
-     {showDetails&&goal.account&&' · '+goal.account}{' · '+(goal.reason||goal.criterion)}
+     {showDetails&&goal.account&&' · '+goal.account}{' · '+(goal.reason||(goal.intent==='change'&&goal.checks?.includes('Browser starter structure and syntax')?'Checks privately. Saves new apps in empty folders.':goal.criterion))}
      {showDetails&&!!goal.checks?.length&&' '+goal.checks.slice(0,2).join(', ')}</>:null}</div>
    {!/^\s*(?:build|create|make|develop)\b/i.test(text)&&/\b(fix|repair)\b.*\b(button|checkout|form|mobile)\b/i.test(text)&&!goal?.criterion?.startsWith('Replay ')&&!goal?.criterion?.startsWith('Discover ')&&<small>Try “Fix mobile checkout” or specify the action and expected result.</small>}
    {showDetails&&<details><summary>History & permissions</summary>
