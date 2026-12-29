@@ -541,7 +541,7 @@ module.exports = function workspace(services) {
     }
     if (action === 'preview-app') {
       if (!row.browserApp || !row.run || busy.has(row.id)) throw new Error('Select a verified browser app run');
-      const bundle = await operation({ action: 'browser-preview', path: row.run.path,template:row.draft?.template,projects:services.projects });
+      const bundle = await operation({ action: 'browser-preview', path: row.run.path,template:row.draft?.template,assets:row.draft?.assets,projects:services.projects });
       const run=row.run;
       await services.previewApp(bundle,png=>{
         if(row.run!==run)return;
@@ -891,7 +891,7 @@ module.exports = function workspace(services) {
             profile,recipient,partner,lead,recipe,repair:input.mode==='repair'||!!recipe||!!auto?.agent,workers:auto?.graph?.workers,agentTask:auto?.agent||auto?.graph?row.id:undefined,excluded:row.contextExcluded,executionGrant:auto?.proposed?.grant||row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template };
           const previous=auto?.follow?Object.fromEntries(row.draft.plan.tasks[0].edits.map(e=>[e.path,e.after])):undefined;
           if(previous&&require('./app-contract.cjs').fingerprint(previous)!==auto.follow)throw Error('Previous app revision changed.');
-          const result=auto?.appContract?await require('./app-contract.cjs').qualify({services,kind:auto.appContract,previous,request:{...request,taskId:row.id,follow:auto.follow},dispatch,signal:turn.controller.signal,progress:stage=>{row.turn.stage=stage;conversations.save();notify(row.id);}}):await dispatch(request);
+          const result=auto?.appContract?await require('./app-contract.cjs').qualify({services,kind:auto.appContract,previous,request:{...request,taskId:row.id,follow:auto.follow,assets:row.draft?.assets||[]},dispatch,signal:turn.controller.signal,progress:stage=>{row.turn.stage=stage;conversations.save();notify(row.id);}}):await dispatch(request);
           if(turn.cancelled)throw new Error('Request interrupted');
           if(recipient&&(!profiles()[input.profile]||recipientFor(input.profile,profiles()[input.profile]).generation!==recipient.generation))throw Error('Account changed. Discarding the response.');
           if(expense&&result.plan){

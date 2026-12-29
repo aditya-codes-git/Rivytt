@@ -1,3 +1,4 @@
+import appAssets from './app-assets.cjs';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -48,17 +49,30 @@ export function browserProposal(value){
     dependsOn:[],readPaths:[],checks:[starterCheck],edits:starterPaths.map((path,i)=>({path,after:value[fields[i]]}))}]};
 }
 
-export function starterScope() {
-  return { readPaths: [], writePaths: starterPaths, checks: [starterCheck], finalChecks: [starterCheck],
+export function appSeeds(extra){
+  if(!extra.length)return starterSeeds;
+  const paths=appAssets.assets(extra).sort();
+  return {[starterCheck]:starterSeeds[starterCheck].replace("assert.match(html,/<!doctype",`for(const path of ${JSON.stringify(paths)}){
+    const body=readFileSync(path,'utf8');
+    assert.ok(body.trim()&&html.includes(path),'Unused or empty local asset');
+    if(path.endsWith('.js'))new Script(body,{filename:path});
+    assert.doesNotMatch(body,/https?:|WebSocket|XMLHttpRequest|fetch[(]|eval[(]/i);
+  }
+  assert.match(html,/<!doctype`)};
+}
+
+export function starterScope(extra=[]) {
+  return { readPaths: [], writePaths: [...starterPaths,...appAssets.assets(extra)], checks: [starterCheck], finalChecks: [starterCheck],
     protectedPaths: [starterCheck], maxParallel: 1, allowDelete: false };
 }
 
-export function validateStarterProposal(proposal) {
+export function validateStarterProposal(proposal,extra=[]) {
+  const required=[...starterPaths,...appAssets.assets(extra)];
   if (proposal?.questions?.length && proposal?.tasks?.length === 0) return;
   const tasks = proposal?.tasks;
   if (!Array.isArray(tasks) || tasks.length !== 1) throw new Error('A browser starter must contain one complete app task');
   const edits = tasks[0].edits;
-  if (!Array.isArray(edits) || edits.length !== starterPaths.length || starterPaths.some(path => !edits.some(edit => edit.path === path))
+  if (!Array.isArray(edits) || edits.length !== required.length || required.some(path => !edits.some(edit => edit.path === path))
     || edits.some(edit => typeof edit.after !== 'string' || !edit.after.trim())) throw new Error('The starter must create index.html, styles.css, app.js and README.md');
 }
 

@@ -8,6 +8,10 @@ function grant(bundle,now=Date.now,api){
   function replace(bundle){
   const next=new Map();
   const entries=api?.next?Object.keys(bundle).map(path=>[path,path==='index.html'?'text/html':path.endsWith('.css')?'text/css':'text/javascript']):Object.entries(api?.hot?hotTypes:types);
+  if(!api){
+    const paths=Object.keys(bundle).filter(p=>p.startsWith('src/')||p.startsWith('styles/'));
+    for(const path of require('./app-assets.cjs').assets(paths))entries.push([path,path.endsWith('.js')?'text/javascript':'text/css']);
+  }
   if(api?.next&&(!Object.hasOwn(bundle,'index.html')||entries.length>24))throw Error('Invalid Next.js preview');
   let total=0;
   for(const [path,type] of entries){

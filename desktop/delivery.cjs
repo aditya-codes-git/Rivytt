@@ -6,10 +6,11 @@ function scope(row){
   return hash([row.id,row.project,row.revision,row.contextRevision,row.draft?.hash,row.draft?.plan,row.draft?.base,row.draft?.directory]);
 }
 
-async function checkPreview(services,edits){
+async function checkPreview(services,edits,extra=[]){
   const files=Object.fromEntries(edits.map(edit=>[edit.path,edit.after]));
   const {starterPaths}=await import('./bootstrap.mjs');
-  if(edits.length!==starterPaths.length||starterPaths.some(path=>!files[path]))throw Error('Unexpected starter files.');
+  const required=starterPaths.concat(require('./app-assets.cjs').assets(extra));
+  if(edits.length!==required.length||required.some(path=>!files[path]))throw Error('Unexpected starter files.');
   delete files['README.md'];
   for(const width of [1100,390]){
     let error=false;
@@ -103,7 +104,7 @@ function controller({services,runtime,view,invoke,notify}){
                 if(app.fingerprint(files)!==contract.revision)throw Error('Stale app evidence.');
                 const proof=await app.verify(services,files,contract.kind);
                 if(proof.revision!==contract.revision)throw Error('Integrated browser check failed: '+proof.failure);
-              }else await checkPreview(services,tasks[0].edits);
+              }else await checkPreview(services,tasks[0].edits,row.draft.assets);
             }
             guard();d.commit=gate.commit;save(row);
             if(!gate.current)await command('control',{control:'approve',commit:d.commit});

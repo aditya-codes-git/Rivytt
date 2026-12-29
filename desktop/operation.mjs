@@ -1,3 +1,4 @@
+import appAssets from './app-assets.cjs';
 import appContract from './app-contract.cjs';
 import {runtimeFor} from './runtime-adapters.mjs';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
@@ -24,7 +25,7 @@ import { inspectProject, guidedScope, suggestContext,discoverRepair,executionCon
 import {browseContext,indexedSuggestions,previewRange,approveContext,validateContext,citationSource} from './context.mjs';
 import { projectRepository, snapshotFolder, validateFolderSnapshot, applyFolder } from './folder.mjs';
 import { sourceControl } from './source-control.mjs';
-import { browserSchema, browserProposal, emptyProject, starterSeeds, starterScope, starterInstructions, validateStarterProposal } from './bootstrap.mjs';
+import { browserSchema, browserProposal, emptyProject, appSeeds, starterScope, starterInstructions, validateStarterProposal } from './bootstrap.mjs';
 import { channel } from 'node:diagnostics_channel';
 import { CodexSessionHost } from '../src/planner/session-host.ts';
 import {workspaceMap} from './workspace-map.mjs';
@@ -211,7 +212,7 @@ process.on('message', async message => {
         readEvidence(message.path, JSON.parse(gate.evidence));
         const files = git.files(candidate?message.commit:promotion.new_oid);
         const t=message.template&&templates[message.template];
-        result = Object.fromEntries((candidate&&message.browserPaths?message.browserPaths:message.template==='node'?['api.cjs','ui.cjs']:t?[t.entry]:['index.html','styles.css','app.js']).map(path => {
+        result = Object.fromEntries((candidate&&message.browserPaths?message.browserPaths:message.template==='node'?['api.cjs','ui.cjs']:t?[t.entry]:['index.html','styles.css','app.js',...appAssets.assets(message.assets||[])]).map(path => {
           const file = files.get(path); if (!file) throw new Error('Verified app file missing');
           const bytes = git.git(['cat-file','blob',file.oid]).stdout;
           if (bytes.length > 8192) throw new Error('App preview exceeds its file limit');
@@ -271,8 +272,10 @@ process.on('message', async message => {
       const folder = projectRepository(message.repository).kind === 'folder';
       if (message.bootstrap && (!folder || !message.follow&&!emptyProject(message.repository))) throw new Error('Browser app setup requires an empty folder. Existing files were preserved.');
       const t=message.template&&templates[message.template];
+      const extra=message.bootstrap&&!t?(message.follow?appAssets.assets(message.assets):appAssets.requested(message.goal)):[];
+      const starterSeeds=appSeeds(extra);
       const repo = discover(folder ? snapshotFolder(message.repository, directory, message.recipe?.blank?webSeeds:t?t.seeds:message.bootstrap&&!message.follow ? starterSeeds : {}) : message.repository);
-      const inputScope = t?templateScope(t):message.bootstrap ? starterScope() : message.selection ? guidedScope(message.selection) : message.scope;
+      const inputScope = t?templateScope(t):message.bootstrap ? starterScope(extra) : message.selection ? guidedScope(message.selection) : message.scope;
       if(message.follow){
         const original=Object.fromEntries(inputScope.writePaths.map(path=>[path,repo.read(path).text]));
         if(repo.files.size!==inputScope.writePaths.length+1||appContract.fingerprint(original)!==message.follow||
@@ -292,6 +295,7 @@ process.on('message', async message => {
         context.edges=context.edges.filter(edge=>scope.readPaths.includes(edge.to));
         context.conversation=[];
       }
+      if(extra.length)context.starterInstructions=starterInstructions.replace('and README.md','README.md and '+extra.join(', '))+' Link every helper from index.html.';
       if(message.contract){
         context.starterInstructions+=' '+appContract.instructions(message.contract.kind);
         context.revision=message.contract.previous;context.failedCheck=message.contract.failure;
@@ -300,7 +304,7 @@ process.on('message', async message => {
       const agentActions=Boolean(message.agentTask&&message.repair&&!message.partner);
       const ask=async(input,signal,worker=message.profile)=>{
         if(worker?.provider!=='antigravity')return propose(input,message.model,{effort:message.effort,launcher:worker?.launcher,profile:worker,signal,agentActions});
-        if(message.bootstrap&&!t){
+        if(message.bootstrap&&!t&&!extra.length){
           const result=await generateGoogle({request:input.request,...(message.contract&&{requirements:input.starterInstructions,revision:input.revision,failedCheck:input.failedCheck}),
             instruction:'html is index.html, css is styles.css, js is app.js and readme is README.md. Use plain HTML, classic JS, localStorage, native controls. No URLs, dependencies, inline handlers or network. Link styles.css and defer app.js. Include lang, viewport and title. Use textContent for user data. Use short, clear functions without comments or indentation. Target 4500 bytes JS and 1500 bytes CSS. Minimize repetition. Include a form element, mobile layout and validation. Include short usage and test instructions in README.'},
             browserSchema,worker.account,{launcher:worker.launcher,signal,browserStarter:true,timeoutMs:195000});
@@ -339,7 +343,7 @@ process.on('message', async message => {
             pinned.some(f=>repo.read(f.path).text!==f.text))throw Error('Visual scope changed before dispatch.');
         }
         const proposal=message.proposal??await ask(context,cancellation.signal);
-        if(message.bootstrap)validateStarterProposal(proposal);
+        if(message.bootstrap&&!t)validateStarterProposal(proposal,extra);
         if(message.follow&&proposal.tasks?.length){
           const task=proposal.tasks[0];
           task.readPaths=scope.readPaths;
@@ -351,7 +355,7 @@ process.on('message', async message => {
       const file = join(directory, 'draft.json');
       writeNewJson(file, draft);
       result = { file, directory, repairBase,split:!!message.partner, base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions, request: draft.request,
-        ...(message.bootstrap && { browserApp: true,template:message.template }),
+        ...(message.bootstrap && { browserApp: true,template:message.template,assets:extra }),
         ...(message.recipe?.web&&{browserApp:true,template:'node'}),
         ...(folder && { folderDirectory: directory }) };
     } else if (message.action === 'delivery-review') {

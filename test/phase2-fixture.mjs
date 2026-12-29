@@ -1,6 +1,6 @@
 import {browserProposal} from '../desktop/bootstrap.mjs';
 export const goal='Build an offline expense tracker with editable expenses, date and category filters, totals and persistent data. Make it work on mobile.';
-export const tipGoal='Build an offline tip calculator. Split a bill between people.';
+export const tipGoal='Build an offline tip calculator. Split a bill between people. Put the calculation in src/split.js and layout in styles/grid.css.';
 function calculator(){
  const $=id=>document.getElementById(id);
  $('calculate').onclick=()=>{
@@ -53,6 +53,13 @@ export function proposal(input){
  '<input id="amount"><input id="category"><input type="date" id="date"><button id="save">Save</button><section><input id="filter"><input type="date" id="from"><input type="date" id="to"></section><p id="empty">No expenses</p><ul id="rows"></ul><output id="total"></output>'+(csv?'<button id="export">Export</button><textarea id="csv"></textarea>':'');
  let js='('+(tip?calculator:ledger).toString()+')();';
  if(!csv&&!input.includes('combined filters at'))js=js.replace("e.category===val('filter')","true");
- return browserProposal({html:'<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Local tools</title><link rel="stylesheet" href="styles.css"><script src="app.js" defer></script><body><p id="error"></p>'+body+'</body></html>',
+ const plan=browserProposal({html:'<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Local tools</title><link rel="stylesheet" href="styles.css"><script src="app.js" defer></script><body><p id="error"></p>'+body+'</body></html>',
  css:'body {font:16px system-ui;max-width:640px;margin:auto} input,button,output {margin:4px;display:block}',js,readme:'Open index.html locally and test the inputs in your browser.'});
+ if(tip){
+  const edits=plan.tasks[0].edits;
+  edits[0].after=edits[0].after.replace('<script','<link rel="stylesheet" href="styles/grid.css"><script src="src/split.js" defer></script><script');
+  edits.push({path:'src/split.js',after:js},{path:'styles/grid.css',after:'main{display:grid;gap:5px}'});
+  edits[2].after='document.title="Bill calculator";';
+ }
+ return plan;
 }

@@ -31,6 +31,16 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     assert.equal(row().delivery.state,'complete',row().delivery.stage);
     assert.equal(row().draft.appContract.kind,kind);
     const {attempts,corrected,revision:hash}=row().draft.appContract;report[kind]={attempts,corrected,hash};
+    await click('[aria-label=Delivery] .primary');
+    const windows=require('electron').BrowserWindow;
+    let preview;
+    for(let i=0;i<100&&!preview;i++){
+      await delay(100);
+      preview=windows.getAllWindows().find(w=>w.webContents.getURL().startsWith('rivytt-preview:')&&!w.webContents.isLoading());
+    }
+    assert.ok(preview,'Missing verified preview');
+    assert.equal(await preview.webContents.executeJavaScriptInIsolatedWorld(999,[{code:'!!document.getElementById('+JSON.stringify(kind==='tip'?'calculate':kind==='ledger'?'save':'export')+')'}]),true);
+    preview.destroy();
     if(kind==='ledger')assert.match(report.ledger.corrected,/combined filters/);
    }
    if(s.repair){
