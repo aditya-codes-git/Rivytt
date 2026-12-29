@@ -1,6 +1,6 @@
 # Rivytt | Three phases to demonstrated Orchestrator parity
 
-Status: proposed engineering and acceptance plan. Baseline: Rivytt 70e1997 plus the original plan at 25f8bee. No phase has passed these new gates yet.
+Baseline: Rivytt 70e1997 plus the original plan at 25f8bee. See [Phase 1 evidence and limits](phase1-evidence.md). Phases 2 and 3 remain open.
 
 **Owner experience.** Open a folder or start a standalone chat. Type or dictate one goal. Rivytt chooses the next action, observes what happened, revises the plan and returns working software in chat. Users may steer or stop. No routine approval, file picking or tab switching inside an authorized scope.
 
