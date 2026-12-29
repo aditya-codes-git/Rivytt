@@ -1,11 +1,14 @@
 const {writeFileSync,readFileSync}=require('node:fs');
+const {existsSync,readdirSync}=require('node:fs');
 const {join,dirname}=require('node:path');
 const assert=require('node:assert/strict');
 const {setTimeout:delay}=require('node:timers/promises');
 module.exports=async({window,dialog,app,smokeFile,setupSmoke,conversations})=>{
  const wc=window.webContents,ev=code=>wc.executeJavaScript(code,true);
+ const resume=process.env.RIVYTT_LIVE_EXPENSE==='resume';
+ const live=resume||process.env.RIVYTT_LIVE_EXPENSE==='once';
  const wait=async code=>{
-   const stop=Date.now()+15000;
+   const stop=Date.now()+(live?220000:15000);
    while(!await ev('Boolean('+code+')')){
      if(Date.now()>stop)throw Error(code);
      await delay(50);
@@ -36,22 +39,59 @@ Choose an appropriate stack. Create the files, run the app, and test the main fl
    const root=dirname(smokeFile);
    const profiles=Object.values(JSON.parse(readFileSync(join(root,'smoke-user-data','profiles.json'))));
    assert.equal(profiles.length,1);
-   assert.ok(profiles[0].launcher.args.includes('--chat-review'));
+   if(live){
+     assert.ok(app.isPackaged);
+     assert.equal(profiles[0].provider,'antigravity');
+     assert.equal(profiles[0].launcher.args.length,0);
+     assert.deepEqual(readdirSync(row().project),[]);
+     if(resume){assert.ok(row().run);assert.equal(row().messages[0].text,prompt);}else assert.equal(row().messages.length,0);
+   }else assert.ok(profiles[0].launcher.args.includes('--chat-review'));
    assert.equal(row().project,join(root,'safe-project'));
-   row().title='New task';
+   if(!resume)row().title='New task';
    conversations.save();
-   let count=0;
+   let count=resume?1:0;
    dialog.showMessageBox=async(_,options)=>{
+     if(live){
+       if(count===1&&existsSync(smokeFile+'.reviewed')&&['Create this private run?','Confirm private publication decision?','Apply verified changes to your folder?'].includes(options.message))return {response:0};
+       assert.match(options.message,/^Allow change with /);
+       assert.equal(++count,1);
+       return {response:0};
+     }
      assert.match(options.message,/Allow change with Fixture Google/);
      return {response:++count===1?1:0};
    };
    await click('.project-group nav button:enabled');
+   if(resume){
+     const task=row().draft.plan.tasks[0];
+     assert.equal(readFileSync(smokeFile+'.reviewed','utf8').trim(),require('node:crypto').createHash('sha256').update(JSON.stringify(task)).digest('hex'));
+     await require('./expense-flow.cjs')({ev,wait,click,task,report,project:row().project,smokeFile,resume});
+     report.passed=true;
+     return;
+   }
    await click('.empty-thread-actions button[aria-label="Try Auto"]:enabled');
    await ev('document.querySelector("#composer").focus();true');
    await wc.insertText(prompt);
    await wait('document.querySelector("#mode").value==="auto"');
    await wait('document.querySelector(".auto-goal strong")?.textContent==="Change"');
    await click('.send-button:enabled');
+   if(live){
+     await wait('document.querySelector(".message.user")');
+     await wait(value+'===""');
+     await wait('document.querySelector("#composer:enabled")&&document.querySelector(".message.assistant:not(:has(.thinking))")');
+     const task=row().draft?.plan?.tasks[0];
+     if(!task)throw Error(row().messages.at(-1)?.text.slice(0,200)||'No draft');
+     assert.deepEqual(readdirSync(row().project),[]);
+     writeFileSync(smokeFile+'.draft',JSON.stringify(task));
+     const deadline=Date.now()+240000;
+     while(!existsSync(smokeFile+'.reviewed')){
+       if(Date.now()>deadline)throw Error('Awaiting independent review');
+       await delay(300);
+     }
+     assert.equal(readFileSync(smokeFile+'.reviewed','utf8').trim(),require('node:crypto').createHash('sha256').update(JSON.stringify(task)).digest('hex'));
+     await require('./expense-flow.cjs')({ev,wait,click,task,report,project:row().project,smokeFile});
+     report.passed=true;
+     return;
+   }
    await wait('document.body.innerText.includes("Canceled. Nothing sent.")');
    assert.equal(await ev(value),prompt);
    assert.equal(row().messages.length,0);
@@ -64,7 +104,7 @@ Choose an appropriate stack. Create the files, run the app, and test the main fl
    assert.ok(!await ev('localStorage.getItem("rivytt-draft:"+ '+JSON.stringify(setupSmoke.id)+')'));
    assert.equal(count,2);
    report.failure=row().messages.at(-1).text;
-   assert.match(report.failure,/Invalid Antigravity response/);
+   assert.match(report.failure,/Antigravity stopped before sending a final response/);
    assert.equal(report.pending,'pending');
    await delay(350);
    writeFileSync(smokeFile+'.png',(await wc.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
@@ -74,6 +114,6 @@ Choose an appropriate stack. Create the files, run the app, and test the main fl
    await wait(value+'==='+JSON.stringify(prompt));
    assert.equal(row().messages.length,2);
    report.passed=true;
- }catch(e){report.error=e.message;report.visible=await ev('document.body.innerText.slice(-900)');}
+ }catch(e){report.error=e.message;report.visible=await ev('document.body.innerText.slice(-900).replace(/[^ ]+@[^ ]+/g,"account")');}
  finally{dialog.showMessageBox=original;writeFileSync(smokeFile,JSON.stringify(report));app.quit();}
 };
