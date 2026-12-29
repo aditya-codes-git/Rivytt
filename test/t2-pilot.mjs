@@ -7,7 +7,8 @@ import workspace from '../desktop/workspace.cjs';
 import Conversations from '../desktop/conversations.cjs';
 import fixture from './t2-fixture.cjs';
 
-const live=process.env.RIVYTT_LIVE_PILOT==='t2-repair';
+const google=process.argv.includes('--offline-google');
+const live=!google&&process.env.RIVYTT_LIVE_PILOT==='t2-repair';
 const profiles=live?Object.entries(JSON.parse(readFileSync(join(process.env.APPDATA,'Rivytt','profiles.json')))):[];
 const picks=live?[profiles.filter(([,p])=>p.provider==='codex'&&p.credentials==='file').at(-1),
  profiles.find(([,p])=>p.provider==='antigravity')]:[null];
@@ -16,9 +17,9 @@ for(const pick of picks){
  const dir=mkdtempSync(resolve('.desktop/t2-')),project=join(dir,'example');
  mkdirSync(project);
  const unchanged=fixture.setup(project);
- const [pin,profile]=pick||['fixture',{name:'Fixture',provider:'codex',credentials:'file',home:dir,
+ const [pin,profile]=pick||['fixture',{name:'Fixture',provider:google?'antigravity':'codex',credentials:'file',home:dir,
   account:(await import('node:crypto')).createHash('sha256').update('fixture@example.invalid').digest('hex'),
-  launcher:{executable:process.execPath,args:[resolve('test/p03-provider.mjs'),join(dir,'capture'),'--t2-demo']}}];
+  launcher:{executable:process.execPath,args:google?[resolve('test/p02-google.mjs'),join(dir,'capture'),'--agent-demo']:[resolve('test/p03-provider.mjs'),join(dir,'capture'),'--t2-demo']}}];
  console.log(profile.provider,dir);
  const conversations=new Conversations(join(dir,'history.json')),row=conversations.create(project);
  let core=supervise(process.execPath,dir);
@@ -41,6 +42,7 @@ for(const pick of picks){
   assert.equal(checks[0].outcome.counts.fail,3);
   for(const s of checks.slice(-2))assert.equal(s.outcome.counts.pass,3);
   assert.ok(steps.filter(s=>s.kind==='provider').length<=3);
+  if(!live)assert.deepEqual(steps.filter(s=>s.kind==='provider').map(s=>s.outcome.action),google?['search','propose']:['propose']);
   core.close();
   core=supervise(process.execPath,dir);
   assert.deepEqual(await core.goal({op:'goal-history',task:row.id}),history);

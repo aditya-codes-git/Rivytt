@@ -6,6 +6,7 @@ import {validateExecutionContext} from './project.mjs';
 import {compileDraft} from '../src/planner/draft.ts';
 import {diagnose,runCandidate,runWebProbe} from './isolated-check.mjs';
 import agentSteps from './agent-steps.cjs';
+import {runAgent} from './agent-runtime.mjs';
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
@@ -90,19 +91,12 @@ export async function repair({message,repo,scope,context,ask,progress,signal,rec
   }
   const contract=recipe?.web?'Provide both ui.cjs and api.cjs as plain CommonJS modules, below 5 KiB combined. No imports, I/O or side effects. ui.cjs exports {title:string,minimum:boolean}. The browser displays a minimum amount field when minimum is true. api.cjs exports (rows,min)=>array where rows have id, name and integer cents. Preserve input order and all fields. '+(recipe.filter?'Enable minimum. Include rows with cents greater than or EQUAL to min.':'Return all rows. Keep minimum false unless requested.'):'';
 
-  let previous;
-  for(let step=1;step<=3;step++){
-    guard();
-    validateExecutionContext(repository,selection,executionGrant,recipient);
-    requests=step;record('Request '+step+' of 3');
-    const request={...context,matchingPaths:names,repair:{check,previous,observation,
-      instruction:(recipe?'Implement the requested change and keep independent tests passing. '+contract:'Fix the failing test.')+' Return one task with complete replacements against the original files. The previous candidate, if present, failed. Never edit tests. If another file or permission is required, return questions naming the missing path and why, with an empty tasks array.'}};
-    const proposal=await tool('provider',request,()=>ask(request,signal));
-    guard();
-    const draft=await tool('apply',{base,proposal},()=>compileDraft(repo,message.goal,scope,proposal,message.profile.provider==='antigravity'?'antigravity-google':'codex-chatgpt'));
+  async function evaluate(proposal,step,run){
+    const draft=await run('apply',{base,proposal},()=>compileDraft(repo,message.goal,scope,proposal,message.profile.provider==='antigravity'?'antigravity-google':'codex-chatgpt'));
+    const finish=()=>({done:true,value:{draft,events,base:recipe?.blank?undefined:base}});
     if(!draft.plan&&draft.questions.length){
       record('Scope review needed');
-      return {draft,events,base:recipe?.blank?undefined:base};
+      return finish();
     }
     if(!draft.plan||draft.plan.tasks.length!==1)throw Error('Repair requires exactly one task.');
     const edits=draft.plan.tasks[0].edits;
@@ -127,13 +121,34 @@ export async function repair({message,repo,scope,context,ask,progress,signal,rec
       if((await verify(files,'Fresh check')).status!=='exited')throw Error('Fresh verification failed.');
       validateExecutionContext(repository,selection,executionGrant,recipient);
       guard();
-      return {draft,events,base:recipe?.blank?undefined:base};
+      return finish();
     }
     if(outcome.status!=='failed')throw Error('Private check interrupted. No automatic retry.');
     const failure=hash(agent?outcome.output.replace(/^.*duration_ms.*$/gm,''):outcome.output);
     if(failures.has(failure))throw Error('Repeated failure. Review the test before retrying.');
     failures.add(failure);
-    previous=edits.map(({path,after})=>({path,after}));
+    return {done:false,feedback:{observation,previous:edits.map(({path,after})=>({path,after}))}};
+  }
+  if(agent){
+    return runAgent({
+      context:{...context,matchingPaths:names,repair:{check,instruction:'Fix the failing test. A previous candidate, if present, failed.'}},
+      tool,signal,ask,observation,evaluate,
+      guard:()=>{guard();validateExecutionContext(repository,selection,executionGrant,recipient);},
+      progress:(stage,turn)=>{requests=turn;record(stage);},
+    });
+  }
+  let previous;
+  for(let step=1;step<=3;step++){
+    guard();
+    validateExecutionContext(repository,selection,executionGrant,recipient);
+    requests=step;record('Request '+step+' of 3');
+    const request={...context,matchingPaths:names,repair:{check,previous,observation,
+      instruction:(recipe?'Implement the requested change and keep independent tests passing. '+contract:'Fix the failing test.')+' Return one task with complete replacements against the original files. The previous candidate, if present, failed. Never edit tests. If another file or permission is required, return questions naming the missing path and why, with an empty tasks array.'}};
+    const proposal=await ask(request,signal);
+    guard();
+    const result=await evaluate(proposal,step,tool);
+    if(result.done)return result.value;
+    previous=result.feedback.previous;
   }
   throw Error('Repair budget exhausted. No candidate delivered.');
 }

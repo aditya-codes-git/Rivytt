@@ -3,7 +3,7 @@ import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { readAccount } from '../src/codex-profile.ts';
-import { findCodex, propose, reply, proposalSchema } from '../src/planner/provider.ts';
+import { findCodex, propose, reply, proposalSchema, agentActionSchema } from '../src/planner/provider.ts';
 import { readGoogleAccount, generateGoogle, findAntigravity, googleEnvironment } from '../src/antigravity.ts';
 import { compileDraft, parseScope, planningContext } from '../src/planner/draft.ts';
 import { discover } from '../src/planner/repository.ts';
@@ -281,9 +281,13 @@ process.on('message', async message => {
         context.edges=context.edges.filter(edge=>scope.readPaths.includes(edge.to));
         context.conversation=[];
       }
-      const ask=async(input,signal,worker=message.profile)=>worker?.provider==='antigravity'
-        ?(await generateGoogle({...input,instruction:(message.lead&&input.instruction)||'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.'},proposalSchema,worker.account,{launcher:worker.launcher,signal})).value
-        :propose(input,undefined,{launcher:worker?.launcher,profile:worker,signal});
+      const agentActions=Boolean(message.agentTask&&message.repair&&!message.partner);
+      const ask=async(input,signal,worker=message.profile)=>{
+        if(worker?.provider!=='antigravity')return propose(input,undefined,{launcher:worker?.launcher,profile:worker,signal,agentActions});
+        const instruction=agentActions?'Return one JSON action using agent.protocol. Only Rivytt can perform approved operations.':
+          (message.lead&&input.instruction)||'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.';
+        return (await generateGoogle({...input,instruction},agentActions?agentActionSchema:proposalSchema,worker.account,{launcher:worker.launcher,signal})).value;
+      };
       let draft,repairBase;
       if(message.partner){
         const {delegate}=await import('./delegate.mjs');

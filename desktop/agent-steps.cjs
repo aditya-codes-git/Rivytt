@@ -1,7 +1,7 @@
 // Only Core owns the journal. No tool may start before its reservation is durable.
 const {createHash}=require('node:crypto');
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const limits={inspect:1,check:5,provider:3,apply:3};
+const limits=Object.freeze({inspect:1,check:5,provider:3,apply:3,read:2,search:2});
 function journal(db){
  db.exec(`CREATE TABLE IF NOT EXISTS agent_steps_v1(
    task TEXT NOT NULL,goal TEXT NOT NULL,n INTEGER NOT NULL,kind TEXT NOT NULL,input TEXT NOT NULL,
@@ -72,4 +72,4 @@ function tools(record,signal){
    return value;
  };
 }
-module.exports={journal,tools};
+module.exports={journal,tools,limits};

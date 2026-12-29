@@ -263,7 +263,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
         const canRemember=goal.mode==='ask';
         const rule=canRemember&&await call('goal-rule',{scope});
         const details=[row.project,brief.constraint,brief.criterion,
-          goal.expenses?'Offline Node expense starter. Share your request, test name and scoped module sources. Up to 3 calls including prior edits. Run independent Docker checks and local previews. No original changes.':goal.agent?'Up to 3 model calls per goal. Includes earlier candidate edits and pass/fail counts. Test body and output stay local. Run in offline Docker for up to 210 seconds: '+brief.checks.join(', '):'Shares the request, project name and same-scope history.',
+          goal.expenses?'Offline Node expense starter. Share your request, test name and scoped module sources. Up to 3 calls including prior edits. Run independent Docker checks and local previews. No original changes.':goal.agent?'Up to 3 model calls per goal. The agent can read and search only the listed sources. Includes earlier candidate edits and pass/fail counts. Test body and output stay local. Run in offline Docker for up to 210 seconds: '+brief.checks.join(', '):'Shares the request, project name and same-scope history.',
           brief.paths.length?'Share these sources: '+brief.paths.join(', '):'No project files.',
           goal.proposed?'Private edit targets: '+[...goal.proposed.selection.writePaths,...goal.proposed.selection.newPaths].join(', '):'',
           row.contextGrant?.note&&goal.mode==='ask'?'Includes the approved note.':'',
@@ -277,7 +277,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
       }
       const summary={intent:brief.intent,reason:brief.reason,account:brief.account,criterion:brief.criterion,
         constraint:brief.constraint,checks:brief.checks,paths:brief.paths,requestId:id,objective:input.text.trim().slice(0,180),
-        at:Date.now(),...(goal.graph&&{assignments:goal.graph.lines}),budget:goal.graph?goal.graph.lead.checkpoint.slots.filter(slot=>!slot).length+(goal.graph.lead.checkpoint.parts.some(part=>part.runtime)?1:0):decision==='remember'?5:1,scope};
+        at:Date.now(),...(goal.graph&&{assignments:goal.graph.lines}),budget:goal.graph?goal.graph.lead.checkpoint.slots.filter(slot=>!slot).length+(goal.graph.lead.checkpoint.parts.some(part=>part.runtime)?1:0):goal.agent?3:decision==='remember'?5:1,scope};
       const reserved=await call('goal-reserve',{scope,id,digest,summary,decision});
       if(reserved==='duplicate')return {reason:'Goal already recorded. Check history before sending another request.'};
       if(reserved!=='new')throw Error('Goal ID or approval expired. Review again.');

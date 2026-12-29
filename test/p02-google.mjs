@@ -6,7 +6,15 @@ for(const name of ['CODEX_HOME','OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KE
 let input='';for await(const chunk of process.stdin)input+=chunk;
 const count=(existsSync(state)?Number(readFileSync(state,'utf8')):0)+1;writeFileSync(state,String(count));
 console.log(JSON.stringify({event:'init',init:{permission_mode:'strict'}}));
-if(process.argv.includes('--visual')){
+if(process.argv.includes('--agent-demo')){
+ const context=JSON.parse(JSON.parse(input).message.content.split('\n').at(-1));
+ const schema=JSON.parse(readFileSync(process.argv[process.argv.indexOf('--json-schema')+1]));
+ if(!schema.required.includes('action')||/node:assert|381|127/.test(JSON.stringify(context.sources)))throw Error('Invalid agent input');
+ const response=context.agent.lookup?.paths.includes('discount.cjs')
+   ? {...(await import('./t2-fixture.cjs')).default.proposal,action:'propose',argument:''}
+   : {version:1,action:'search',argument:'discountCents',questions:[],tasks:[]};
+ console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify(response)}}));
+}else if(process.argv.includes('--visual')){
  if(!input.includes('index.html')||!input.includes('app.js')||input.includes('data:image')||input.includes('NO_SHARE'))throw Error('Invalid visual context');
  const task={id:'fix',goal:'Fix button',acceptance:['Button changes text'],dependsOn:[],readPaths:['app.js'],checks:['app.test.cjs'],edits:[{path:'app.js',after:"document.querySelector('button').onclick=e=>e.target.textContent='Updated';"}]};
  console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify({version:1,questions:[],tasks:[task]})}}));
