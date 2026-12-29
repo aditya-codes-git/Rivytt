@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { readAccount } from '../src/codex-profile.ts';
 import { findCodex, propose, reply, proposalSchema, agentActionSchema } from '../src/planner/provider.ts';
-import { readGoogleAccount, generateGoogle, findAntigravity, googleEnvironment } from '../src/antigravity.ts';
+import { readGoogleAccount, googleDiscussionBytes, generateGoogle, findAntigravity, googleEnvironment } from '../src/antigravity.ts';
 import { compileDraft, parseScope, planningContext } from '../src/planner/draft.ts';
 import { discover } from '../src/planner/repository.ts';
 import { loadDraft } from '../src/planner/cli.ts';
@@ -117,7 +117,7 @@ process.on('message', async message => {
         if(message.model||message.effort)throw new Error('Model and effort overrides are not qualified for Antigravity');
         const output=await generateGoogle(context,null,message.profile.account,{launcher:message.profile.launcher,signal:cancellation.signal});
         result=output.value;
-        if(!result||typeof result.answer!=='string'||result.answer.length>12000||Object.keys(result).join(',')!=='answer'||!safeText(result.answer))throw new Error('Invalid Antigravity conversation response');
+        if(!result||typeof result.answer!=='string'||Buffer.byteLength(result.answer)>googleDiscussionBytes||Object.keys(result).join(',')!=='answer'||!safeText(result.answer))throw new Error('Invalid Antigravity conversation response');
       }else if(message.persistent&&message.native!==false){
         native??=new CodexSessionHost(message.profile,message.profile.launcher||findCodex());
         const capabilities=await native.capabilities();
@@ -288,7 +288,9 @@ process.on('message', async message => {
       const agentActions=Boolean(message.agentTask&&message.repair&&!message.partner);
       const ask=async(input,signal,worker=message.profile)=>{
         if(worker?.provider!=='antigravity')return propose(input,undefined,{launcher:worker?.launcher,profile:worker,signal,agentActions});
-        const instruction=agentActions?'Return one JSON action using agent.protocol. Only Rivytt can perform approved operations.':
+        const instruction=message.bootstrap&&!t?
+          'Implement the user request following starterInstructions. One task id app, no readPaths, no dependencies. Use compact code, native form controls, no libraries. Keep app.js under 7000 bytes, CSS under 3000 bytes. Do not include markdown fences.':
+          agentActions?'Return one JSON action using agent.protocol. Only Rivytt can perform approved operations.':
           (message.lead&&input.instruction)||'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.';
         return (await generateGoogle({...input,instruction},agentActions?agentActionSchema:proposalSchema,worker.account,{launcher:worker.launcher,signal})).value;
       };

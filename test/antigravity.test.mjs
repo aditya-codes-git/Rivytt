@@ -78,3 +78,16 @@ test('Antigravity reasoning works with no Codex policy, records account evidence
   const bad={...report,worker:{...report.worker,authentication:{...report.worker.authentication,after:false}}};
   assert.throws(()=>writeArtifact(join(f.root,'artifact'),{id:bad.attemptId,fence:1},task,bad),/verification evidence/);
 });
+
+test('long Google discussion stays intact and oversized or unsafe replies fail explicitly',()=>{
+  function finish(response){
+    const events=new AntigravityEvents();
+    for(const frame of [{event:'init',init:{permission_mode:'strict'}},{event:'result',result:{status:'SUCCESS',response}}])
+      events.push(Buffer.from(JSON.stringify(frame)+'\n'));
+    return events.finish(true);
+  }
+  const text='a'.repeat(59050);
+  assert.equal(finish(text).answer,text);
+  assert.throws(()=>finish('€'.repeat(22000)),/64 KiB/);
+  assert.throws(()=>finish(text+'\0'),/unsafe/);
+});
