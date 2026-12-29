@@ -2,8 +2,17 @@ const {createHash}=require('node:crypto');
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const policyVersion=1;
 
+function intentText(raw){
+  let text=raw.toLowerCase().normalize('NFKC').replace(/[’‘]/g,"'").replace(/\s+/g,' ').trim();
+  // Product requirements in app briefs. Keep refusals and file operations intact.
+  if(/^(?:please )?(?:build|create|develop|make)\b/.test(text)){
+    text=text.replace(/\bwithout (?:an? )?api keys?(?: or (?:an? )?external account)?(?=[.,!]|$)/g,'')
+      .replace(/\bedit and delete expenses(?=[.!](?: |$)|$)/g,'edit expense entries');
+  }
+  return text;
+}
 function classify(raw){
-  const text=raw.toLowerCase().normalize('NFKC').replace(/[’‘]/g,"'").replace(/\s+/g,' ').trim();
+  const text=intentText(raw);
   const forbidden=/\b(?:no (?:file |code )?(?:edits?|changes?|writes?|code|coding|implementation)|(?:don't|dont|do not|never|without|avoid|stop|not yet|no need to)\b|read[ -]only|(?:discuss|explain|analysis|review|plan|advice|suggestions?) only|just (?:tell|explain|discuss|review))\b/.test(text);
   const local=/\b(?:offline only|local[- ]only|no (?:cloud|providers?|models?|ai|network)|(?:don't|do not|dont|never) (?:send|share|upload|use))\b/.test(text);
   const plan=/\b(?:plan(?:ning)?|roadmap|architecture|propose|design document|outline|strategy|steps to)\b/.test(text);
@@ -112,12 +121,14 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
     const epoch=epochs.get(project),goal=resolve(row,input);
     const {recipient,scope:base,...brief}=goal;
     let scope=base;
-    const expenseGoal=!brief.reason&&brief.intent==='change'&&/\bexpenses?\b/i.test(input.text)&&/\b(minimum|filter|at least)\b/i.test(input.text);
+    const requirement=intentText(input.text);
+    const freshApp=/^(?:please )?(?:build|create|develop|make)\b/.test(requirement)&&/\bfrom scratch\b/.test(requirement);
+    const expenseGoal=!(freshApp&&/\b(category|categories|date range)\b/.test(requirement))&&!brief.reason&&brief.intent==='change'&&/\bexpenses?\b/i.test(input.text)&&/\b(minimum|filter|at least)\b/i.test(input.text);
     if(expenseGoal){
       brief.criterion='Check expense rows, inclusive minimum, visible label and totals on mobile and desktop.';
       brief.checks=['Offline Node API','Browser boundary cases'];
     }
-    if(!expenseGoal&&!brief.reason&&brief.intent==='change'&&isRepair(input.text)){
+    if(!freshApp&&!expenseGoal&&!brief.reason&&brief.intent==='change'&&isRepair(input.text)){
       try{goal.flow=require('./browser-flow.cjs').compile(input.text);}
       catch(error){return {...brief,reason:error.message};}
       if(goal.flow){
@@ -213,8 +224,9 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
       }
       if(!brief.reason&&!goal.expenses&&!goal.graph&&(brief.mode==='build'||(brief.mode==='plan'&&isRepair(input.text)))){
         if(info.empty){
+          const stack=requirement.replace(/\bdesktop and mobile\b/g,'');
           if(!/\b(web|browser|html|website|landing page|portfolio|app|page|game)\b/i.test(input.text)||
-             /\b(database|backend|server|api|react|vite|next\.?js|python|postgres|payment|native|mobile|full[- ]?stack|auth\w*)\b/i.test(input.text))
+             /\b(database|backend|server|api|react|vite|next\.?js|python|postgres|payment|native|mobile|full[- ]?stack|auth\w*)\b/i.test(stack))
             brief.reason='Specify a standalone browser app or choose a supported manual starter.';
         }else if(info.discussionOnly||info.dirty||!info.checks?.length){
           brief.reason='Use a clean snapshot with an independent check or review the project in manual mode.';

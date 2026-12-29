@@ -16,8 +16,8 @@ test('intent boundaries across independent requests',()=>{
  const examples={
    ask:['Where are the icons loaded?', 'Which years are leap years? Reply with only comma-separated years.', 'Explain my caching strategy without editing files.', 'Just discuss the fix, no code.', 'Fix the code? Do not change anything.', 'Review this build.'],
    plan:['Give me an implementation roadmap','Propose a migration plan without edits','Outline how to add a calendar.','Plan only: fix login.'],
-   change:['Implement a keyboard shortcut','Add sorting to the price list','Build an offline HTML game','Repair the totals in checkout'],
-   blocked:['Delete it','Remove everything old','Fix this','Make it better','Push to production','No cloud. Explain this.','Use local only to inspect this project.']
+   change:['Build a complete personal expense tracker from scratch. Edit and delete expenses. Filter expenses by category and date range. It should run locally without an API key or external account.', 'Implement a keyboard shortcut','Add sorting to the price list','Build an offline HTML game','Repair the totals in checkout'],
+   blocked:['Build an app to edit and delete expenses.js','Build an app and delete my files','Delete it','Remove everything old','Fix this','Make it better','Push to production','No cloud. Explain this.','Use local only to inspect this project.']
  };
  for(const [kind,phrases] of Object.entries(examples))for(const phrase of phrases)assert.equal(goals.classify(phrase).intent,kind,phrase);
 });
