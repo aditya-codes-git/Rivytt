@@ -135,7 +135,7 @@ async function previewApp(BrowserWindow,bundle,probe=false,attach,log=()=>{},api
     session.protocol.handle(scheme,access.respond);
     session.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));
     session.setPermissionCheckHandler(()=>false);
-    session.webRequest.onBeforeRequest((details,callback)=>callback({cancel:!access.allowed(details.url)}));
+    session.webRequest.onBeforeRequest((details,callback)=>{const cancel=!access.allowed(details.url);if(cancel)log('Blocked request');callback({cancel});});
     session.on('will-download',event=>event.preventDefault());
     contents.setWindowOpenHandler(()=>({action:'deny'}));
     contents.on('will-navigate',(event,url)=>{if(url!==access.url)event.preventDefault();});

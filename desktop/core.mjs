@@ -29,6 +29,7 @@ export function ledger(root){
  function apply(input){
   const {op,id,task,action}=input;
   if(op.startsWith('automation-'))return automations.apply(input);
+  if(op==='app-step')return agentStep(task,id,input.step);
   if(op==='agent-steer')return agentStep(task,id,{kind:'steer',request:input.request,instruction:input.instruction});
   if(op==='goal-reserve-local')throw Error('Only the local automation controller may reserve this goal.');
   if(op==='goal-history')return goalCommand(input).map(g=>({...g,steps:agentStep(task,g.requestId)}));

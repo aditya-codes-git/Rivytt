@@ -1,3 +1,4 @@
+import appContract from './app-contract.cjs';
 import {runtimeFor} from './runtime-adapters.mjs';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -285,11 +286,16 @@ process.on('message', async message => {
         context.edges=context.edges.filter(edge=>scope.readPaths.includes(edge.to));
         context.conversation=[];
       }
+      if(message.contract){
+        context.starterInstructions+=' '+appContract.instructions(message.contract.kind);
+        context.revision=message.contract.previous;context.failedCheck=message.contract.failure;
+        context.conversation=[];
+      }
       const agentActions=Boolean(message.agentTask&&message.repair&&!message.partner);
       const ask=async(input,signal,worker=message.profile)=>{
         if(worker?.provider!=='antigravity')return propose(input,message.model,{effort:message.effort,launcher:worker?.launcher,profile:worker,signal,agentActions});
         if(message.bootstrap&&!t){
-          const result=await generateGoogle({request:input.request,
+          const result=await generateGoogle({request:input.request,...(message.contract&&{requirements:input.starterInstructions,revision:input.revision,failedCheck:input.failedCheck}),
             instruction:'html is index.html, css is styles.css, js is app.js and readme is README.md. Use plain HTML, classic JS, localStorage, native controls. No URLs, dependencies, inline handlers or network. Link styles.css and defer app.js. Include lang, viewport and title. Use textContent for user data. Use short, clear functions without comments or indentation. Target 4500 bytes JS and 1500 bytes CSS. Minimize repetition. Include a form element, mobile layout and validation. Include short usage and test instructions in README.'},
             browserSchema,worker.account,{launcher:worker.launcher,signal,browserStarter:true,timeoutMs:195000});
           return browserProposal(result.value);

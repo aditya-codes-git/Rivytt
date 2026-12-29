@@ -855,7 +855,7 @@ module.exports = function workspace(services) {
             throw Error('Account changed before dispatch.');
           if(partner&&profiles()[input.partner||input.profile]!==partner)throw Error('Second account changed before dispatch.');
           return operation(request,options);
-        },input.requestId);
+        },request.contract?.failure?input.requestId+'-repair':input.requestId);
         if (input.mode === 'ask') {
           const packet=historyPacket(row,recipient,contextKey,user.id);const manifest=auto?.manifest||row.contextGrant;
           if(manifest?.version===2){
@@ -887,8 +887,9 @@ module.exports = function workspace(services) {
             browserBaseline=await expense.baseline(row,services,turn.controller.signal);
             if(browserBaseline.proof.passed)throw Error('All expense browser checks already pass. No request sent.');
           }
-          const result = await dispatch({ action: 'draft', traceId:input.requestId, repository: row.project, goal,steerable:turn.steerable,model:input.model,effort:input.effort, selection: auto?.proposed?.selection||row.selection,
-            profile,recipient,partner,lead,recipe,repair:input.mode==='repair'||!!recipe||!!auto?.agent,workers:auto?.graph?.workers,agentTask:auto?.agent||auto?.graph?row.id:undefined,excluded:row.contextExcluded,executionGrant:auto?.proposed?.grant||row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template });
+          const request={ action: 'draft', traceId:input.requestId, repository: row.project, goal,steerable:turn.steerable,model:input.model,effort:input.effort, selection: auto?.proposed?.selection||row.selection,
+            profile,recipient,partner,lead,recipe,repair:input.mode==='repair'||!!recipe||!!auto?.agent,workers:auto?.graph?.workers,agentTask:auto?.agent||auto?.graph?row.id:undefined,excluded:row.contextExcluded,executionGrant:auto?.proposed?.grant||row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template };
+          const result=auto?.appContract?await require('./app-contract.cjs').qualify({services,kind:auto.appContract,request:{...request,taskId:row.id},dispatch,signal:turn.controller.signal,progress:stage=>{row.turn.stage=stage;conversations.save();notify(row.id);}}):await dispatch(request);
           if(turn.cancelled)throw new Error('Request interrupted');
           if(recipient&&(!profiles()[input.profile]||recipientFor(input.profile,profiles()[input.profile]).generation!==recipient.generation))throw Error('Account changed. Discarding the response.');
           if(expense&&result.plan){
@@ -910,7 +911,7 @@ module.exports = function workspace(services) {
         }
         if(auto?.deliver&&row.draft?.plan&&input.mode!=='ask'){
           delivery.begin(row,input.requestId);
-          pending.text='Prepared '+row.draft.plan.tasks.length+(row.draft.plan.tasks.length===1?' task':' tasks')+' for local verification.';
+          pending.text=row.draft.appContract?(row.draft.appContract.corrected?'Corrected '+row.draft.appContract.corrected+'. ':'')+'Interactions passed at 390 and 1100 px. Verifying the integrated app.':'Prepared '+row.draft.plan.tasks.length+(row.draft.plan.tasks.length===1?' task':' tasks')+' for local verification.';
         }
         pending.status = 'complete';
         row.turn.status='complete';row.turn.stage='Response complete';

@@ -96,7 +96,14 @@ function controller({services,runtime,view,invoke,notify}){
             if(d.starter&&d.commit!==gate.commit){
               stage('Testing desktop and mobile previews');
               if(tasks.length!==1)throw Error('Unexpected starter plan.');
-              await checkPreview(services,tasks[0].edits);
+              const contract=row.draft.appContract;
+              if(contract){
+                const app=require('./app-contract.cjs');
+                const files=Object.fromEntries(tasks[0].edits.map(e=>[e.path,e.after]));
+                if(app.fingerprint(files)!==contract.revision)throw Error('Stale app evidence.');
+                const proof=await app.verify(services,files,contract.kind);
+                if(proof.revision!==contract.revision)throw Error('Integrated browser check failed: '+proof.failure);
+              }else await checkPreview(services,tasks[0].edits);
             }
             guard();d.commit=gate.commit;save(row);
             if(!gate.current)await command('control',{control:'approve',commit:d.commit});

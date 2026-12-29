@@ -128,13 +128,14 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
     const {recipient,scope:base,...brief}=goal;
     let scope=base;
     const requirement=intentText(input.text);
+    const contract=brief.intent==='change'&&input.deliver&&goal.mode==='build'&&require('./app-contract.cjs').select(input.text);
     const freshApp=/^(?:please )?(?:build|create|develop|make)\b/.test(requirement)&&/\bfrom scratch\b/.test(requirement);
-    const expenseGoal=!(freshApp&&/\b(category|categories|date range)\b/.test(requirement))&&!brief.reason&&brief.intent==='change'&&/\bexpenses?\b/i.test(input.text)&&/\b(minimum|filter|at least)\b/i.test(input.text);
+    const expenseGoal=!contract&&!(freshApp&&/\b(category|categories|date range)\b/.test(requirement))&&!brief.reason&&brief.intent==='change'&&/\bexpenses?\b/i.test(input.text)&&/\b(minimum|filter|at least)\b/i.test(input.text);
     if(expenseGoal){
       brief.criterion='Check expense rows, inclusive minimum, visible label and totals on mobile and desktop.';
       brief.checks=['Offline Node API','Browser boundary cases'];
     }
-    if(!freshApp&&!expenseGoal&&!brief.reason&&brief.intent==='change'&&isRepair(input.text)){
+    if(!contract&&!freshApp&&!expenseGoal&&!brief.reason&&brief.intent==='change'&&isRepair(input.text)){
       try{goal.flow=require('./browser-flow.cjs').compile(input.text);}
       catch(error){return {...brief,reason:error.message};}
       if(goal.flow){
@@ -232,8 +233,9 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
       }
       if(!brief.reason&&!goal.expenses&&!goal.graph&&(brief.mode==='build'||(brief.mode==='plan'&&isRepair(input.text)))){
         if(info.empty){
-          const stack=requirement.replace(/\bdesktop and mobile\b/g,'');
-          if(!/\b(web|browser|html|website|landing page|portfolio|app|page|game)\b/i.test(input.text)||
+          if(contract){goal.appContract=contract;brief.checks=['Frozen browser interactions at 390 and 1100 px','Offline syntax and structure'];brief.criterion='Verify behavior before saving. One automatic correction allowed.';}
+          const stack=requirement.replace(/\b(?:work on|on|for) mobile\b/g,'').replace(/\bdesktop and mobile\b/g,'');
+          if(!contract&&!/\b(web|browser|html|website|landing page|portfolio|app|page|game)\b/i.test(input.text)||
              /\b(database|backend|server|api|react|vite|next\.?js|python|postgres|payment|native|mobile|full[- ]?stack|auth\w*)\b/i.test(stack))
             brief.reason='Specify a standalone browser app or choose a supported manual starter.';
         }else if(info.discussionOnly||info.dirty||!info.checks?.length){
@@ -306,7 +308,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
       }
       const summary={...(goal.deliver&&{delivery:'private-checks-v1'}),intent:brief.intent,reason:brief.reason,account:brief.account,criterion:brief.criterion,
         constraint:brief.constraint,checks:brief.checks,paths:brief.paths,requestId:id,objective:input.text.trim().slice(0,180),
-        at:Date.now(),...(goal.graph&&{assignments:goal.graph.lines}),budget:goal.graph?goal.graph.lead.checkpoint.slots.filter(slot=>!slot).length+(goal.graph.lead.checkpoint.parts.some(part=>part.runtime)?1:0):goal.agent?3:decision==='remember'?5:1,scope};
+        at:Date.now(),...(goal.graph&&{assignments:goal.graph.lines}),budget:goal.graph?goal.graph.lead.checkpoint.slots.filter(slot=>!slot).length+(goal.graph.lead.checkpoint.parts.some(part=>part.runtime)?1:0):goal.agent?3:goal.appContract?2:decision==='remember'?5:1,scope};
       const reserved=await call('goal-reserve',{scope,id,digest,summary,decision});
       if(reserved==='duplicate')return {reason:'Goal already recorded. Check history before sending another request.'};
       if(reserved!=='new')throw Error('Goal ID or approval expired. Review again.');

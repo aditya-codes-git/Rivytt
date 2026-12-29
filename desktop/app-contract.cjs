@@ -1,0 +1,115 @@
+// Trusted interaction contracts are selected from the request before generation.
+// Only fixed failure codes can enter a repair prompt. Page text never leaves the preview.
+const {createHash,randomUUID}=require('node:crypto');
+const {tools}=require('./agent-steps.cjs');
+const fingerprint=files=>createHash('sha256').update(JSON.stringify(Object.entries(files).sort(([a],[b])=>a.localeCompare(b)))).digest('hex');
+function select(text){
+ if(/\bexpenses?\b/i.test(text)&&/\b(?:date|category|categories)\b/i.test(text)&&/\bfilters?\b/i.test(text))
+   return /\bcsv\b/i.test(text)?'ledger-csv':'ledger';
+ if(/\b(?:tip|gratuity) calculator\b/i.test(text))return 'tip';
+}
+function instructions(kind){
+ if(kind==='tip')return 'Tip calculator. Required DOM IDs bill, percent and people (number inputs), calculate button, share (per person including tip, plain decimal with two places), error (visible message on invalid input).';
+ return 'Offline expense tracker. Use these DOM IDs: amount (positive decimal), category (text), date (date), save (add/update button), error (visible nonempty validation message), rows (only visible expenses, each child includes category, date, decimal amount and buttons with data-edit and data-remove attributes), empty (visible empty state), total (visible filtered sum, plain decimal with two places), filter (category text), from and to (inclusive dates). Filter immediately on input. Persist rows across reload. Edit through the same form. Remove immediately.'+
+ (kind==='ledger-csv'?' Add #export button populating visible textarea#csv with filtered CSV, header date,category,amount and amounts with two decimals. Quote CSV fields correctly, guard spreadsheet formulas.':'');
+}
+// Runs in an isolated world. The page cannot replace these DOM prototypes.
+function exercise(kind,phase,key,width){
+ const el=id=>document.getElementById(id);
+ const visible=e=>!!e&&e.checkVisibility({visibilityProperty:true,opacityProperty:true})&&e.getBoundingClientRect().width>0;
+ const put=(id,v)=>{const e=el(id);if(!visible(e))throw Error();e.value=v;for(const t of ['input','change'])e.dispatchEvent(new Event(t,{bubbles:true}));};
+ const click=e=>{if(!visible(e)||e.disabled)throw Error();e.click();};
+ const text=id=>visible(el(id))?el(id).innerText.trim():'';
+ const layout=()=>innerWidth===width&&document.documentElement.scrollWidth<=innerWidth+1;
+ let stage='layout';
+ try{
+  if(!layout())return stage+' '+innerWidth+' '+document.documentElement.scrollWidth;
+  if(kind==='tip'){
+    stage='invalid split';put('bill','80');put('percent','15');put('people','0');click(el('calculate'));
+    if(!text('error'))return stage;
+    stage='split including tip';put('people','4');click(el('calculate'));
+    if(text('share')!=='23.00')return stage;
+    put('bill','100');put('percent','20');put('people','3');click(el('calculate'));
+    return text('share')==='40.00'&&layout()?'ok':stage;
+  }
+  const a='Food'+key,b='Trip'+key;
+  const rows=()=>Array.from(el('rows').children).filter(visible);
+  const match=(name,date)=>rows().find(e=>e.innerText.includes(name)&&e.innerText.includes(date));
+  const sum=(n,total)=>rows().length===n&&text('total')===total&&layout();
+  const enter=(amount,category,date)=>{put('amount',amount);put('category',category);put('date',date);click(el('save'));};
+  const first='2026-04-01',last='2026-04-22';
+  if(phase===0){
+   stage='empty state';if(!sum(0,'0.00')||!text('empty'))return stage;
+   stage='invalid amount';enter('-1',a,first);if(!sum(0,'0.00')||!text('error'))return stage;
+   stage='add expenses';enter('3.20',a,first);enter('4.50',b,last);enter('11',a,last);
+   if(!sum(3,'18.70')||!match(a,first)||!match(b,last)||!match(a,last))return stage;
+   stage='edit expense';click(match(a,last).querySelector('[data-edit]'));put('amount','12.25');click(el('save'));
+   return sum(3,'19.95')&&match(a,last)?.innerText.includes('12.25')?'ok':stage;
+  }
+  if(phase===2)return sum(0,'0.00')&&text('empty')?'ok':'persistent removal';
+  stage='reload persistence';if(!sum(3,'19.95'))return stage;
+  stage='inclusive end date';put('to',first);if(!sum(1,'3.20'))return stage;
+  stage='combined filters';put('to',last);put('from',last);put('filter',a);
+  if(!sum(1,'12.25')||!match(a,last))return stage;
+  if(kind==='ledger-csv'){
+    stage='filtered CSV';click(el('export'));
+    if(!visible(el('csv'))||el('csv').value.trim().replaceAll('\r','')!=='date,category,amount\n'+last+','+a+',12.25')return stage;
+  }
+  stage='clear filters';put('filter','');put('from','');put('to','');if(!sum(3,'19.95'))return stage;
+  stage='remove expenses';for(let i=0;i<3;i++)click(rows()[0].querySelector('[data-remove]'));
+  return sum(0,'0.00')&&text('empty')?'ok':stage;
+ }catch{return stage;}
+}
+async function verify(services,files,kind,signal){
+ const bundle={...files};delete bundle['README.md'];
+ const screenshots=[];
+ for(const width of [390,1100]){
+  signal?.throwIfAborted();
+  let error=false;
+  const preview=await services.previewApp(bundle,undefined,level=>{if(['Browser error','Blocked request'].includes(level))error=true;},undefined,true,{width,height:800});
+  const wc=preview.webContents,close=()=>{if(!preview.isDestroyed())preview.destroy();};
+  signal?.addEventListener('abort',close,{once:true});
+  try{
+   wc.debugger.attach();
+   await wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
+   await wc.loadURL(wc.getURL());
+   const key=randomUUID().slice(0,6),url=wc.getURL();
+   for(let phase=0;phase<(kind==='tip'?1:3);phase++){
+    signal?.throwIfAborted();
+    if(phase)await wc.loadURL(url);
+    const code='('+exercise.toString()+')(...'+JSON.stringify([kind,phase,key,width])+')';
+    const status=await wc.executeJavaScriptInIsolatedWorld(999,[{code}]);
+    if(status!=='ok')return {failure:status+' at '+width+'px'};
+    if(phase===0){
+     const image=await wc.capturePage();
+     if(image.isEmpty())throw Error('Missing browser screenshot.');
+     screenshots.push({width,png:image.toPNG()});
+    }
+    if(error||url!==wc.getURL())return {failure:'browser error or blocked request at '+width+'px'};
+   }
+  }finally{signal?.removeEventListener('abort',close);close();}
+ }
+ return {revision:fingerprint(files),screenshots};
+}
+async function qualify({services,kind,request,dispatch,signal,progress,previous}){
+ const record=step=>services.core.goal({op:'app-step',task:request.taskId,id:request.traceId,step});
+ const run=tools(record,signal);
+ let failure;
+ for(let attempt=1;attempt<=2;attempt++){
+  progress(attempt===1?'Building app':'Repairing '+failure);
+  const result=await run('provider',[kind,request.goal,failure,previous&&fingerprint(previous)],()=>dispatch({...request,contract:{kind,previous,failure}}));
+  if(!result.plan)return result;
+  const files=Object.fromEntries(result.plan.tasks[0].edits.map(e=>[e.path,e.after]));
+  progress('Testing interactions at 390 and 1100 px');
+  const proof=await run('check',[kind,fingerprint(files)],()=>verify(services,files,kind,signal),v=>({failure:v.failure,revision:v.revision}));
+  if(!proof.failure){
+   const {writeFileSync}=require('node:fs'),{join}=require('node:path');
+   for(const {width,png} of proof.screenshots)writeFileSync(join(result.directory,'preview-'+width+'.png'),png,{flag:'wx'});
+   result.appContract={kind,revision:proof.revision,attempts:attempt,corrected:failure};
+   return result;
+  }
+  failure=proof.failure;previous=files;
+ }
+ throw Error('App check failed twice: '+failure+'. Original files unchanged.');
+}
+module.exports={select,instructions,verify,qualify,fingerprint};

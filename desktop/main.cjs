@@ -564,6 +564,7 @@ async function start() {
   if(smokeFile&&workspaceSmoke&&setupSmoke?.t10){await require('./t10-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,conversations});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.t9){await require('./t9-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,core});return;}
   void workspace.resumeDeliveries();
+  if(smokeFile&&workspaceSmoke&&setupSmoke?.phase2){await require('./phase2-smoke.cjs')({window,app,dialog,smokeFile,setupSmoke,conversations});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.phase1){await require('./phase1-smoke.cjs')({window,app,dialog,smokeFile,setupSmoke,conversations});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.delivery){await require('./delivery-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,conversations});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.chatReview){await require('./chat-review-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,conversations});return;}
