@@ -56,7 +56,13 @@ module.exports=function supervise(node,directory,onCrash=()=>{},smokeClock=false
       const abort=()=>{if(current.connected)current.send({op:'cancel',seq:key},()=>{});};
       options?.signal?.addEventListener('abort',abort,{once:true});
       function finish(fn,value){options?.signal?.removeEventListener('abort',abort);clearTimeout(timer);pending.delete(key);fn(value);}
-      pending.set(key,{options,template:input.message?.template,resolve:value=>finish(resolve,value),reject:error=>finish(reject,error)});
+      // A small lookup can finish before the worker receives cancellation.
+      // Drop late read results without hiding the outcome of a write.
+      const lookup=['context-index','context-suggest','context-preview'].includes(input.message?.action);
+      pending.set(key,{options,template:input.message?.template,resolve:value=>{
+        if(lookup&&options?.signal?.aborted)finish(reject,Error('Local lookup interrupted'));
+        else finish(resolve,value);
+      },reject:error=>finish(reject,error)});
       current.send({...input,seq:key},error=>{if(error)finish(reject,Error('Core disconnected.'));});
     });
   }

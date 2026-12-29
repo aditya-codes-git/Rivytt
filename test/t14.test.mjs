@@ -129,5 +129,9 @@ test('cancellable discovery preserves filters and a later project gets only its 
  assert.equal((await find(root)).files.some(file=>file.path==='nested/source.cjs'),true);
  const stop=new AbortController();
  await assert.rejects(find(root,{signal:stop.signal,onProgress(event){if(event.stage==='worker-ready')stop.abort();}}),/interrupt|aborted/i);
+ const cancelSuggest=new AbortController();
+ await assert.rejects(core.execute({action:'context-suggest',repository:root,query:'source'},{
+   signal:cancelSuggest.signal,onProgress(event){if(event.stage==='worker-ready')cancelSuggest.abort();}
+ }),/interrupt|aborted/i);
  assert.deepEqual((await find(other)).files.map(file=>file.path),['second.cjs']);
 });
