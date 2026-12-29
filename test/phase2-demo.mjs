@@ -16,15 +16,18 @@ const {codex,google}=read(profiles);
 
 
 import {goal,tipGoal} from './phase2-fixture.mjs';
-codex.launcher.args=[resolve('test/p03-provider.mjs'),join(root,'capture'),'--phase2'];
+const repair=['python','go','nested'].find(name=>process.argv.includes('--'+name));
+const fixture=repair==='nested'?await import('./phase2-dirty.mjs'):repair?(await import('./t2b-fixture.cjs')).default(repair,false):null;
+const unchanged=fixture?.setup(project);
+codex.launcher.args=[resolve('test/p03-provider.mjs'),join(root,'capture'),...(repair?['--phase2-repair','--'+repair]:['--phase2'])];
 writeFileSync(profiles,JSON.stringify({codex}));
 const setup=join(root,'setup.json'),result=join(root,'result.json'),{id}=read(setup);
 const tip=process.argv.includes('--tip');
-writeFileSync(setup,JSON.stringify({phase2:true,id,goal:tip?tipGoal:goal,kind:tip?'tip':'ledger'}));
+writeFileSync(setup,JSON.stringify({phase2:true,id,repair,goal:fixture?.goal||(tip?tipGoal:goal),kind:repair|| (tip?'tip':'ledger')}));
 execFileSync(installed||resolve('node_modules/electron/dist/electron.exe'),installed?[]:['desktop/main.cjs'],{
- windowsHide:true,timeout:180000,env:{...process.env,RIVYTT_DESKTOP_SMOKE:result,RIVYTT_WORKSPACE_SMOKE:'1',RIVYTT_DESKTOP_SETUP_FIXTURE:setup}});
+ windowsHide:true,timeout:350000,env:{...process.env,RIVYTT_DESKTOP_SMOKE:result,RIVYTT_WORKSPACE_SMOKE:'1',RIVYTT_DESKTOP_SETUP_FIXTURE:setup}});
 const report=read(result);
 console.log(report);
-assert.ok(report.passed);
+unchanged?.();assert.ok(report.passed);
 assert.equal(report.dialogs,0);
 if(installed)assert.ok(report.packaged);

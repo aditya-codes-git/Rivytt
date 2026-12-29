@@ -61,7 +61,7 @@ function controller({services,runtime,view,invoke,notify}){
           if(s.state!=='passed'||s.git.verdict!=='passed')throw Error('Missing verification evidence.');
           if(s.git.published!==d.commit)throw Error('Unexpected publication. Review the saved run.');
           const applied=view(row).folderApplication;
-          if(d.starter&&!applied&&readdirSync(row.project).length===0){
+          if(d.starter&&!row.draft.appContract?.baseline&&!applied&&readdirSync(row.project).length===0){
             stage('Saving new files');
             await command('folder-apply',{commit:d.commit});
           }
@@ -99,7 +99,7 @@ function controller({services,runtime,view,invoke,notify}){
               const contract=row.draft.appContract;
               if(contract){
                 const app=require('./app-contract.cjs');
-                const files=Object.fromEntries(tasks[0].edits.map(e=>[e.path,e.after]));
+                const files={...contract.baseline,...Object.fromEntries(tasks[0].edits.map(e=>[e.path,e.after]))};
                 if(app.fingerprint(files)!==contract.revision)throw Error('Stale app evidence.');
                 const proof=await app.verify(services,files,contract.kind);
                 if(proof.revision!==contract.revision)throw Error('Integrated browser check failed: '+proof.failure);

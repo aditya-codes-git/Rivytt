@@ -134,7 +134,7 @@ export function discoverRepair(project,goal,recipient,excluded=[]){
 // The user approves the exact set. The test body stays local.
 export function discoverAgent(project,goal,recipient,excluded=[]){
   const info=inspectProject(project);
-  if(info.empty||info.dirty||info.truncated||info.discussionOnly)return null;
+  if(info.empty||info.truncated||info.discussionOnly)return null;
   const words=new Set(goal.toLowerCase().match(/[a-z0-9_-]+/g)||[]);
   const checks=info.checks.filter(p=>runtimeFor(p)||/\.(test|spec)\.[cm]?js$/.test(p));
   const matches=checks.filter(p=>checks.length===1||words.has(posix.basename(p).split('.')[0].toLowerCase().replace(/^test_|_test$/g,'')));
@@ -142,6 +142,7 @@ export function discoverAgent(project,goal,recipient,excluded=[]){
   const check=matches[0],[test]=checkSnapshot(project,[],check,excluded);
   const adapter=runtimeFor(check);
   if(adapter){
+    if(info.dirty)return null;
     const py=adapter===python;
     const writes=info.files.filter(name=>py?/^[A-Za-z]\w*\.py$/.test(name):/^[A-Za-z]\w*\.go$/.test(name));
     if(!writes.length||writes.length>4||!(py?/\bunittest\b/:/func\s+Test/).test(test.text))return null;
@@ -168,7 +169,12 @@ export function discoverAgent(project,goal,recipient,excluded=[]){
   }
   if(!writes.size||writes.size>4)return null;
   const selection={readPaths:[],writePaths:[...writes],checks:[check],newPaths:[],allowDelete:false};
-  const [current]=checkSnapshot(project,selection.writePaths,check,excluded);
+  const inputs=checkSnapshot(project,selection.writePaths,check,excluded);
+  if(info.dirty){
+    const committed=projectRepository(project);
+    if(inputs.some(file=>committed.read(file.path).text!==file.text))throw Error('Repair inputs have local changes. Review the working files before running.');
+  }
+  const [current]=inputs;
   if(current.fileHash!==test.fileHash)throw Error('Check changed during discovery.');
   return {selection,grant:{...executionContextGrant(project,selection,recipient),inferredCheckHash:test.fileHash}};
 }

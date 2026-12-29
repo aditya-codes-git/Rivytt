@@ -269,10 +269,16 @@ process.on('message', async message => {
       const directory = join(message.projects, randomUUID());
       mkdirSync(directory, { recursive: true });
       const folder = projectRepository(message.repository).kind === 'folder';
-      if (message.bootstrap && (!folder || !emptyProject(message.repository))) throw new Error('Browser app setup requires an empty folder. Existing files were preserved.');
+      if (message.bootstrap && (!folder || !message.follow&&!emptyProject(message.repository))) throw new Error('Browser app setup requires an empty folder. Existing files were preserved.');
       const t=message.template&&templates[message.template];
-      const repo = discover(folder ? snapshotFolder(message.repository, directory, message.recipe?.blank?webSeeds:t?t.seeds:message.bootstrap ? starterSeeds : {}) : message.repository);
+      const repo = discover(folder ? snapshotFolder(message.repository, directory, message.recipe?.blank?webSeeds:t?t.seeds:message.bootstrap&&!message.follow ? starterSeeds : {}) : message.repository);
       const inputScope = t?templateScope(t):message.bootstrap ? starterScope() : message.selection ? guidedScope(message.selection) : message.scope;
+      if(message.follow){
+        const original=Object.fromEntries(inputScope.writePaths.map(path=>[path,repo.read(path).text]));
+        if(repo.files.size!==inputScope.writePaths.length+1||appContract.fingerprint(original)!==message.follow||
+           repo.read(inputScope.checks[0]).text!==starterSeeds[inputScope.checks[0]])throw Error('Saved app changed. Review the project before continuing.');
+        inputScope.readPaths=[...inputScope.writePaths];
+      }
       const approvedScope = { ...inputScope, ...(message.partner&&(message.workers?new Set(message.workers.map(p=>p.account)).size===1:message.partner.account===message.profile.account)&&{maxParallel:1}), quality: inputScope.quality ?? {
         requirements: message.goal.match(/[\s\S]{1,1024}/g)?.filter(value => value.trim()) ?? [],
         contractChecks: inputScope.finalChecks, frozenPaths: [], maxRepairs: 3,
@@ -334,6 +340,12 @@ process.on('message', async message => {
         }
         const proposal=message.proposal??await ask(context,cancellation.signal);
         if(message.bootstrap)validateStarterProposal(proposal);
+        if(message.follow&&proposal.tasks?.length){
+          const task=proposal.tasks[0];
+          task.readPaths=scope.readPaths;
+          task.edits=task.edits.filter(edit=>repo.read(edit.path).text!==edit.after);
+          if(!task.edits.length)throw Error('No changes for the requested export.');
+        }
         draft=compileDraft(repo,message.goal,scope,proposal,message.proposal?'imported':message.profile?.provider==='antigravity'?'antigravity-google':'codex-chatgpt');
       }
       const file = join(directory, 'draft.json');

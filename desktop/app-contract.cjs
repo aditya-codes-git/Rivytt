@@ -94,18 +94,19 @@ async function verify(services,files,kind,signal){
 async function qualify({services,kind,request,dispatch,signal,progress,previous}){
  const record=step=>services.core.goal({op:'app-step',task:request.taskId,id:request.traceId,step});
  const run=tools(record,signal);
+ const baseline=previous;
  let failure;
  for(let attempt=1;attempt<=2;attempt++){
   progress(attempt===1?'Building app':'Repairing '+failure);
   const result=await run('provider',[kind,request.goal,failure,previous&&fingerprint(previous)],()=>dispatch({...request,contract:{kind,previous,failure}}));
   if(!result.plan)return result;
-  const files=Object.fromEntries(result.plan.tasks[0].edits.map(e=>[e.path,e.after]));
+  const files={...baseline,...Object.fromEntries(result.plan.tasks[0].edits.map(e=>[e.path,e.after]))};
   progress('Testing interactions at 390 and 1100 px');
   const proof=await run('check',[kind,fingerprint(files)],()=>verify(services,files,kind,signal),v=>({failure:v.failure,revision:v.revision}));
   if(!proof.failure){
    const {writeFileSync}=require('node:fs'),{join}=require('node:path');
    for(const {width,png} of proof.screenshots)writeFileSync(join(result.directory,'preview-'+width+'.png'),png,{flag:'wx'});
-   result.appContract={kind,revision:proof.revision,attempts:attempt,corrected:failure};
+   result.appContract={kind,revision:proof.revision,attempts:attempt,corrected:failure,...(baseline&&{baseline})};
    return result;
   }
   failure=proof.failure;previous=files;

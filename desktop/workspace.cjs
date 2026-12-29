@@ -649,7 +649,7 @@ module.exports = function workspace(services) {
       }
       preparing.add(row.id);
       try {
-      if (input.mode !== 'ask' && row.run) throw new Error('Start a new task to prepare another executable plan');
+      if (input.mode !== 'ask' && row.run && !auto?.follow) throw new Error('Start a new task to prepare another executable plan');
       const correction=input.correction&&row.queue?.find(item=>item.id===input.correction);
       if(input.correction){
         if(!correction?.origin||input.requestId!==input.correction||input.mode!=='ask'||input.text!==correction.text||input.profile!==correction.origin.profile)
@@ -659,7 +659,7 @@ module.exports = function workspace(services) {
       const template=['vite','http'].includes(input.mode)?input.mode:undefined;
       if (input.mode === 'build'||template) {
         const info = await operation({ action: 'repository', repository: row.project });
-        if (!info.empty) throw new Error('Build browser app needs an empty folder. Use Plan change for an existing project.');
+        if (!info.empty&&!auto?.follow) throw new Error('Build browser app needs an empty folder. Use Plan change for an existing project.');
       }
       const profile = profiles()[input.profile];
       if (!profile && !input.proposal) throw new Error('Connect and select a Google or ChatGPT account first');
@@ -833,8 +833,8 @@ module.exports = function workspace(services) {
         }
         else if(input.mode!=='ask')delete row.leadCheckpoint;
         checkGoal?.();
-        if(input.mode!=='ask')delete row.delivery;
-        row.draft = input.mode !== 'ask' ? undefined : row.draft;
+        if(input.mode!=='ask'&&!auto?.follow)delete row.delivery;
+        row.draft = input.mode !== 'ask'&&!auto?.follow ? undefined : row.draft;
         if(row.messages.length>998)throw Error('Start a new conversation to continue this project');
         const user=conversations.message(row, 'user', input.text.trim(), 'text', input.requestId);
         if(correction){row.queue=row.queue.filter(item=>item!==correction);row.queueRevision++;}
@@ -889,12 +889,22 @@ module.exports = function workspace(services) {
           }
           const request={ action: 'draft', traceId:input.requestId, repository: row.project, goal,steerable:turn.steerable,model:input.model,effort:input.effort, selection: auto?.proposed?.selection||row.selection,
             profile,recipient,partner,lead,recipe,repair:input.mode==='repair'||!!recipe||!!auto?.agent,workers:auto?.graph?.workers,agentTask:auto?.agent||auto?.graph?row.id:undefined,excluded:row.contextExcluded,executionGrant:auto?.proposed?.grant||row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template };
-          const result=auto?.appContract?await require('./app-contract.cjs').qualify({services,kind:auto.appContract,request:{...request,taskId:row.id},dispatch,signal:turn.controller.signal,progress:stage=>{row.turn.stage=stage;conversations.save();notify(row.id);}}):await dispatch(request);
+          const previous=auto?.follow?Object.fromEntries(row.draft.plan.tasks[0].edits.map(e=>[e.path,e.after])):undefined;
+          if(previous&&require('./app-contract.cjs').fingerprint(previous)!==auto.follow)throw Error('Previous app revision changed.');
+          const result=auto?.appContract?await require('./app-contract.cjs').qualify({services,kind:auto.appContract,previous,request:{...request,taskId:row.id,follow:auto.follow},dispatch,signal:turn.controller.signal,progress:stage=>{row.turn.stage=stage;conversations.save();notify(row.id);}}):await dispatch(request);
           if(turn.cancelled)throw new Error('Request interrupted');
           if(recipient&&(!profiles()[input.profile]||recipientFor(input.profile,profiles()[input.profile]).generation!==recipient.generation))throw Error('Account changed. Discarding the response.');
           if(expense&&result.plan){
             Object.assign(result,await expense.verify(row,services,browserBaseline,result.plan,turn.controller.signal));
             if(turn.cancelled)throw Error('Verification cancelled.');
+          }
+          if(result.appContract){
+            checkGoal();
+            Object.assign(result.appContract,{recipient:recipient.id,generation:recipient.generation});
+          }
+          if(auto?.follow){
+            if(!result.appContract)throw Error('No verified revision. Saved app retained.');
+            delete row.run;delete row.folderRun;delete row.delivery;
           }
           if(auto?.proposed){checkGoal();row.selection=auto.proposed.selection;row.executionGrant=auto.proposed.grant;}
           if(lead&&!auto?.graph)delete row.leadCheckpoint;

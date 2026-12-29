@@ -50,7 +50,11 @@ function resolveGoal(row,input,profiles,recipientFor){
   const recipient=recipientFor(profile,profiles[profile]);
   if(grant&&(grant.recipient.id!==profile||grant.recipient.generation!==recipient.generation))
     return block('Account changed. Review the project context for this recipient.');
-  if(edit&&(row.run||row.pendingGoal))return block('Finish the current run or clarification in manual mode, or start a new task.');
+  const follow=edit&&input.deliver&&row.run&&row.delivery?.state==='complete'&&row.delivery.starter&&
+    row.draft?.appContract?.kind==='ledger'&&row.draft.appContract.generation===recipient.generation&&
+    row.draft.appContract.recipient===profile&&row.draft.checkedScope===row.contextRevision&&!row.contextExcluded?.length&&
+    !grant&&!row.contextGrant&&/^(?:please )?(?:add|implement|create) (?:an? )?(?:filtered )?csv export(?: (?:to|for) (?:this|the) (?:app|tracker))?[.!]?$/i.test(input.text.trim());
+  if(edit&&(row.run&&!follow||row.pendingGoal))return block('Finish the current run or clarification in manual mode, or start a new task.');
   if(edit&&row.selection.allowDelete)return block('Clear deletion permission before using Auto.');
   if(edit&&grant&&(!row.selection.checks.length||!(row.selection.writePaths.length||row.selection.newPaths.length)))
     return block('Approve editable files and an independent check in Context.');
@@ -58,7 +62,7 @@ function resolveGoal(row,input,profiles,recipientFor){
   const paths=edit?[...(row.selection.readPaths||[]),...row.selection.writePaths,...row.selection.newPaths,...row.selection.checks]:
     [...new Set(grant?.ranges.map(r=>r.path)||[])];
   const scope=hash([policyVersion,row.project,profile,recipient.generation,mode,grant||null,edit?row.selection:null,row.contextExcluded||[],row.contextRevision||0,row.threadEpoch||'']);
-  return {...result,profile,account:recipient.name,mode,scope,paths,recipient,
+  return {...result,...(follow&&{follow:row.draft.appContract.revision}),profile,account:recipient.name,mode,scope,paths,recipient,
     checks:edit?(grant?row.selection.checks:isRepair(input.text)?['Find a matching test and verify twice.']:['Browser starter structure and syntax']):[],
     constraint:edit?'Private proposal only. Apply separately.':'Read only. No tools or file changes.'};
 }
@@ -232,13 +236,18 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
         }
       }
       if(!brief.reason&&!goal.expenses&&!goal.graph&&(brief.mode==='build'||(brief.mode==='plan'&&isRepair(input.text)))){
-        if(info.empty){
+        if(goal.follow){
+          goal.appContract='ledger-csv';
+          scope=goal.scope=hash([base,'ledger-csv',goal.follow]);
+          brief.checks=['Existing behavior','Filtered CSV contents at 390 and 1100 px'];
+          brief.criterion='Verify the export privately. Keep the saved app unchanged until you apply.';
+        }else if(info.empty){
           if(contract){goal.appContract=contract;brief.checks=['Frozen browser interactions at 390 and 1100 px','Offline syntax and structure'];brief.criterion='Verify behavior before saving. One automatic correction allowed.';}
           const stack=requirement.replace(/\b(?:work on|on|for) mobile\b/g,'').replace(/\bdesktop and mobile\b/g,'');
           if(!contract&&!/\b(web|browser|html|website|landing page|portfolio|app|page|game)\b/i.test(input.text)||
              /\b(database|backend|server|api|react|vite|next\.?js|python|postgres|payment|native|mobile|full[- ]?stack|auth\w*)\b/i.test(stack))
             brief.reason='Specify a standalone browser app or choose a supported manual starter.';
-        }else if(info.discussionOnly||info.dirty||!info.checks?.length){
+        }else if(info.discussionOnly||info.dirty&&!isRepair(input.text)||!info.checks?.length){
           brief.reason='Use a clean snapshot with an independent check or review the project in manual mode.';
         }else if(isRepair(input.text)){
           const match=await operation({action:'agent-discovery',repository,goal:input.text,recipient,excluded});
