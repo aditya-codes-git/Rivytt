@@ -23,7 +23,7 @@ import { inspectProject, guidedScope, suggestContext,discoverRepair,executionCon
 import {browseContext,indexedSuggestions,previewRange,approveContext,validateContext,citationSource} from './context.mjs';
 import { projectRepository, snapshotFolder, validateFolderSnapshot, applyFolder } from './folder.mjs';
 import { sourceControl } from './source-control.mjs';
-import { emptyProject, starterSeeds, starterScope, starterInstructions, validateStarterProposal } from './bootstrap.mjs';
+import { browserSchema, browserProposal, emptyProject, starterSeeds, starterScope, starterInstructions, validateStarterProposal } from './bootstrap.mjs';
 import { channel } from 'node:diagnostics_channel';
 import { CodexSessionHost } from '../src/planner/session-host.ts';
 import {workspaceMap} from './workspace-map.mjs';
@@ -288,11 +288,15 @@ process.on('message', async message => {
       const agentActions=Boolean(message.agentTask&&message.repair&&!message.partner);
       const ask=async(input,signal,worker=message.profile)=>{
         if(worker?.provider!=='antigravity')return propose(input,undefined,{launcher:worker?.launcher,profile:worker,signal,agentActions});
-        const instruction=message.bootstrap&&!t?
-          'Implement the user request following starterInstructions. One task id app, no readPaths, no dependencies. Use compact code, native form controls, no libraries. Keep app.js under 7000 bytes, CSS under 3000 bytes. Do not include markdown fences.':
-          agentActions?'Return one JSON action using agent.protocol. Only Rivytt can perform approved operations.':
+        if(message.bootstrap&&!t){
+          const result=await generateGoogle({request:input.request,
+            instruction:'html is index.html, css is styles.css, js is app.js and readme is README.md. Use plain HTML, classic JS, localStorage, native controls. No URLs, dependencies, inline handlers or network. Link styles.css and defer app.js. Include lang, viewport and title. Use textContent for user data. Keep JS below 6500 bytes, CSS below 2000 bytes. Include short usage and test instructions in README.'},
+            browserSchema,worker.account,{launcher:worker.launcher,signal,browserStarter:true,timeoutMs:195000});
+          return browserProposal(result.value);
+        }
+        const instruction=agentActions?'Return one JSON action using agent.protocol. Only Rivytt can perform approved operations.':
           (message.lead&&input.instruction)||'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.';
-        return (await generateGoogle({...input,instruction},agentActions?agentActionSchema:proposalSchema,worker.account,{launcher:worker.launcher,signal,...(message.bootstrap&&!t&&{inlineSchema:true,timeoutMs:195000})})).value;
+        return (await generateGoogle({...input,instruction},agentActions?agentActionSchema:proposalSchema,worker.account,{launcher:worker.launcher,signal})).value;
       };
       let draft,repairBase;
       if(message.partner){

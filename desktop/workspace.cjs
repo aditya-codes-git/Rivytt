@@ -755,7 +755,7 @@ module.exports = function workspace(services) {
           if(!turn.savedAt||Date.now()-turn.savedAt>300){conversations.save();turn.savedAt=Date.now();}notify(row.id);return;
         }
         const stages={'worker-ready':'Starting provider operation','context-ready':'Approved context prepared','auth-start':'Checking selected account','auth-ready':'Selected account checked','provider-start':'Waiting for provider output','provider-first-frame':'Provider is responding','provider-complete':'Validating response','response-validated':'Response validated'};
-        if(stages[event.stage]){row.turn.stage=stages[event.stage];notify(row.id);}
+        if(stages[event.stage]&&row.turn.stage!==stages[event.stage]){row.turn.stage=stages[event.stage];if(event.stage==='provider-first-frame')conversations.save();notify(row.id);}
       }};
       let pending;
       try {

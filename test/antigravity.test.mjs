@@ -92,7 +92,7 @@ test('long Google discussion stays intact and oversized or unsafe replies fail e
   assert.throws(()=>finish(text+'\0'),/unsafe/);
 });
 
-test('single-pass starter accepts one JSON document and rejects ambiguity or missing completion',()=>{
+test('Google parser accepts one JSON document and rejects ambiguity or missing completion',()=>{
   function stream(text){
     const events=new AntigravityEvents();
     events.push(Buffer.from(JSON.stringify({event:'init',init:{permission_mode:'strict'}})+'\n'));

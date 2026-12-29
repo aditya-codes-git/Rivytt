@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,readdirSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {fork,spawnSync} from 'node:child_process';
-import {emptyProject,starterSeeds,starterCheck,validateStarterProposal} from '../desktop/bootstrap.mjs';
+import {browserProposal,emptyProject,starterSeeds,starterCheck,validateStarterProposal} from '../desktop/bootstrap.mjs';
 import {applyFolder} from '../desktop/folder.mjs';
 import {inspectProject} from '../desktop/project.mjs';
 
@@ -46,4 +46,14 @@ test('empty-folder app passes the complete private run, applies trusted checks a
   assert.equal(spawnSync(process.execPath,['--test',starterCheck],{cwd:owner,encoding:'utf8'}).status,0);
   applyFolder(draft.directory,state,owner,published.commit,true);assert.equal(emptyProject(owner),true);
   writeFileSync('.desktop/verification/bootstrap-lifecycle.json',JSON.stringify({passed:true,owner,state,commit:published.commit,ownerGitCreated:false,appliedFiles:5,restoredEmpty:true,proposal:'imported',draftFile:draft.file,browserBehavior:'separate native test'},null,2));
+});
+
+test('Google starter binds generated content to trusted paths and frozen checks',()=>{
+  const input={html:'<html>',css:'body{}',js:'alert(1)',readme:'demo'};
+  const proposal=browserProposal(input);
+  validateStarterProposal(proposal);
+  assert.deepEqual(proposal.tasks[0].edits.map(e=>e.path),['index.html','styles.css','app.js','README.md']);
+  assert.deepEqual(proposal.tasks[0].checks,[starterCheck]);
+  for(const bad of [{...input,checks:[]},{...input,js:null},{...input,js:'x'.repeat(8193)},{...input,readme:' '}])
+    assert.throws(()=>browserProposal(bad),/four non-empty/);
 });
