@@ -21,7 +21,7 @@ test('navigation separates projects with identical names and never implies a pas
 
 test('identical account identity under a different profile never inherits approval status',async()=>{
  const root=mkdtempSync(resolve('.desktop/ux/recipient-'));const store=new Conversations(join(root,'history.json')),row=store.create(root),profile={name:'Fixture',provider:'codex',account:'same'};
- const api=workspace({conversations:store,profiles:()=>({one:profile,two:profile}),operation:async input=>{if(input.action==='context-approve')return {id:'grant',hash:'fixture',revision:input.revision,recipient:input.recipient,ranges:[],excluded:[],note:'',bytes:0};throw Error('Unexpected action');}});
+ const api=workspace({conversations:store,profiles:()=>({one:profile,two:profile}),operation:async input=>{if(input.action==='context-current')return true;if(input.action==='context-approve')return {id:'grant',hash:'fixture',revision:input.revision,recipient:input.recipient,ranges:[],excluded:[],note:'',bytes:0};throw Error('Unexpected action');}});
  await api({action:'context-approve',id:row.id,profile:'one',revision:0,selection:{ranges:[],excluded:[]}});
  assert.equal((await api({action:'context-state',id:row.id,profile:'one'})).approved,true);assert.equal((await api({action:'context-state',id:row.id,profile:'two'})).approved,false);
 });

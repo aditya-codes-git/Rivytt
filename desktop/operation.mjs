@@ -89,6 +89,10 @@ process.on('message', async message => {
       result=message.inventory?workspaceMap(index):{files:matching.slice(0,100),total:index.files.length,matching:matching.length,omitted:index.omitted,durationMs:index.durationMs,limits:index.limits};
     }else if(message.action==='context-suggest')result=await indexedSuggestions(message.repository,message.query,message.excluded,message.recipient,cancellation.signal);
     else if(message.action==='context-preview')result=previewRange(message.repository,message.range,message.excluded);
+    else if(message.action==='context-current'){
+      try{validateContext(message.repository,message.manifest,message.recipient);result=true;}
+      catch(error){if(!error.contextInvalid)throw error;result=false;}
+    }
     else if(message.action==='context-approve')result=approveContext(message.repository,message.input,message.recipient,message.revision);
     else if(message.action==='context-citation')result=citationSource(message.repository,message.manifest,message.sourceId,message.excluded);
     else if(message.action==='context-execution-approve')result=executionContextGrant(message.repository,message.selection,message.recipient);

@@ -78,7 +78,7 @@ module.exports = function workspace(services) {
     }
     const sequence=(viewSequences.get(row.id)||0)+1;viewSequences.set(row.id,sequence);
     const grant=row.contextGrant;
-    const context=grant?{id:grant.id,revision:grant.revision,recipient:{id:grant.recipient.id,name:grant.recipient.name},ranges:grant.ranges,bytes:grant.bytes,note:grant.note,expiresAt:grant.fact?.expiresAt}:undefined;
+    const context=grant?{id:grant.id,revision:grant.revision,recipient:{id:grant.recipient.id,name:grant.recipient.name},ranges:grant.ranges,bytes:grant.bytes,expiresAt:grant.fact?.expiresAt}:undefined;
     return { ...conversations.public(row),context,sourceEpoch:epoch,viewSequence:sequence, folderMode: Boolean(row.folderRun || row.projectKind === 'folder'), folderApplication, busy: busy.has(row.id) };
   };
   const goals=require('./goals.cjs').coordinator(services,recipientFor);
@@ -270,8 +270,17 @@ module.exports = function workspace(services) {
     }
     if(action==='context-state'){
       const profile=profiles()[input.profile];const recipient=profile?recipientFor(input.profile,profile):{id:'',generation:'',name:'Choose an account'};
+      const grant=row.contextGrant;
+      const bound=Boolean(profile&&grant&&grant.recipient.id===recipient.id&&grant.recipient.generation===recipient.generation);
+      const approved=bound&&await operation({action:'context-current',repository:row.project,manifest:grant,recipient});
+      const current=profiles()[input.profile];
+      if(row.contextGrant!==grant||(profile&&(!current||recipientFor(input.profile,current).generation!==recipient.generation)))
+        throw Error('Account or context changed. Reopen context.');
+      const conversation=view(row);
+      if(!approved)delete conversation.context;
       const packet=historyPacket(row,recipient,chatKey(row));
-      return {conversation:view(row),history:packet.budget,recipient:{id:recipient.id,name:recipient.name},approved:Boolean(row.contextGrant?.recipient.id===recipient.id&&row.contextGrant?.recipient.generation===recipient.generation)};
+      return {conversation,history:packet.budget,recipient:{id:recipient.id,name:recipient.name},approved,
+        stale:bound&&!approved,decision:approved&&grant.fact?grant.note:undefined};
     }
     if(['context-index','context-suggest','context-preview','context-citation'].includes(action)){
       if(row.importedScheduler)throw Error('Open a project conversation to select local context');
