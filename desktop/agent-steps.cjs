@@ -2,6 +2,7 @@
 const {createHash}=require('node:crypto');
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const limits=Object.freeze({inspect:1,check:5,provider:3,apply:3,read:2,search:2});
+const maxSteps=12,deadlineMs=210000;
 function journal(db){
  db.exec(`CREATE TABLE IF NOT EXISTS agent_steps_v1(
    task TEXT NOT NULL,goal TEXT NOT NULL,n INTEGER NOT NULL,kind TEXT NOT NULL,input TEXT NOT NULL,
@@ -36,12 +37,13 @@ function journal(db){
      }
      return true;
    }
-   if(find.get(task,goal)?.state!=='reserved'||!Number.isInteger(n)||n<1||n>12||
+   if(find.get(task,goal)?.state!=='reserved'||!Number.isInteger(n)||n<1||n>maxSteps||
      !Object.hasOwn(limits,kind)||!/^[a-f0-9]{64}$/.test(input))throw Error('Invalid or stale tool reservation.');
    const rows=list.all(task,goal),last=rows.at(-1);
+   if(rows.length&&Date.now()-rows[0].started>=deadlineMs)throw Error('Tool budget exhausted.');
    if(!outcome){
-     if(n!==rows.length+1||last&&!last.finished||rows.filter(r=>r.kind===kind).length>=limits[kind]||
-       rows.length&&Date.now()-rows[0].started>=210000)throw Error('Tool budget exhausted or previous step unconfirmed.');
+     if(n!==rows.length+1||last&&!last.finished||rows.filter(r=>r.kind===kind).length>=limits[kind])
+       throw Error('Tool budget exhausted or previous step unconfirmed.');
      db.prepare('INSERT INTO agent_steps_v1(task,goal,n,kind,input,started) VALUES (?,?,?,?,?,?)').run(task,goal,n,kind,input,Date.now());
    }else{
      if(last?.n!==n||last.input!==input||last.kind!==kind||last.finished||JSON.stringify(outcome).length>1024)
@@ -53,11 +55,11 @@ function journal(db){
 }
 function tools(record,signal){
  let n=0;
- const counts={};
+ const counts=Object.create(null);
  return async(kind,inputs,execute,summarize=()=>({}))=>{
    signal.throwIfAborted();
    counts[kind]=(counts[kind]||0)+1;
-   if(!Object.hasOwn(limits,kind)||counts[kind]>limits[kind])throw Error('Tool budget exhausted.');
+   if(n>=maxSteps||!Object.hasOwn(limits,kind)||counts[kind]>limits[kind])throw Error('Tool budget exhausted.');
    const step={n:++n,kind,input:digest(inputs)};
    await record(step);
    signal.throwIfAborted();
@@ -69,6 +71,7 @@ function tools(record,signal){
    }
    signal.throwIfAborted();
    await record({...step,outcome:{status:'complete',result:digest(value),...summarize(value)}});
+   signal.throwIfAborted();
    return value;
  };
 }

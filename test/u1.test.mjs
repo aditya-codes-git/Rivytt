@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import steps from '../desktop/agent-steps.cjs';
 import {runAgent} from '../desktop/agent-runtime.mjs';
+import {ledger} from '../desktop/core.mjs';
+import {mkdtempSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
 
 const lookup=(action,argument)=>({action,argument,version:1,questions:[],tasks:[]});
 const fix={...lookup('propose',''),tasks:[{edits:[{path:'quota.js',after:'export default 4;'}]}]};
@@ -70,4 +74,42 @@ test('feedback is bounded to counts and prior edits, clarification returns no ta
   assert.deepEqual((await execute()).tasks,[]);
   assert.equal(calls[2].repair.observation.failed,1);
   assert.equal(calls[2].repair.previous[0].path,'quota.js');
+});
+
+test('Core rejects completion at the deadline and never replays the uncertain request',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'rivytt-u1-'));
+  const request={op:'goal-reserve',task:'test',id:'one',digest:'immutable',summary:{requestId:'one'},decision:'once'};
+  const step={n:1,kind:'provider',input:'a'.repeat(64)};
+  let db=ledger(dir);
+  try{
+    let now=1000;
+    t.mock.method(Date,'now',()=>now);
+    assert.equal(db.apply(request),'new');
+    db.agentStep('test','one',step);
+    now+=210000;
+    assert.throws(()=>db.agentStep('test','one',{...step,outcome:{status:'complete'}}),/budget/);
+    db.close();
+    db=ledger(dir);
+    assert.equal(db.apply(request),'duplicate');
+    assert.equal(db.apply({op:'goal-history',task:'test'})[0].steps[0].outcome.status,'unconfirmed');
+  }finally{db.close();}
+});
+
+test('the runner enforces both the check limit and combined slot limit before starting work',async()=>{
+  let ran=0;
+  const run=steps.tools(async()=>{},new AbortController().signal);
+  const invoke=kind=>run(kind,{},()=>++ran);
+  for(let i=0;i<5;i++)await invoke('check');
+  await assert.rejects(invoke('check'),/budget/);
+  for(const kind of ['inspect','provider','apply','provider','apply','provider','apply'])await invoke(kind);
+  await assert.rejects(invoke('read'),/budget/);
+  assert.equal(ran,12);
+});
+
+test('hidden names, frozen checks and credentials cannot enter an agent request',async()=>{
+  for(const [path,text] of [['.cache/data.js','hidden'],['credentials.json','{}'],['quota.test.js','private test'],['quota.js','-----BEGIN PRIVATE KEY-----']]){
+    const job=setup([fix],{context:{...context,scope:{...context.scope,readPaths:[path]},sources:[{path,text}]}});
+    await assert.rejects(job.execute(),/Invalid agent source scope/);
+    assert.equal(job.calls.length,0);
+  }
 });

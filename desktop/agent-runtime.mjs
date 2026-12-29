@@ -1,4 +1,4 @@
-import {safeText} from '../src/security.ts';
+import {safeText,sensitivePath} from '../src/security.ts';
 import steps from './agent-steps.cjs';
 
 const protocol = [
@@ -31,7 +31,7 @@ function sourceTools(context) {
   const allowed = new Set(context.scope.readPaths);
   const sources = new Map();
   for (const {path,text} of context.sources) {
-    if (!allowed.has(path) || context.scope.checks.includes(path) || sources.has(path) ||
+    if (!allowed.has(path) || context.scope.checks.includes(path) || sources.has(path) || sensitivePath(path) ||
         path.split(/[\\/]/).some(segment => !segment || segment.startsWith('.')) ||
         typeof text !== 'string' || !safeText(text)) throw Error('Invalid agent source scope.');
     sources.set(path, {path,text});
