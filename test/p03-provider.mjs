@@ -1,5 +1,5 @@
 // Offline provider peer that records exactly what generation receives.
-import {writeFileSync,appendFileSync} from 'node:fs';
+import {writeFileSync,appendFileSync,readFileSync} from 'node:fs';
 import {createInterface} from 'node:readline';
 if(process.argv.includes('--version')){console.log('codex-cli 0.0.0');process.exit(0);}
 const capture=process.argv[2];appendFileSync(capture+'.calls','call\n');
@@ -18,6 +18,19 @@ else{
    {version:1,questions:[],tasks:[{id:'change',goal:'Update label',acceptance:['Show Worker'],readPaths:[path],checks:['private-preview'],dependsOn:[],edits:[{path,after:"document.querySelector('#app').textContent = 'Worker';"}]}]}:graph?(await import('./t3-fixture.cjs')).default.proposal(input,capture):language?(await import('./t2b-fixture.cjs')).default(language,language==='python').proposal:process.argv.includes('--t2-demo')?(await import('./t2-fixture.cjs')).default.proposal:process.argv.includes('--auto-demo')?(input.includes('counter website')?(await import('./bootstrap-fixture.mjs')).starterProposal:{answer:'Read-only fixture answer.'}):{answer:'Validation is in [S1](rivytt-source:S1).'};
  if((language||process.argv.includes('--t2-demo'))&&input.includes('"agent":{"protocol":')){
    Object.assign(response,{action:'propose',argument:''});
+   const demo=process.argv.find(v=>v.startsWith('--u1-'))?.slice(5);
+   if(demo){
+     const packet=JSON.parse(input.split('\n').at(-1));
+     const schema=JSON.parse(readFileSync(process.argv[process.argv.indexOf('--output-schema')+1]));
+     if(!schema.required.includes('action')||/LOCAL_ONLY|unrelated\.txt|node:assert|# fail|381/.test(input))throw Error('Unexpected agent packet');
+     appendFileSync(capture+'.turns',JSON.stringify(packet.sources.map(s=>s.path))+'\n');
+     if(demo==='stop')await new Promise(resolve=>setTimeout(resolve,30000));
+     if(demo==='denied')Object.assign(response,{action:'read',argument:'unrelated.txt',tasks:[]});
+     if(demo==='clarify')Object.assign(response,{action:'clarify',questions:['Which discount policy applies?'],tasks:[]});
+     if(demo==='lookup'&&packet.agent.deferred.length)
+       Object.assign(response,{action:'read',argument:packet.agent.deferred[0],tasks:[]});
+     if(demo==='retry'&&!packet.repair.previous)response.tasks[0].edits[1].after='module.exports = (total, amount) => total - amount;\n';
+   }
    if(process.argv.includes('--lookup')&&!input.includes('"lookup":{"action":"search"')){
      Object.assign(response,{action:'search',argument:'discountCents',tasks:[]});
    }
