@@ -248,7 +248,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
         }
       }
       if(!brief.reason&&brief.mode==='ask'&&!row.contextGrant&&!row.contextRequired&&
-        /\b(project|repository|codebase|reaches?|flows?|filter|files?|function|module|this app)\b/i.test(input.text)){
+        /\b(project|repository|codebase|reach(?:es)?|flows?|filter|files?|function|module|this app)\b/i.test(input.text)){
         const suggestion=await operation({action:'context-suggest',repository,recipient:goal.recipient,query:input.text,excluded});
         const ranges=suggestion.ranges.slice(0,3);
         if(ranges.length){

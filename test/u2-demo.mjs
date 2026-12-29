@@ -1,0 +1,51 @@
+import {execFileSync} from 'node:child_process';
+import {mkdtempSync,readFileSync,writeFileSync,renameSync} from 'node:fs';
+import {join,resolve} from 'node:path';
+import {tmpdir} from 'node:os';
+import assert from 'node:assert/strict';
+
+const root=mkdtempSync(join(tmpdir(),'rivytt-u2-demo-'));
+console.log(root);
+execFileSync(process.execPath,['test/p02-setup.mjs',root]);
+const project=join(root,'safe-project');
+const file=name=>join(project,name);
+const read=path=>JSON.parse(readFileSync(path,'utf8'));
+const profiles=join(root,'smoke-user-data','profiles.json');
+const {codex}=read(profiles);
+codex.launcher.args=[resolve('test/p03-provider.mjs'),join(root,'capture'),'--u2'];
+writeFileSync(profiles,JSON.stringify({codex}));
+const archive=join(root,'smoke-user-data','conversations-v1.json');
+const history=read(archive);
+history.conversations[0].title='Checkout totals';
+writeFileSync(archive,JSON.stringify(history));
+const setup=join(root,'setup.json'),{id}=read(setup);
+const git=(...args)=>execFileSync('git',['-c','core.hooksPath='+join(root,'empty-hooks'),'-c','commit.gpgsign=false',...args],{cwd:project,windowsHide:true});
+writeFileSync(file('money.js'),'export function checkoutTotal(lines){return lines.reduce((sum,row)=>sum+row.cents,0)}');
+writeFileSync(file('panel.js'),"import {checkoutTotal} from './money.js';\nexport function display(lines){return (checkoutTotal(lines)/100).toFixed(2)}");
+writeFileSync(file('panel.test.js'),'// LOCAL_TEST_ONLY');
+writeFileSync(file('.rivyttignore'),'private.js');
+writeFileSync(file('private.js'),'// EXCLUDED_MARKER');
+git('init','-q','-b','main');
+git('add','.');
+git('-c','user.name=Fixture','-c','user.email=test@example.invalid','commit','-qm','Checkout');
+function launch(u2){
+  const result=join(root,u2+'.json');
+  writeFileSync(setup,JSON.stringify({u2,id}));
+  execFileSync(process.argv[2]||resolve('node_modules/electron/dist/electron.exe'),process.argv[2]?[]:['desktop/main.cjs'],{
+    windowsHide:true,timeout:120000,env:{...process.env,RIVYTT_DESKTOP_SMOKE:result,RIVYTT_WORKSPACE_SMOKE:'1',RIVYTT_DESKTOP_SETUP_FIXTURE:setup}});
+  const report=read(result);
+  console.log(report);
+  assert.ok(report.passed);
+  if(process.argv[2])assert.ok(report.packaged);
+}
+launch('save');
+git('switch','-qc','alternate');
+launch('branch');
+git('switch','-q','main');
+renameSync(file('money.js'),file('pricing.js'));
+launch('rename');
+renameSync(file('pricing.js'),file('money.js'));
+launch('forget');
+assert.ok(!readFileSync(join(root,'smoke-user-data','conversations-v1.json'),'utf8').includes('Keep integer cents'));
+for(let i=0;i<9996;i++)writeFileSync(file('module'+i+'.js'),'export const module'+i+' = 1;');
+launch('large');

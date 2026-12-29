@@ -28,7 +28,7 @@ function parse(path, file) {
   return {hash:file.fileHash, symbols, imports:[...imports], test:isTest(path)};
 }
 
-export async function rankSources(index, scope, query, read, signal, budget) {
+export async function rankSources(index, scope, query, read, signal, budget, versions) {
   const previous = cache?.scope === scope ? cache.nodes : new Map();
   const nodes = new Map(), modules = new Map(), ranks = new Map();
   let parsed=0, reused=0, bytes=0, links=0, tests=0, visited=0;
@@ -39,11 +39,17 @@ export async function rankSources(index, scope, query, read, signal, budget) {
     signal.throwIfAborted();
     if (!/\.(?:[cm]?[jt]sx?|py|rs|go)$/i.test(path) || bytes+size>budget) continue;
     bytes+=size;
-    let file;
-    try { file=read(index.root,path); } catch { continue; }
+    // Metadata shortcuts apply only to ranking. Preview, approval, citations
+    // and dispatch always reopen the source and check content hashes.
+    const version=versions.get(path);
     let node=previous.get(path);
-    if (node?.hash===file.fileHash) reused++;
-    else { node=parse(path,file); parsed++; }
+    if (version && node?.version===version) reused++;
+    else {
+      let file;
+      try { file=read(index.root,path); } catch { continue; }
+      node={...parse(path,file),version};
+      parsed++;
+    }
     nodes.set(path,node);
     const key=stem(path);
     modules.set(key,modules.has(key)?null:path);
@@ -76,5 +82,5 @@ export async function rankSources(index, scope, query, read, signal, budget) {
   }
   signal.throwIfAborted();
   cache={scope,nodes};
-  return {ranks,stats:{parsed,reused,links,tests,bytes}};
+  return {ranks,nodes,stats:{parsed,reused,links,tests,bytes}};
 }

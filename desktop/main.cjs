@@ -558,6 +558,7 @@ async function start() {
   if(smokeFile&&workspaceSmoke&&setupSmoke?.t11){await require('./t11-smoke.cjs')({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversations});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.t10){await require('./t10-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,conversations});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.t9){await require('./t9-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,core});return;}
+  if(smokeFile&&workspaceSmoke&&setupSmoke?.u2){await require('./u2-smoke.cjs')({window,app,smokeFile,setupSmoke,conversations});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.u1){await require('./u1-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,conversations});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.t8){await require('./t8-smoke.cjs')({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversations});return;}
   if(githubFixture){await require('./t7-fixture.cjs').demo({window,dialog,app,smokeFile,setupSmoke,conversations,fixture:githubFixture});return;}

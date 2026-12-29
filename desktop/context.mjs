@@ -88,7 +88,7 @@ export function contextIndex(project,excluded=[],proposed=[]){
   return scan.finish();
 }
 
-export async function browseContext(project,excluded=[],signal){
+export async function browseContext(project,excluded=[],signal,versions){
   const scan=scanContext(project,excluded,[]);
   let done=false;
   while(!done){
@@ -101,7 +101,11 @@ export async function browseContext(project,excluded=[],signal){
     }
     const stats=await Promise.all(batch.map(path=>lstat(join(scan.root,path))));
     signal.throwIfAborted();
-    batch.forEach((path,i)=>scan.add(path,stats[i]));
+    batch.forEach((path,i)=>{
+      const stat=stats[i];
+      scan.add(path,stat);
+      if(versions)versions.set(path,[stat.dev,stat.ino,stat.size,stat.ctimeMs,stat.mtimeMs,stat.birthtimeMs].join(':'));
+    });
   }
   return scan.finish();
 }
@@ -135,12 +139,12 @@ export function previewRange(project,selection,excluded=[]){const index=contextI
 export function workingSourceHash(project,path){return readText(realpathSync(resolve(project)),path).fileHash;}
 
 export async function indexedSuggestions(project,query,excluded=[],recipient,signal=new AbortController().signal){
-  const started=performance.now(),index=await browseContext(project,excluded,signal);
+  const started=performance.now(),versions=new Map(),index=await browseContext(project,excluded,signal,versions);
   const branch=branchFingerprint(index.root);
   const scope=digest(JSON.stringify([index.root,branch,index.policyHash,recipient?.id,recipient?.generation||randomUUID()]));
   const {rankSources}=await import('./source-index.mjs');
-  const graph=await rankSources(index,scope,query,readText,signal,contextLimits.searchBytes);
-  const result=rankRanges(index,query,graph.ranks);
+  const graph=await rankSources(index,scope,query,readText,signal,contextLimits.searchBytes,versions);
+  const result=rankRanges(index,query,graph.ranks,graph.nodes);
   if(branch!==branchFingerprint(index.root))throw Error('Branch changed during lookup. Try again.');
   return {...result,indexStats:graph.stats,durationMs:Math.round(performance.now()-started)};
 }
@@ -148,7 +152,7 @@ export async function indexedSuggestions(project,query,excluded=[],recipient,sig
 export function suggestRanges(project,query,excluded=[]){
   return rankRanges(contextIndex(project,excluded),query);
 }
-function rankRanges(index,query,ranks){
+function rankRanges(index,query,ranks,nodes){
   const words=[...new Set(String(query).toLowerCase().match(/[a-z][a-z0-9_]{2,}/g)||[])].filter(word=>!['the','and','with','where','does','this','happens','please'].includes(word)).slice(0,24);
   const overview=/\b(project|codebase|repository|app)\b/i.test(query)&&/\b(about|overview|summari[sz]e|explain|purpose|what)\b/i.test(query);
   const overviewRank=path=>/(^|\/)readme(?:\.[^/]*)?$/i.test(path)?24:/(^|\/)(package\.json|pyproject\.toml|pom\.xml|cargo\.toml|go\.mod)$/i.test(path)?20:/(^|\/)(main|app|index)\.[^/]+$/i.test(path)?12:0;
@@ -175,7 +179,10 @@ function rankRanges(index,query,ranks){
   for(const entry of candidates){
     if(searchedBytes+entry.bytes>contextLimits.searchBytes){skippedFiles++;continue;}searchedBytes+=entry.bytes;
     try{
-      const file=readText(index.root,entry.path),lines=file.text.split('\n');let best=0,score=entry.score;
+      const file=readText(index.root,entry.path),lines=file.text.split('\n');
+      const node=nodes?.get(entry.path);
+      if(node&&file.fileHash!==node.hash){node.version=undefined;throw Error('Index changed during lookup');}
+      let best=0,score=entry.score;
       lines.forEach((line,i)=>{const value=words.reduce((n,word)=>n+(line.toLowerCase().includes(word)?1:0),0);if(value>best){best=value;score=entry.score+value;if(!entry.symbol)entry.line=i;}});
       if(!score)continue;
       const startLine=Math.max(1,(entry.line||0)-8),endLine=Math.min(lines.length,startLine+39);
