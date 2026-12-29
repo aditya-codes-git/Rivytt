@@ -290,7 +290,7 @@ process.on('message', async message => {
         if(worker?.provider!=='antigravity')return propose(input,undefined,{launcher:worker?.launcher,profile:worker,signal,agentActions});
         if(message.bootstrap&&!t){
           const result=await generateGoogle({request:input.request,
-            instruction:'html is index.html, css is styles.css, js is app.js and readme is README.md. Use plain HTML, classic JS, localStorage, native controls. No URLs, dependencies, inline handlers or network. Link styles.css and defer app.js. Include lang, viewport and title. Use textContent for user data. Keep JS below 6500 bytes, CSS below 2000 bytes. Include short usage and test instructions in README.'},
+            instruction:'html is index.html, css is styles.css, js is app.js and readme is README.md. Use plain HTML, classic JS, localStorage, native controls. No URLs, dependencies, inline handlers or network. Link styles.css and defer app.js. Include lang, viewport and title. Use textContent for user data. Use short, clear functions without comments or indentation. Target 4500 bytes JS and 1500 bytes CSS. Minimize repetition. Include a form element, mobile layout and validation. Include short usage and test instructions in README.'},
             browserSchema,worker.account,{launcher:worker.launcher,signal,browserStarter:true,timeoutMs:195000});
           return browserProposal(result.value);
         }

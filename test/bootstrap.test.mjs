@@ -55,5 +55,5 @@ test('Google starter binds generated content to trusted paths and frozen checks'
   assert.deepEqual(proposal.tasks[0].edits.map(e=>e.path),['index.html','styles.css','app.js','README.md']);
   assert.deepEqual(proposal.tasks[0].checks,[starterCheck]);
   for(const bad of [{...input,checks:[]},{...input,js:null},{...input,js:'x'.repeat(8193)},{...input,readme:' '}])
-    assert.throws(()=>browserProposal(bad),/four non-empty/);
+    assert.throws(()=>browserProposal(bad),/four non-empty|8 KiB limit/);
 });

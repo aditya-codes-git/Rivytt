@@ -34,11 +34,15 @@ else {
 ` };
 
 const fields=['html','css','js','readme'];
-export const browserSchema={type:'object',properties:Object.fromEntries(fields.map(key=>[key,{type:'string'}])),required:fields,additionalProperties:false};
+export const browserSchema={type:'object',properties:Object.fromEntries(fields.map(key=>[key,{type:'string',minLength:1,maxLength:7600}])),required:fields,additionalProperties:false};
 export function browserProposal(value){
   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==fields.length||
-      fields.some(key=>typeof value[key]!=='string'||!value[key].trim()||Buffer.byteLength(value[key])>8192))
+      fields.some(key=>typeof value[key]!=='string'||!value[key].trim()))
     throw Error('Expected four non-empty app files up to 8 KiB each.');
+  for(const [i,key] of fields.entries()){
+    const size=Buffer.byteLength(value[key]);
+    if(size>8192)throw Error(starterPaths[i]+' exceeded the 8 KiB limit ('+size+' bytes). Request a more compact implementation.');
+  }
   return {version:1,questions:[],tasks:[{id:'app',goal:'Build the requested offline app',
     acceptance:['Open index.html offline and verify the requested interactions on desktop and mobile.'],
     dependsOn:[],readPaths:[],checks:[starterCheck],edits:starterPaths.map((path,i)=>({path,after:value[fields[i]]}))}]};
