@@ -27,9 +27,9 @@ export function AutoGoal({id,text,pin,refresh,disabled,showDetails=true,notify}:
  return <div className="auto-goal">
    <div role="status">{goal?<><strong>{goal.intent==='ask'?'Question':goal.intent==='plan'?'Plan':goal.intent==='change'?'Change':'Needs you'}</strong>
      {showDetails&&goal.account&&' · '+goal.account}{' · '+(goal.reason||goal.criterion)}
-     {showDetails&&!!goal.checks?.length&&' '+goal.checks.slice(0,2).join(', ')}</>:'Auto · Describe the outcome. Review before sharing.'}</div>
-   {/\b(fix|repair)\b.*\b(button|checkout|form|mobile)\b/i.test(text)&&!goal?.criterion?.startsWith('Replay ')&&!goal?.criterion?.startsWith('Discover ')&&<small>Try “Fix mobile checkout” or specify the action and expected result.</small>}
-   {showDetails&&<details><summary>Goal history & permissions</summary>
+     {showDetails&&!!goal.checks?.length&&' '+goal.checks.slice(0,2).join(', ')}</>:null}</div>
+   {!/^\s*(?:build|create|make|develop)\b/i.test(text)&&/\b(fix|repair)\b.*\b(button|checkout|form|mobile)\b/i.test(text)&&!goal?.criterion?.startsWith('Replay ')&&!goal?.criterion?.startsWith('Discover ')&&<small>Try “Fix mobile checkout” or specify the action and expected result.</small>}
+   {showDetails&&<details><summary>History & permissions</summary>
      <p>For repairs, Auto looks for a Node test, a Python test_*.py suite or a Go *_test.go file. Python and Go support small, single-folder projects. Tests run offline in Docker.</p>
      <ProjectPermission id={id} refresh={refresh} disabled={disabled}/>
      {!history.length&&<p>No goals submitted yet.</p>}

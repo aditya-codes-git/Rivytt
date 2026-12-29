@@ -139,6 +139,16 @@ function App() {
   const scopeDirty=useRef(false),[contextDirty,setContextDirty]=useState(false),[citation,setCitation]=useState<ContextRange|null>(null);
   const markContextDirty=useCallback((value:boolean)=>{scopeDirty.current=value;setContextDirty(value);},[]);
   const activeRequest=useRef('');
+  const submitted=useRef<{id:string;requestId:string;body:string}|null>(null);
+  function acknowledgePrompt(current:Conversation){
+    const draft=submitted.current;
+    if(!draft||current.id!==draft.id||!current.messages.some(m=>m.role==='user'&&m.requestId===draft.requestId))return;
+    submitted.current=null;
+    const key='rivytt-draft:'+draft.id;
+    if(localStorage.getItem(key)===draft.body)localStorage.removeItem(key);
+    if(selected.current===draft.id)setText(old=>old===draft.body?'':old);
+  }
+  React.useLayoutEffect(()=>{if(conversation)acknowledgePrompt(conversation);},[conversation]);
   const activeTiming=useRef<{requestId:string;record:(stage:string)=>void;partial:boolean;received?:boolean}|null>(null);
   useEffect(()=>{const trace=activeTiming.current;
     if(trace&&conversation?.turn?.id===trace.requestId&&conversation.busy&&conversation.turn.output==='live'&&!trace.partial){trace.partial=true;requestAnimationFrame(()=>{trace.record('partial-response-frame');requestAnimationFrame(()=>trace.record('partial-painted'));});}
@@ -208,7 +218,12 @@ function App() {
     setAutoTask(localStorage.getItem('rivytt-auto:'+id)==='on'?id:'');
     setConversation(current);setMode(current.hasRun?'plan':'ask');setPreflight(false);setNavigationOpen(false);
     setInspector(!current.standalone&&!overlayInspector.matches&&saved.inspector===true);
-    setSelection(current.contextSuggestion||current.selection);setText(localStorage.getItem('rivytt-draft:'+id)||'');setTab(restoredTab);
+    setSelection(current.contextSuggestion||current.selection);
+    const savedDraft=localStorage.getItem('rivytt-draft:'+id)||'';
+    const prior=current.messages.at(-2);
+    // Older versions kept the submitted prompt after a failed turn. Edit prompt restores it.
+    const duplicate=current.messages.at(-1)?.status==='error'&&prior?.role==='user'&&prior.text===savedDraft;
+    setText(duplicate?'':savedDraft);setTab(restoredTab);
     const discovered=await call<Repository|null>('repository',{id});
     if(taskLoad.current!==version)return;
     setRepo(discovered);
@@ -389,12 +404,14 @@ function App() {
     if(auto&&!correction){
       if(scopeDirty.current){setNotice('Review unsaved changes in Context before sending.');openPanel('Context');return;}
       const id=conversation.id,requestId=crypto.randomUUID(),{record,painted}=beginTiming(requestId);
+      submitted.current={id,requestId,body};
       sending.current=true;
       try{
         await job('Reviewing goal…',async()=>{
           await painted;
           const result=await goalCall<Submission>({action:'goal-submit',version:1,id,text:body,requestId,...(autoPin&&{pin:autoPin})});
           record('response-received');
+          if(result.conversation)acknowledgePrompt(result.conversation);
           if(selected.current!==id)return;
           if(result.reason){
             setNotice(result.reason);
@@ -405,7 +422,6 @@ function App() {
             setConversation(result.conversation);
             requestAnimationFrame(()=>record('response-frame'));
             if(result.localPreview){openPanel('Browser');setText(old=>old===body?'':old);}
-            if(result.conversation.turn?.status==='complete')setText(old=>old===body?'':old);
             if(result.conversation.plan?.plan)openPanel('Plan');
             await refreshList();
           }
@@ -418,9 +434,10 @@ function App() {
     if(mode==='ask'&&!conversation.standalone&&!conversation.importedScheduler&&!withoutFiles&&!approved&&(scopeDirty.current||conversation.contextRequired||!repo?.empty)){setPreflightError('');setPreflight(true);return;}
     if(scopeDirty.current&&!withoutFiles){setNotice('Review and approve your context changes before sending.');openPanel('Context');return;}const id=conversation.id;
     const requestId=correction?.id??crypto.randomUUID(),{record}=beginTiming(requestId);
+    submitted.current=correction?null:{id,requestId,body};
     sending.current=true;setSendState(mode==='repair'?'Checking repair scope locally…':'Checking the request and selected account…');
-    try{await job(mode==='plan'?'Preparing your plan…':'Waiting for the selected account…',async()=>{const current=await turnCall<Conversation>({version:1,action:'send',id,text:body,mode,profile,requestId,correction:correction?.id,...(mode==='split'?{partner:partner||profile}:{}),...(mode==='ask'&&connected?{model:model||undefined,effort:effort||undefined}:{}),native:connected});record('response-received');
-      if(selected.current===id){setConversation(current);requestAnimationFrame(()=>record('response-frame'));if(current.contextSuggestion){setSelection(current.contextSuggestion);markContextDirty(true);openPanel('Context');setNotice(mode==='split'?'Review 2–4 files and their matching tests in order. Optionally add one integration test. Nothing was sent.':mode==='repair'?(current.contextSuggestion.checks.length?'Repair cancelled. Review the suggested files or choose others. Nothing was sent.':'Choose one independent Node test and the files to fix. No unique match was found. Nothing was sent.'):'Suggested context is ready. Review and approve it, then send your request. No source was sent to a model.');}else{if(current.messages.at(-1)?.status!=='error'&&current.messages.at(-1)?.id!==conversation.messages.at(-1)?.id)setText(old=>old===body?'':old);if(current.plan?.plan)setTab('Plan');}}await refreshList();});}finally{sending.current=false;activeRequest.current='';setSendState('');requestAnimationFrame(()=>{
+    try{await job(mode==='plan'?'Preparing your plan…':'Waiting for the selected account…',async()=>{const current=await turnCall<Conversation>({version:1,action:'send',id,text:body,mode,profile,requestId,correction:correction?.id,...(mode==='split'?{partner:partner||profile}:{}),...(mode==='ask'&&connected?{model:model||undefined,effort:effort||undefined}:{}),native:connected});record('response-received');acknowledgePrompt(current);
+      if(selected.current===id){setConversation(current);requestAnimationFrame(()=>record('response-frame'));if(current.contextSuggestion){setSelection(current.contextSuggestion);markContextDirty(true);openPanel('Context');setNotice(mode==='split'?'Review 2–4 files and their matching tests in order. Optionally add one integration test. Nothing was sent.':mode==='repair'?(current.contextSuggestion.checks.length?'Repair cancelled. Review the suggested files or choose others. Nothing was sent.':'Choose one independent Node test and the files to fix. No unique match was found. Nothing was sent.'):'Suggested context is ready. Review and approve it, then send your request. No source was sent to a model.');}else{if(current.plan?.plan)setTab('Plan');}}await refreshList();});}finally{sending.current=false;activeRequest.current='';setSendState('');requestAnimationFrame(()=>{
       if(selected.current===id&&(!document.activeElement||document.activeElement===document.body))document.getElementById('composer')?.focus();
     });}}
   async function control(control:string,commit?:string){if(!conversation)return;const id=conversation.id;await job('Recording action…',async()=>{const current=await call<Conversation>('control',{id,control,commit});const snapshot=await call<Run>('snapshot',{id});if(selected.current===id){setConversation(current);setRun(snapshot);}});}
@@ -661,7 +678,7 @@ function App() {
             <button type="button" key={item.id} disabled={working} onClick={()=>void job('Opening task…',()=>openBlocker(item.id))}>{item.title}</button>)}
         </Flyout>
       </div>}
-      <header className="conversation-head"><div className="task-breadcrumb"><Button className="project-picker" icon="folder" onClick={()=>setProjectPicker('browse')} disabled={working}>{conversation?.name||'Choose project'}</Button><span className="breadcrumb-divider">/</span><h1 title={conversation?.title}>{centerView==='Board'?'Task board':conversation?.title||'Your workspace'}</h1>{repo?.branch&&<span className="branch-label" title={repo.branch}><Icon name="branches" size={14}/>{repo.branch.replace(/^refs\/heads\//,'')}</span>}</div>{centerView!=='Board'&&conversation&&!conversation.importedScheduler&&!conversation.standalone&&<Button onClick={()=>setQueueOpen(true)}>{conversation.busy&&latest?.delivery?'Queue correction':'Queue'}{conversation.queue?.length?' ('+conversation.queue.length+')':''}</Button>}<Button className="board-toggle" icon="board"  aria-pressed={centerView==='Board'} onClick={()=>{if(centerView==='Chat')chatScroll.current=scroller.current?.scrollTop||0;setCenterView(view=>view==='Board'?'Chat':'Board');}}>{centerView==='Board'?'Back':'Board'}</Button></header>
+      <header className="conversation-head"><div className="task-breadcrumb"><Button className="project-picker" icon="folder" onClick={()=>setProjectPicker('browse')} disabled={working}>{conversation?.name||'Choose project'}</Button><span className="breadcrumb-divider">/</span><h1 title={conversation?.title}>{centerView==='Board'?'Task board':conversation?.title.split(/(?<=[.!?])\s|\n/)[0]||'Your workspace'}</h1>{repo?.branch&&<span className="branch-label" title={repo.branch}><Icon name="branches" size={14}/>{repo.branch.replace(/^refs\/heads\//,'')}</span>}</div>{centerView!=='Board'&&conversation&&!conversation.importedScheduler&&!conversation.standalone&&<Button onClick={()=>setQueueOpen(true)}>{conversation.busy&&latest?.delivery?'Queue correction':'Queue'}{conversation.queue?.length?' ('+conversation.queue.length+')':''}</Button>}<Button className="board-toggle" icon="board"  aria-pressed={centerView==='Board'} onClick={()=>{if(centerView==='Chat')chatScroll.current=scroller.current?.scrollTop||0;setCenterView(view=>view==='Board'?'Chat':'Board');}}>{centerView==='Board'?'Back':'Board'}</Button></header>
       <div className="main-tabs" hidden={centerView==='Board'||conversation?.standalone} role="tablist" aria-label="Task views">{(['Chat','Changes','Checks',...(conversation&&!conversation.importedScheduler&&!conversation.standalone?['Workspace']:[])] as const).map(value=>{
         const name=value as 'Chat'|'Changes'|'Checks'|'Workspace';
         return <button key={name} id={'main-tab-'+name} data-main-tab={name} role="tab" aria-controls={'main-panel-'+name}
@@ -692,8 +709,18 @@ function App() {
               {' · '}{message.delivery.partial?'Live text received':message.status==='complete'?'Final reply only':'No live text received'}
               {message.delivery.transfer&&<span>{' · '}{message.delivery.transfer.savedBytes.toLocaleString()} repeated input bytes avoided</span>}
             </p>}</details>}</div>
-            <MessageView text={message.text} formatted={formatted&&message.role==='assistant'} citations={message.sources?JSON.stringify(message.sources):undefined} messageId={message.id} onCitation={openCitation}/>
-            {message.id===latest?.id&&message.status==='error'&&!working&&<Button onClick={()=>openCenter('Checks')}>Review failure and checks</Button>}
+            {message.status==='error'&&message.text.includes('Invalid Antigravity response')?
+              <div className="reply-error"><strong>Antigravity couldn’t complete this request</strong>
+                <p>Rivytt couldn’t verify the reply. Edit your prompt or try another account.</p>
+                <details><summary>Technical details</summary><MessageView text={message.text} formatted={false}/></details>
+              </div>:<MessageView collapsed={message.role==='user'} text={message.text} formatted={formatted&&message.role==='assistant'} citations={message.sources?JSON.stringify(message.sources):undefined} messageId={message.id} onCitation={openCitation}/>}
+            {message.id===latest?.id&&message.status==='error'&&!working&&<div className="reply-actions">
+              {question?.role==='user'&&<Button disabled={Boolean(text)} title={text?'Save or clear your draft first':'Restore without sending'} onClick={()=>{
+                setText(question.text);
+                requestAnimationFrame(()=>document.getElementById('composer')?.focus());
+              }}>Edit prompt</Button>}
+              {(message.repair?.length||conversation.hasRun||conversation.lastCheck)?<Button onClick={()=>openCenter('Checks')}>Review checks</Button>:null}
+            </div>}
             {revisable&&message.id===latest?.id&&!working&&<Button disabled={Boolean(text)} title={text?'Clear your draft before editing the interrupted question':'Restore the question without sending'} onClick={()=>{
               if(text||selected.current!==conversation.id)return;
               setMode('ask');setText(revisable.text);

@@ -6,7 +6,9 @@ for(const name of ['CODEX_HOME','OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KE
 let input='';for await(const chunk of process.stdin)input+=chunk;
 const count=(existsSync(state)?Number(readFileSync(state,'utf8')):0)+1;writeFileSync(state,String(count));
 console.log(JSON.stringify({event:'init',init:{permission_mode:'strict'}}));
-if(process.argv.includes('--agent-demo')){
+if(process.argv.includes('--chat-review')){
+ setTimeout(()=>process.exit(0),1600);
+}else if(process.argv.includes('--agent-demo')){
  const context=JSON.parse(JSON.parse(input).message.content.split('\n').at(-1));
  const schema=JSON.parse(readFileSync(process.argv[process.argv.indexOf('--json-schema')+1]));
  if(!schema.required.includes('action')||/node:assert|381|127/.test(JSON.stringify(context.sources)))throw Error('Invalid agent input');

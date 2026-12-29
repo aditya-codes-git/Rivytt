@@ -173,3 +173,23 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 }
 @media(max-width:480px){.app .project-choices{grid-template-columns:1fr}.app .project-choices button{min-height:56px;flex-direction:row;justify-content:start;align-items:center}.app .composer-toolbar .tool-spacer{display:none}}
 @media(forced-colors:active){.app .composer-shell #composer:focus{outline:2px solid Highlight;outline-offset:0}}
+
+.app .message-scroll .message{margin-block:0 18px;gap:10px}
+.app .message-scroll .message:last-child{margin-bottom:4px}
+.app .message-meta{flex-wrap:wrap;gap:5px 8px;margin-bottom:6px}
+.app .message-meta .badge{background:none;color:var(--muted);padding:0;font-size:11px}
+.app .message.user .message-content{text-align:right}
+.app .message.user .message-text{display:block;text-align:left;border-radius:14px 14px 4px 14px;padding:11px 15px}
+.app .message-content>.copy-message,.app .message-content>.expand-prompt{display:inline-flex;align-items:center;vertical-align:middle;min-height:26px;margin:3px 0 0;padding:4px 6px;background:none;border:0;color:var(--muted);font-size:12px}
+.app .message-content>.copy-message:hover,.app .message-content>.expand-prompt:hover{background:var(--hover);color:var(--ink)}
+.app .copy-status:empty{margin:0}
+.app .message-body .reply-error{border-left:3px solid var(--danger);padding:4px 14px;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.app .reply-error p{margin:4px 0 8px;color:var(--muted)}
+.app .reply-error summary{color:var(--muted);font-size:12px;cursor:pointer}
+.app .reply-actions{display:flex;gap:8px;margin-top:10px}
+.app .reply-actions button{min-height:30px;font-size:12px}
+.app .conversation-panel .composer-shell #composer{min-height:40px;max-height:min(144px,20vh)}
+.app .auto-goal>div:empty{display:none}
+.app .auto-goal{justify-content:flex-end;padding-block:3px}
+.app .auto-goal>details>summary{font-size:12px;font-weight:500;color:var(--muted)}
+.app .task-breadcrumb h1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:52ch}
