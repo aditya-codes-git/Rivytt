@@ -110,6 +110,6 @@ module.exports=async({window,app,smokeFile,setupSmoke,conversations})=>{
     report.passed=true;
   }catch(error){
     report.error=error.message;
-    report.visible=await ev('document.body.innerText.slice(-1100)');
+    report.visible=await ev('document.body.innerText.slice(0,1500)');
   }finally{writeFileSync(smokeFile,JSON.stringify(report));app.quit();}
 };

@@ -1,5 +1,4 @@
 import { posix } from 'node:path';
-import { setImmediate as yieldTurn } from 'node:timers/promises';
 
 // Keep only one scope in the discovery worker. Never cache bodies or provider packets.
 let cache;
@@ -31,26 +30,30 @@ function parse(path, file) {
 export async function rankSources(index, scope, query, read, signal, budget, versions) {
   const previous = cache?.scope === scope ? cache.nodes : new Map();
   const nodes = new Map(), modules = new Map(), ranks = new Map();
-  let parsed=0, reused=0, bytes=0, links=0, tests=0, visited=0;
+  let parsed=0, reused=0, bytes=0, links=0, tests=0;
   const terms = new Set(words(query).filter(w=>!['the','of','is','how','where','does','to','which','in','for','and','are','what','from','this','can'].includes(w)).slice(0,24));
   const wantTest = [...terms].some(t=>['test','tests','spec'].includes(t));
-  for (const {path,bytes:size} of index.files) {
-    if (++visited%32===0) await yieldTurn();
-    signal.throwIfAborted();
-    if (!/\.(?:[cm]?[jt]sx?|py|rs|go)$/i.test(path) || bytes+size>budget) continue;
+  const eligible=index.files.filter(({path,bytes:size})=>{
+    if (!/\.(?:[cm]?[jt]sx?|py|rs|go)$/i.test(path) || bytes+size>budget) return false;
     bytes+=size;
-    // Metadata shortcuts apply only to ranking. Preview, approval, citations
-    // and dispatch always reopen the source and check content hashes.
-    const version=versions.get(path);
-    let node=previous.get(path);
-    if (version && node?.version===version) reused++;
-    else {
+    return true;
+  });
+  // Bound open handles and publish only complete batches in inventory order.
+  for (let offset=0;offset<eligible.length;offset+=16) {
+    signal.throwIfAborted();
+    const batch=eligible.slice(offset,offset+16);
+    const entries=await Promise.all(batch.map(async ({path})=>{
+      const version=versions.get(path), node=previous.get(path);
+      if (version && node?.version===version) { reused++; return node; }
       let file;
-      try { file=read(index.root,path); } catch { continue; }
-      node={...parse(path,file),version};
+      try { file=await read(index.root,path); } catch { return null; }
       parsed++;
-    }
-    nodes.set(path,node);
+      return {...parse(path,file),version};
+    }));
+    signal.throwIfAborted();
+    entries.forEach((node,i)=>{if(node)nodes.set(batch[i].path,node);});
+  }
+  for (const [path,node] of nodes) {
     const key=stem(path);
     modules.set(key,modules.has(key)?null:path);
     const rank={score:0,line:0,reasons:[]};

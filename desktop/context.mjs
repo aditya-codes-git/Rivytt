@@ -1,6 +1,6 @@
 import {runtimeFor} from './runtime-adapters.mjs';
 import {readdirSync,lstatSync,realpathSync,openSync,fstatSync,readSync,closeSync} from 'node:fs';
-import {lstat} from 'node:fs/promises';
+import {lstat,open} from 'node:fs/promises';
 import {resolve,join,relative,isAbsolute,dirname} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import ignore from 'ignore';
@@ -21,13 +21,45 @@ function checkedPath(root,path){
   for(const part of path.split('/')){current=join(current,part);const stat=lstatSync(current);if(stat.isSymbolicLink()||!inside(root,realpathSync(current)))throw Error('Linked paths are excluded');}
   return current;
 }
-function readText(root,path,limit=contextLimits.fileBytes){
+function sourceIdentity(root,path,limit){
   const full=checkedPath(root,path),before=lstatSync(full,{bigint:true});
   if(!before.isFile()||before.nlink!==1n||before.size>BigInt(limit))throw Error('File is linked, unsupported or exceeds '+limit+' bytes');
-  const fd=openSync(full,'r');let bytes;
-  try{const opened=fstatSync(fd,{bigint:true});if(opened.ino!==before.ino||opened.dev!==before.dev||opened.size!==before.size||opened.nlink!==1n)throw Error('File changed before reading');const buffer=Buffer.alloc(Number(opened.size)+1);let count=0;while(count<buffer.length){const read=readSync(fd,buffer,count,buffer.length-count,count);if(!read)break;count+=read;}bytes=buffer.subarray(0,count);const after=fstatSync(fd,{bigint:true});if(after.size!==opened.size||after.mtimeNs!==opened.mtimeNs||count!==Number(opened.size)||bytes.length>limit)throw Error('File changed while reading');}
+  return {full,before};
+}
+function readText(root,path,limit=contextLimits.fileBytes){
+  const {full,before}=sourceIdentity(root,path,limit);
+  const fd=openSync(full,'r');
+  try{return readChecked(root,path,full,before,fd,limit);}
   finally{closeSync(fd);}
-  checkedPath(root,path);const after=lstatSync(full,{bigint:true});if(after.ino!==before.ino||after.dev!==before.dev||after.nlink!==1n)throw Error('File identity changed');
+}
+
+// Concurrent cold opens keep slow storage off the discovery worker event loop.
+// Reuse the same handle, path, byte and content checks as manual previews.
+async function readForIndex(root,path){
+  const limit=contextLimits.fileBytes;
+  const {full,before}=sourceIdentity(root,path,limit);
+  const file=await open(full,'r');
+  try{return readChecked(root,path,full,before,file.fd,limit);}
+  finally{await file.close();}
+}
+
+function readChecked(root,path,full,before,fd,limit){
+  const opened=fstatSync(fd,{bigint:true});
+  if(opened.ino!==before.ino||opened.dev!==before.dev||opened.size!==before.size||opened.nlink!==1n)
+    throw Error('File changed before reading');
+  const buffer=Buffer.alloc(Number(opened.size)+1);
+  let count=0;
+  while(count<buffer.length){
+    const read=readSync(fd,buffer,count,buffer.length-count,count);
+    if(!read)break;
+    count+=read;
+  }
+  const bytes=buffer.subarray(0,count),after=fstatSync(fd,{bigint:true});
+  if(after.size!==opened.size||after.mtimeNs!==opened.mtimeNs||count!==Number(opened.size)||bytes.length>limit)
+    throw Error('File changed while reading');
+  checkedPath(root,path);
+  const current=lstatSync(full,{bigint:true});
+  if(current.ino!==before.ino||current.dev!==before.dev||current.nlink!==1n)throw Error('File identity changed');
   const text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
   if(!safeText(text))throw Error('Credential-like or binary content is excluded');
   return {text,fileHash:digest(bytes),bytes:bytes.length};
@@ -143,7 +175,7 @@ export async function indexedSuggestions(project,query,excluded=[],recipient,sig
   const branch=branchFingerprint(index.root);
   const scope=digest(JSON.stringify([index.root,branch,index.policyHash,recipient?.id,recipient?.generation||randomUUID()]));
   const {rankSources}=await import('./source-index.mjs');
-  const graph=await rankSources(index,scope,query,readText,signal,contextLimits.searchBytes,versions);
+  const graph=await rankSources(index,scope,query,readForIndex,signal,contextLimits.searchBytes,versions);
   const result=rankRanges(index,query,graph.ranks,graph.nodes);
   if(branch!==branchFingerprint(index.root))throw Error('Branch changed during lookup. Try again.');
   return {...result,indexStats:graph.stats,durationMs:Math.round(performance.now()-started)};
