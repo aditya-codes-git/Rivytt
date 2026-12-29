@@ -4,7 +4,7 @@
 
 **Start here** for the [U1–U11 delivery plan](u1-u11.md), [goal-driven architecture](target-architecture.md), [T1–T15 implementation sequence](t1-t9.md) and [interview demo](goal-demo.md). Keep the existing safety and release gates.
 
-**Installed baseline** is [internal.31](../mockup-ui-verification.md). [U1 source evidence](u1-evidence.md) covers the first runtime caller. Auto is opt-in. The microphone needs a separate local model installation. End-to-end autonomous delivery remains a design target. The original 0.6.0 review below is historical.
+**Installed baseline** is [internal.31 build abcda8a9](u1-evidence.md). U1 covers scoped Auto repair, with [desktop workspace evidence](../mockup-ui-verification.md) from the previous build. Auto is opt-in. The microphone needs a separate local model installation. End-to-end autonomous delivery remains a design target. The original 0.6.0 review below is historical.
 
 ## Foundations and prior decisions
 
