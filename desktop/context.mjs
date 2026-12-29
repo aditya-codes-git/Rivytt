@@ -134,8 +134,22 @@ function rangeFrom(index,selection,id,loaded){
 export function previewRange(project,selection,excluded=[]){const index=contextIndex(project,excluded);if(!index.files.some(entry=>entry.path===selection?.path))throw Error('Source is excluded or uses different spelling');const file=readText(index.root,selection.path);if(selection.wholeFile&&file.bytes>8192)throw Error('Whole-file discussion is limited to 8 KiB per file');const startLine=selection.wholeFile?1:selection.startLine??1,endLine=selection.wholeFile?file.text.split('\n').length:selection.endLine??Math.min(file.text.split('\n').length,startLine+39);return {...rangeFrom(index,{...selection,startLine,endLine},'preview',file),policyHash:index.policyHash};}
 export function workingSourceHash(project,path){return readText(realpathSync(resolve(project)),path).fileHash;}
 
+export async function indexedSuggestions(project,query,excluded=[],recipient,signal=new AbortController().signal){
+  const started=performance.now(),index=await browseContext(project,excluded,signal);
+  const branch=branchFingerprint(index.root);
+  const scope=digest(JSON.stringify([index.root,branch,index.policyHash,recipient?.id,recipient?.generation||randomUUID()]));
+  const {rankSources}=await import('./source-index.mjs');
+  const graph=await rankSources(index,scope,query,readText,signal,contextLimits.searchBytes);
+  const result=rankRanges(index,query,graph.ranks);
+  if(branch!==branchFingerprint(index.root))throw Error('Branch changed during lookup. Try again.');
+  return {...result,indexStats:graph.stats,durationMs:Math.round(performance.now()-started)};
+}
+
 export function suggestRanges(project,query,excluded=[]){
-  const index=contextIndex(project,excluded),words=[...new Set(String(query).toLowerCase().match(/[a-z][a-z0-9_]{2,}/g)||[])].filter(word=>!['the','and','with','where','does','this','happens','please'].includes(word)).slice(0,24);
+  return rankRanges(contextIndex(project,excluded),query);
+}
+function rankRanges(index,query,ranks){
+  const words=[...new Set(String(query).toLowerCase().match(/[a-z][a-z0-9_]{2,}/g)||[])].filter(word=>!['the','and','with','where','does','this','happens','please'].includes(word)).slice(0,24);
   const overview=/\b(project|codebase|repository|app)\b/i.test(query)&&/\b(about|overview|summari[sz]e|explain|purpose|what)\b/i.test(query);
   const overviewRank=path=>/(^|\/)readme(?:\.[^/]*)?$/i.test(path)?24:/(^|\/)(package\.json|pyproject\.toml|pom\.xml|cargo\.toml|go\.mod)$/i.test(path)?20:/(^|\/)(main|app|index)\.[^/]+$/i.test(path)?12:0;
   const manifest=path=>/(^|\/)(package\.json|pyproject\.toml|pom\.xml|cargo\.toml|go\.mod)$/i.test(path);
@@ -147,22 +161,22 @@ export function suggestRanges(project,query,excluded=[]){
   }));
   const recentCutoff=Date.now()-86400000;
   const candidates=index.files.filter(entry=>/\.(?:[cm]?[jt]sx?|py|rs|go|css|html|md|json|toml|xml|mod)$/i.test(entry.path)).map(entry=>{
-    const reasons=[];
-    let score=words.reduce((n,word)=>n+(entry.path.toLowerCase().includes(word)?8:0),0);
+    const match=ranks?.get(entry.path),reasons=[...(match?.reasons||[])];
+    let score=(match?.score||0)+words.reduce((n,word)=>n+(entry.path.toLowerCase().includes(word)?8:0),0);
     if(overview&&overviewRank(entry.path)){score+=overviewRank(entry.path);reasons.push('Project overview');}
     if(diagnosticPaths.includes(entry.path)){score+=40;reasons.push('Path named in question');}
     if(manifest(entry.path)&&relatedPaths.has(entry.path.slice(0,entry.path.lastIndexOf('/')+1))){
       score+=18;reasons.push('Package dependencies for named path');
     }
     if(entry.modifiedAt>=recentCutoff){reasons.push('Recently edited');}
-    return {...entry,score,reasons};
+    return {...entry,score,reasons,line:match?.line,symbol:match?.reasons[0]?.startsWith("Symbol")};
   }).sort((a,b)=>b.score-a.score||Number(b.modifiedAt>=recentCutoff)-Number(a.modifiedAt>=recentCutoff)||a.path.localeCompare(b.path)).slice(0,contextLimits.searchFiles);
   const ranges=[];let searchedBytes=0,skippedFiles=0;
   for(const entry of candidates){
     if(searchedBytes+entry.bytes>contextLimits.searchBytes){skippedFiles++;continue;}searchedBytes+=entry.bytes;
     try{
       const file=readText(index.root,entry.path),lines=file.text.split('\n');let best=0,score=entry.score;
-      lines.forEach((line,i)=>{const value=words.reduce((n,word)=>n+(line.toLowerCase().includes(word)?1:0),0);if(value>best){best=value;score=entry.score+value;entry.line=i;}});
+      lines.forEach((line,i)=>{const value=words.reduce((n,word)=>n+(line.toLowerCase().includes(word)?1:0),0);if(value>best){best=value;score=entry.score+value;if(!entry.symbol)entry.line=i;}});
       if(!score)continue;
       const startLine=Math.max(1,(entry.line||0)-8),endLine=Math.min(lines.length,startLine+39);
       ranges.push({...rangeFrom(index,{path:entry.path,startLine,endLine,reason:[...entry.reasons,...(best?['Query matched near line '+((entry.line||0)+1)]:[])].join(' · ')||'Query matched the path'},'suggestion',file),score:score+Number(entry.modifiedAt>=recentCutoff)});

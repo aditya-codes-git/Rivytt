@@ -40,6 +40,7 @@ export type WorkspaceCommand = {
   "version": 1;
   "id": string;
   "action": "context-suggest";
+  "profile"?: string;
   "requestId": string;
   "query"?: string;
 } | {

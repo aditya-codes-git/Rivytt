@@ -281,7 +281,8 @@ module.exports = function workspace(services) {
       }
       const controller=new AbortController(),key=row.id+':'+input.requestId;
       if(!/^[a-f\d-]{36}$/.test(input.requestId||''))throw Error('Context lookup requires a request ID');lookups.set(key,controller);
-      try{const result=await operation({action,repository:row.project,inventory:action==='context-index'&&input.inventory===true,query:typeof input.query==='string'?input.query.slice(0,4096):'',range:input.range,excluded:row.contextExcluded||[]},{signal:controller.signal});if(controller.signal.aborted)throw Error('Local lookup cancelled');return result;}
+      const profile=action==='context-suggest'&&profiles()[input.profile];
+      try{const result=await operation({action,recipient:profile?recipientFor(input.profile,profile):undefined,repository:row.project,inventory:action==='context-index'&&input.inventory===true,query:typeof input.query==='string'?input.query.slice(0,4096):'',range:input.range,excluded:row.contextExcluded||[]},{signal:controller.signal});if(controller.signal.aborted)throw Error('Local lookup cancelled');return result;}
       finally{lookups.delete(key);}
     }
     if(action==='context-approve'){

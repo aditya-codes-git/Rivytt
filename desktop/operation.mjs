@@ -20,7 +20,7 @@ import { readEvidence } from '../src/git/quality.ts';
 import { createArchive, readArchive, restoreArchive } from '../src/ops/archive.ts';
 import { chatgptEnvironment } from '../src/codex-auth.ts';
 import { inspectProject, guidedScope, suggestContext,discoverRepair,executionContextGrant,validateExecutionContext } from './project.mjs';
-import {browseContext,suggestRanges,previewRange,approveContext,validateContext,citationSource} from './context.mjs';
+import {browseContext,indexedSuggestions,previewRange,approveContext,validateContext,citationSource} from './context.mjs';
 import { projectRepository, snapshotFolder, validateFolderSnapshot, applyFolder } from './folder.mjs';
 import { sourceControl } from './source-control.mjs';
 import { emptyProject, starterSeeds, starterScope, starterInstructions, validateStarterProposal } from './bootstrap.mjs';
@@ -87,7 +87,7 @@ process.on('message', async message => {
       const index=await browseContext(message.repository,message.excluded,cancellation.signal),query=String(message.query||'').toLowerCase();
       const matching=index.files.filter(entry=>entry.path.toLowerCase().includes(query));
       result=message.inventory?workspaceMap(index):{files:matching.slice(0,100),total:index.files.length,matching:matching.length,omitted:index.omitted,durationMs:index.durationMs,limits:index.limits};
-    }else if(message.action==='context-suggest')result=suggestRanges(message.repository,message.query,message.excluded);
+    }else if(message.action==='context-suggest')result=await indexedSuggestions(message.repository,message.query,message.excluded,message.recipient,cancellation.signal);
     else if(message.action==='context-preview')result=previewRange(message.repository,message.range,message.excluded);
     else if(message.action==='context-approve')result=approveContext(message.repository,message.input,message.recipient,message.revision);
     else if(message.action==='context-citation')result=citationSource(message.repository,message.manifest,message.sourceId,message.excluded);

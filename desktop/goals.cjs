@@ -248,8 +248,8 @@ function coordinator({core,profiles,approveGoal,operation,confirm},recipientFor)
         }
       }
       if(!brief.reason&&brief.mode==='ask'&&!row.contextGrant&&!row.contextRequired&&
-        /\b(project|repository|codebase|filter|files?|function|module|this app)\b/i.test(input.text)){
-        const suggestion=await operation({action:'context-suggest',repository,query:input.text,excluded});
+        /\b(project|repository|codebase|reaches?|flows?|filter|files?|function|module|this app)\b/i.test(input.text)){
+        const suggestion=await operation({action:'context-suggest',repository,recipient:goal.recipient,query:input.text,excluded});
         const ranges=suggestion.ranges.slice(0,3);
         if(ranges.length){
           brief.paths=ranges.map(r=>r.path+' L'+r.startLine+'–'+r.endLine);

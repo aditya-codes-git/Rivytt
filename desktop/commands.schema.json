@@ -219,6 +219,10 @@
       "action": {
         "const": "context-suggest"
       },
+      "profile": {
+        "type": "string",
+        "maxLength": 128
+      },
       "requestId": {
         "type": "string",
         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"

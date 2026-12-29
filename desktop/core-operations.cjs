@@ -15,8 +15,8 @@ async function operation(message,options={}) {
   const sourceStatus=message.action==='source-control'&&message.input?.command==='status';
   const release=await acquire(message.repository||message.sessionId||'desktop',passiveOperations.has(message.action)||sourceStatus,options.signal);
   const started=performance.now(),stages=[];
-  const index=message.action==='context-index';
-  if(index)message={action:'context-index',repository:message.repository,excluded:message.excluded,inventory:message.inventory,query:message.query,traceId:randomUUID()};
+  const index=['context-index','context-suggest'].includes(message.action);
+  if(index)message={action:message.action,recipient:message.recipient&&{id:message.recipient.id,generation:message.recipient.generation},repository:message.repository,excluded:message.excluded,inventory:message.inventory,query:message.query,traceId:randomUUID()};
   const chat=['chat','chat-capabilities'].includes(message.action)&&Boolean(message.sessionId&&message.profile);
   const persistent=index||chat;
   const hostKey=index?'local-index':chat?createHash('sha256').update(JSON.stringify({session:message.sessionId,profile:message.profile})).digest('hex'):undefined;
