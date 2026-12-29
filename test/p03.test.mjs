@@ -129,3 +129,18 @@ test('named diagnostic files rank with their package and relevant recent edits',
  assert.match(ranges.find(range=>range.path.endsWith('package.json')).reason,/Package dependencies/);
  assert.ok(ranges.findIndex(range=>range.path.endsWith('recent.js'))<ranges.findIndex(range=>range.path.endsWith('old.js')));
 });
+
+test('reconstruction preserves correction, failure, constraints and recent turns in order within scope',()=>{
+ const messages=Array.from({length:30},(_,i)=>({id:String(i),role:i%2?'assistant':'user',text:'message '+i,recipientId:recipient.id,recipientGeneration:recipient.generation,contextKey:'approved'}));
+ messages[0].text='Keep the signature. '+'界'.repeat(900)+' Preserve cents.';
+ messages[1].text='Failed tax check. Pending correction.';
+ messages[2].steered=true;messages[2].text='Round once.';
+ messages[12].steered=true;messages[12].contextKey='forgotten';
+ const packet=historyPacket({messages},recipient,'approved');
+ const ids=packet.messages.map(m=>Number(m.messageId));
+ assert.deepEqual(ids,[0,1,2,25,26,27,28,29]);
+ assert.match(packet.messages[0].text,/^Keep the signature.*Preserve cents\.$/s);
+ assert.ok(!packet.messages[0].text.includes('\uFFFD'));
+ assert.ok(Buffer.byteLength(packet.messages[0].text)<=1800);
+ assert.equal(packet.budget.truncated,1);
+});
