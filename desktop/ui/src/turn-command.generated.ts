@@ -270,9 +270,19 @@ export type WorkspaceCommand = {
   "revision": number;
 } | {
   "version": 1;
+  "action": "steer";
+  "id": string;
+  "requestId": string;
+  "turnId": string;
+  "text": string;
+} | {
+  "version": 1;
   "id": string;
   "action": "goal-submit";
   "deliver"?: true;
+  "policy"?: "ask" | "auto" | "trusted";
+  "model"?: string;
+  "effort"?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh";
   "requestId": string;
   "text": string;
   "pin"?: string;

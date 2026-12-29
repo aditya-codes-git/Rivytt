@@ -133,7 +133,7 @@ export async function repair({message,repo,scope,context,ask,progress,signal,rec
   if(agent){
     return runAgent({
       context:{...context,matchingPaths:names,repair:{check,instruction:'Fix the failing test. A previous candidate, if present, failed.'}},
-      tool,signal,ask,observation,evaluate,
+      tool,signal,ask,observation,evaluate,checkpoint:message.steerable?recordStep:undefined,
       guard:()=>{guard();validateExecutionContext(repository,selection,executionGrant,recipient);},
       progress:(stage,turn)=>{requests=turn;record(stage);},
     });

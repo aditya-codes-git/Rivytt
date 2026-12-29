@@ -49,7 +49,7 @@ function recordStep(agentStep){
     const timer=setTimeout(()=>receiptsPending.get(recordId)?.finish(false),4000);
     receiptsPending.set(recordId,{finish(ok){
       clearTimeout(timer);receiptsPending.delete(recordId);
-      if(ok===true)resolve();else reject(Error('Tool receipt unavailable. No automatic retry.'));
+      if(ok===true||ok?.checkpoint===true)resolve(ok);else reject(Error('Tool receipt unavailable. No automatic retry.'));
     }});
     emit({agentStep,recordId});
   });
@@ -287,7 +287,7 @@ process.on('message', async message => {
       }
       const agentActions=Boolean(message.agentTask&&message.repair&&!message.partner);
       const ask=async(input,signal,worker=message.profile)=>{
-        if(worker?.provider!=='antigravity')return propose(input,undefined,{launcher:worker?.launcher,profile:worker,signal,agentActions});
+        if(worker?.provider!=='antigravity')return propose(input,message.model,{effort:message.effort,launcher:worker?.launcher,profile:worker,signal,agentActions});
         if(message.bootstrap&&!t){
           const result=await generateGoogle({request:input.request,
             instruction:'html is index.html, css is styles.css, js is app.js and readme is README.md. Use plain HTML, classic JS, localStorage, native controls. No URLs, dependencies, inline handlers or network. Link styles.css and defer app.js. Include lang, viewport and title. Use textContent for user data. Use short, clear functions without comments or indentation. Target 4500 bytes JS and 1500 bytes CSS. Minimize repetition. Include a form element, mobile layout and validation. Include short usage and test instructions in README.'},

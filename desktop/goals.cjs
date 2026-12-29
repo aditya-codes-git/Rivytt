@@ -148,7 +148,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
     if(input.action==='goal-preview')return brief;
     if(active.has(task))throw Error('A goal is already being reviewed.');
     active.add(task);
-    const id=input.requestId,digest=hash([input.text,input.pin,...(input.deliver?['delivery-v1']:[])]);
+    const id=input.requestId,digest=hash([input.text,input.pin,...(input.deliver?['delivery-v1',input.policy,input.model,input.effort]:[])]);
     const check=()=>{
       if(goal.graph?.route.owners.some((key,i)=>!profiles()[key]||goal.graph.identities[i]!==recipientFor(key,profiles()[key]).generation||goal.graph.capabilities[i]!==hash([profiles()[key].capabilities,profiles()[key].available])))throw Error('Worker changed. Review the assignments again.');
       if(epochs.get(project)!==epoch||resolve(row,input).scope!==base)throw Error('Goal scope changed. Review again.');
@@ -157,6 +157,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
       const prior=await call('goal-existing',{id,digest});
       if(prior==='duplicate')return {reason:'Goal already recorded. Check history before sending another request.'};
       if(prior==='conflict')throw Error('Goal ID was already used for different inputs.');
+      if((input.model||input.effort)&&(!input.pin||profiles()[input.pin]?.provider==='antigravity'||input.effort&&!input.model))throw Error('Choose an available Codex model first.');
       const repository=row.project,excluded=row.contextExcluded||[];
       if(!brief.reason&&brief.intent==='change'&&!row.leadCheckpoint?.auto&&row.leadCheckpoint)
         brief.reason='Resume the manual split before using Auto, or start a new task.';
@@ -275,10 +276,13 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           goal.ranges=ranges;
         }
       }
+      if(input.model&&(goal.graph||goal.flow))brief.reason='This workflow requires provider defaults. Clear the model override.';
       let decision='blocked';
       if(!brief.reason){
         check();
-        const canRemember=goal.mode==='ask';
+        const trusted=input.deliver&&input.policy==='trusted'&&!goal.graph&&!goal.expenses&&!goal.proposed?.prepare;
+        const canRemember=goal.mode==='ask'||trusted;
+        if(trusted)scope=hash([scope,'trusted',goal.mode]);
         const rule=canRemember&&await call('goal-rule',{scope});
         goal.deliver=input.deliver===true&&brief.intent==='change';
         if(goal.deliver)brief.constraint='Run checks and integrate privately. Save new offline apps only into empty folders.';
@@ -289,12 +293,12 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           row.contextGrant?.note&&goal.mode==='ask'?'Includes the approved note.':'',
           canRemember&&'A saved decision applies only to this project, account, scope and route. Revoke it in Auto.'].filter(Boolean).join('\n');
         // Send authorizes the chosen recipient for the prompt. New disclosures still require consent.
-        const promptOnly=input.deliver&&!goal.ranges&&!goal.graph&&!goal.proposed&&!brief.paths.length&&!row.contextGrant&&!row.executionGrant;
+        const promptOnly=input.deliver&&!goal.ranges&&!goal.graph&&!goal.proposed&&!brief.paths.length&&!row.contextGrant&&(goal.mode==='ask'||!row.executionGrant);
         const scoped=input.deliver&&!goal.ranges&&!goal.graph&&!goal.proposed&&
           (goal.mode==='ask'?!!row.contextGrant:!!row.executionGrant);
-        decision=promptOnly||scoped?'once':goal.expenses?(await prompt('Allow change with '+goal.account+'?',details)?'once':'cancel'):
+        decision=input.policy!=='ask'&&(promptOnly||scoped)?'once':goal.expenses?(await prompt('Allow change with '+goal.account+'?',details)?'once':'cancel'):
           goal.graph?(await prompt('Approve private assignments once?', [row.project,...goal.graph.lines].join('\n\n'))?'once':'cancel'):
-          rule?'reuse':await allow('Allow '+goal.intent+' with '+goal.account+'?',details,canRemember);
+          rule&&input.policy!=='ask'?'reuse':await allow('Allow '+goal.intent+' with '+goal.account+'?',details,canRemember);
         if(!canRemember&&decision==='remember')decision='once';
         if(!['once','remember','reuse'].includes(decision))return {reason:'Canceled. Nothing sent.'};
         check();
@@ -317,7 +321,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
         }
         if(goal.ranges)goal.manifest=await operation({action:'context-approve',repository,input:{ranges:goal.ranges,excluded},recipient,revision:(row.contextRevision||0)+1});
         check();
-        const conversation=await dispatch({action:'send',version:1,id:task,requestId:id,profile:goal.profile,
+        const conversation=await dispatch({action:'send',model:input.model,effort:input.effort,version:1,id:task,requestId:id,profile:goal.profile,
           mode:goal.mode,text:input.text.trim()},goal,check);
         state=conversation.delivery?.id===id?conversation.delivery.state:conversation.turn?.id===id?conversation.turn.status:'blocked';
         if(goal.agent&&state==='complete'&&row.pendingGoal)state='needs scope review';

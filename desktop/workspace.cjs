@@ -138,6 +138,22 @@ module.exports = function workspace(services) {
       return view(row);
     }
     const row = conversations.get(input.id);
+    if(action==='steer'){
+      const turn=turns.get(row.id),text=input.text.trim();
+      if(!turn?.steerable||turn.id!==input.turnId||turn.cancelled||!text||row.messages.length>=998)throw Error('No active repair to update.');
+      if(!(await import('../src/security.ts')).safeText(text)||require('./goals.cjs').classify('Update the current requirement. '+text).intent!=='change')
+        throw Error('Only a correction within the current scope can be queued.');
+      const previous=row.messages.find(m=>m.requestId===input.requestId);
+      if(previous){
+        if(previous.text!==text||previous.steered!==turn.id)throw Error('Correction already used.');
+        return view(row);
+      }
+      if(turns.get(row.id)!==turn||turn.cancelled||!await services.core.goal({op:'agent-steer',task:row.id,id:turn.id,request:input.requestId,instruction:text}))
+        throw Error('No remaining repair checkpoint. Keep this draft for your next request.');
+      const message=conversations.message(row,'user',text,'text',input.requestId);
+      message.steered=turn.id;
+      conversations.save();notify(row.id);return view(row);
+    }
     if(action==='delivery-decision'){
       const pending=decisions.get(row.id);
       if(!pending||pending.prompt.nonce!==input.nonce||input.decision==='remember'&&!pending.prompt.remember)
@@ -762,11 +778,12 @@ module.exports = function workspace(services) {
       }
       busy.add(row.id);
       const turn={id:input.requestId,controller:new AbortController(),cancelled:false};turns.set(row.id,turn);
+      turn.steerable=!!auto?.agent;
       const dispatched=auto?.graph?.workers.filter((_,index)=>!lead.checkpoint.slots[index]);
       const routeNames=dispatched&&[...new Set(dispatched.map(worker=>worker.name))].filter(Boolean);
       const routeProviders=dispatched&&[...new Set(dispatched.map(worker=>worker.provider||'codex'))];
       const routeProvider=routeProviders?.length===1?routeProviders[0]:profile?.provider||'codex';
-      row.turn={version:1,id:turn.id,profile:input.profile,accountName:routeNames?routeNames.join(' · ')||'Local checks':profile?.name||'Selected account',provider:routeProvider,status:'waiting',stage:'Preparing approved context',output:'buffered',continuity:'reconstructed',model:'Provider default'};
+      row.turn={version:1,id:turn.id,startedAt:Date.now(),steerable:turn.steerable,profile:input.profile,accountName:routeNames?routeNames.join(' · ')||'Local checks':profile?.name||'Selected account',provider:routeProvider,status:'waiting',stage:'Preparing approved context',output:'buffered',continuity:'reconstructed',model:'Provider default'};
       const options={signal:turn.controller.signal,onProgress:event=>{
         if(event.repair&&pending&&!turn.cancelled){
           const {checkpoint,...receipt}=event.repair;
@@ -865,9 +882,10 @@ module.exports = function workspace(services) {
             browserBaseline=await expense.baseline(row,services,turn.controller.signal);
             if(browserBaseline.proof.passed)throw Error('All expense browser checks already pass. No request sent.');
           }
-          const result = await dispatch({ action: 'draft', traceId:input.requestId, repository: row.project, goal, selection: auto?.proposed?.selection||row.selection,
+          const result = await dispatch({ action: 'draft', traceId:input.requestId, repository: row.project, goal,steerable:turn.steerable,model:input.model,effort:input.effort, selection: auto?.proposed?.selection||row.selection,
             profile,recipient,partner,lead,recipe,repair:input.mode==='repair'||!!recipe||!!auto?.agent,workers:auto?.graph?.workers,agentTask:auto?.agent||auto?.graph?row.id:undefined,excluded:row.contextExcluded,executionGrant:auto?.proposed?.grant||row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template });
           if(turn.cancelled)throw new Error('Request interrupted');
+          if(!profiles()[input.profile]&&recipient||recipient&&recipientFor(input.profile,profiles()[input.profile]).generation!==recipient.generation)throw Error('Account changed. Discarding the response.');
           if(expense&&result.plan){
             Object.assign(result,await expense.verify(row,services,browserBaseline,result.plan,turn.controller.signal));
             if(turn.cancelled)throw Error('Verification cancelled.');

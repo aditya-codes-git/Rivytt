@@ -1318,6 +1318,7 @@
       "revision":{"type":"integer","minimum":0}
     }
   },
+  "steer": {"type":"object","additionalProperties":false,"required":["version","id","action","text","turnId","requestId"],"properties":{"version":{"const":1},"action":{"const":"steer"},"id":{"type":"string","minLength":1,"maxLength":128},"requestId":{"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"turnId":{"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"text":{"type":"string","minLength":1,"maxLength":512}}},
   "goal-submit": {
     "type": "object",
     "additionalProperties": false,
@@ -1341,6 +1342,9 @@
         "const": "goal-submit"
       },
       "deliver": { "const": true },
+      "policy": {"enum":["ask","auto","trusted"]},
+      "model": {"type":"string","pattern":"^[\\w.-]{1,100}$"},
+      "effort": {"enum":["none","minimal","low","medium","high","xhigh"]},
       "requestId": {
         "type": "string",
         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"

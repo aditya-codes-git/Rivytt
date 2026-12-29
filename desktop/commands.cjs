@@ -22,7 +22,7 @@ function validateCommand(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Invalid workspace command');
   const schema = Object.hasOwn(schemas, input.action) ? schemas[input.action] : undefined;
   if (!schema) return input;
-  if (schema && (input.action.startsWith('term-')||input.action.startsWith('check-')||['dev','github','delivery-decision','finish-delivery','reset-thread','fork','queue','local-draft','review-draft'].includes(input.action)) && input.version !== 1) throw Error('Invalid check version');
+  if (schema && (input.action.startsWith('term-')||input.action.startsWith('check-')||['dev','github','delivery-decision','finish-delivery','steer','reset-thread','fork','queue','local-draft','review-draft'].includes(input.action)) && input.version !== 1) throw Error('Invalid check version');
   const legacy = input.version === undefined;
   if(legacy&&input.action.startsWith('goal-'))throw Error('Missing goal command version');
   // Preserve the original validation order for callers predating context command schemas.

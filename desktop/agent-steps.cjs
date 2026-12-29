@@ -11,12 +11,34 @@ function journal(db){
    task TEXT NOT NULL, goal TEXT NOT NULL,n INTEGER NOT NULL,account TEXT NOT NULL,
    input TEXT NOT NULL,started INTEGER NOT NULL,finished INTEGER,outcome TEXT,
    PRIMARY KEY(task,goal,n)) STRICT`);
+ // A correction is tied to one reserved goal. Never replay it as a new turn.
+ db.exec(`CREATE TABLE IF NOT EXISTS agent_corrections_v1(
+   task TEXT NOT NULL,goal TEXT NOT NULL,revision INTEGER NOT NULL,request TEXT NOT NULL,
+   instruction TEXT NOT NULL,PRIMARY KEY(task,goal,revision),UNIQUE(task,goal,request)) STRICT`);
+ const corrections=db.prepare('SELECT request,instruction FROM agent_corrections_v1 WHERE task=? AND goal=? ORDER BY revision');
+ const sealed=new Set();
  const workers=db.prepare("SELECT n,CASE WHEN n>4 THEN 'repair-worker' ELSE 'worker' END AS kind,input,started,finished,outcome FROM worker_leases_v1 WHERE task=? AND goal=? ORDER BY n");
  const find=db.prepare("SELECT state FROM goals_v1 WHERE task=? AND id=?");
  const list=db.prepare("SELECT n,kind,input,started,finished,outcome FROM agent_steps_v1 WHERE task=? AND goal=? ORDER BY n");
  return (task,goal,step)=>{
    if(!step)return list.all(task,goal).concat(workers.all(task,goal)).map(r=>({...r,outcome:r.outcome?JSON.parse(r.outcome):{status:'unconfirmed'}}));
    const {n,kind,input,outcome}=step;
+   if(kind==='checkpoint'||kind==='steer'){
+     const key=JSON.stringify([task,goal]);
+     const rows=corrections.all(task,goal);
+     if(find.get(task,goal)?.state!=='reserved')throw Error('Goal no longer active.');
+     if(kind==='checkpoint'){
+       if(step.seal&&step.revision===rows.length)sealed.add(key);
+       return {checkpoint:true,instructions:rows.map(row=>row.instruction)};
+     }
+     const prior=rows.find(row=>row.request===step.request);
+     if(prior)return prior.instruction===step.instruction;
+     const receipts=list.all(task,goal);
+     if(sealed.has(key)||!receipts.length||rows.length>=2||Date.now()-receipts[0].started>=deadlineMs||
+        receipts.filter(row=>row.kind==='provider').length>=limits.provider)return false;
+     db.prepare('INSERT INTO agent_corrections_v1 VALUES(?,?,?,?,?)').run(task,goal,rows.length+1,step.request,step.instruction);
+     return true;
+   }
    if(kind==='worker'||kind==='repair-worker'){
      const repair=kind==='repair-worker';
      const {account}=step;

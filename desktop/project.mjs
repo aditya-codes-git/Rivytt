@@ -17,7 +17,7 @@ export function inspectProject(path) {
     catch(error){if(error.code==='FOLDER_SNAPSHOT_LIMIT')return browse();throw error;}
   }
   else repo=projectRepository(path);
-  const checks = [...repo.files.keys()].filter(file => runtimeFor(file)||/(?:\.(?:test|spec)\.[cm]?js$|(?:^|\/)(?:check|test)[^/]*\.[cm]?js$)/i.test(file));
+  const checks = [...repo.files.keys()].filter(file => runtimeFor(file)||/(?:\.(?:test|spec)\.[cm]?js$|(?:^|\/)(?:checks?|tests?)(?:[._-][^/]*)?\.[cm]?js$)/i.test(file));
   const files = [...repo.files.keys()].filter(file => !checks.includes(file)).slice(0, 2000);
   return { root: repo.root, base: repo.base, branch: repo.branch, dirty: repo.dirty, kind: repo.kind, git: repo.git, unborn: repo.unborn,
     files, checks: checks.slice(0, 80), omitted: repo.overview.omitted,

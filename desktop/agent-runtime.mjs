@@ -82,9 +82,18 @@ function sourceTools(context) {
 
 // The caller owns the check, private compilation and acceptance policy. A proposal
 // cannot mark itself verified. Only a local evaluation can finish a turn sequence.
-export async function runAgent({context, tool, guard, signal, ask, progress, evaluate, observation}) {
+export async function runAgent({context, tool, guard, signal, ask, progress, evaluate, observation, checkpoint}) {
   const sources = sourceTools(context);
-  let feedback = {observation};
+  let feedback = {observation}, instructions=[];
+  async function update(seal=false){
+    if(!checkpoint)return false;
+    const next=(await checkpoint({kind:'checkpoint',revision:instructions.length,seal}))?.instructions;
+    if(!next||next.length===instructions.length)return false;
+    instructions=next;
+    progress('Updated goal from chat',turnNumber);
+    return true;
+  }
+  let turnNumber=0;
   const validate = () => { signal.throwIfAborted(); guard(); };
   // Recheck after Core acknowledges the reservation, before any disclosure or effect.
   const run = (kind,input,execute,summary) => tool(kind,input,() => {
@@ -93,8 +102,11 @@ export async function runAgent({context, tool, guard, signal, ask, progress, eva
   },summary);
   for (let turn = 1; turn <= steps.limits.provider; turn++) {
     validate();
+    await update();
+    turnNumber=turn;
     const remaining = steps.limits.provider - turn;
     const request = {...context, ...sources.packet(remaining), repair:{...context.repair, ...feedback}};
+    if(instructions.length)request.request=context.request+'\nAdditional requirements in order (same files and permissions):\n'+instructions.join('\n');
     progress('Request '+turn+' of '+steps.limits.provider, turn);
     const decision = await run('provider', request, async () => parseAction(await ask(request,signal)),
       value => ({action:value.action}));
@@ -106,12 +118,20 @@ export async function runAgent({context, tool, guard, signal, ask, progress, eva
         ' · '+count+' '+(count === 1 ? 'file' : 'files'),turn);
       continue;
     }
+    if(await update()){
+      feedback={observation,revision:'Discarded superseded proposal. Apply the latest requirements.'};
+      continue;
+    }
     for (const edit of decision.proposal.tasks[0]?.edits ?? []) {
       if (!sources.canEdit(edit?.path)) throw Error('Edit requires a supplied, approved source file.');
     }
     const result = await evaluate(decision.proposal,run);
     validate();
-    if (result.done) return result.value;
+    if(result.done){
+      if(!await update(true))return result.value;
+      feedback={observation,revision:'Requirements changed during verification. Re-evaluate your proposal.'};
+      continue;
+    }
     if (decision.action === 'clarify') throw Error('Scope review required.');
     feedback = result.feedback;
   }
