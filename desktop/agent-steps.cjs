@@ -16,7 +16,7 @@ function journal(db){
    task TEXT NOT NULL,goal TEXT NOT NULL,revision INTEGER NOT NULL,request TEXT NOT NULL,
    instruction TEXT NOT NULL,PRIMARY KEY(task,goal,revision),UNIQUE(task,goal,request)) STRICT`);
  const corrections=db.prepare('SELECT request,instruction FROM agent_corrections_v1 WHERE task=? AND goal=? ORDER BY revision');
- const sealed=new Set();
+ db.exec('CREATE TEMP TABLE sealed_goals(task TEXT,goal TEXT,PRIMARY KEY(task,goal))');
  const workers=db.prepare("SELECT n,CASE WHEN n>4 THEN 'repair-worker' ELSE 'worker' END AS kind,input,started,finished,outcome FROM worker_leases_v1 WHERE task=? AND goal=? ORDER BY n");
  const find=db.prepare("SELECT state FROM goals_v1 WHERE task=? AND id=?");
  const list=db.prepare("SELECT n,kind,input,started,finished,outcome FROM agent_steps_v1 WHERE task=? AND goal=? ORDER BY n");
@@ -24,17 +24,19 @@ function journal(db){
    if(!step)return list.all(task,goal).concat(workers.all(task,goal)).map(r=>({...r,outcome:r.outcome?JSON.parse(r.outcome):{status:'unconfirmed'}}));
    const {n,kind,input,outcome}=step;
    if(kind==='checkpoint'||kind==='steer'){
-     const key=JSON.stringify([task,goal]);
+     const sealed=db.prepare('SELECT 1 FROM sealed_goals WHERE task=? AND goal=?');
      const rows=corrections.all(task,goal);
      if(find.get(task,goal)?.state!=='reserved')throw Error('Goal no longer active.');
      if(kind==='checkpoint'){
-       if(step.seal&&step.revision===rows.length)sealed.add(key);
+       if(step.seal&&step.revision===rows.length)db.prepare('INSERT OR IGNORE INTO sealed_goals VALUES(?,?)').run(task,goal);
        return {checkpoint:true,instructions:rows.map(row=>row.instruction)};
      }
+     if(typeof step.instruction!=='string'||!step.instruction.trim()||step.instruction.length>512||
+        !/^[0-9a-f-]{36}$/.test(step.request))throw Error('Malformed repair correction.');
      const prior=rows.find(row=>row.request===step.request);
      if(prior)return prior.instruction===step.instruction;
      const receipts=list.all(task,goal);
-     if(sealed.has(key)||!receipts.length||rows.length>=2||Date.now()-receipts[0].started>=deadlineMs||
+     if(sealed.get(task,goal)||!receipts.length||rows.length>=2||Date.now()-receipts[0].started>=deadlineMs||
         receipts.filter(row=>row.kind==='provider').length>=limits.provider)return false;
      db.prepare('INSERT INTO agent_corrections_v1 VALUES(?,?,?,?,?)').run(task,goal,rows.length+1,step.request,step.instruction);
      return true;

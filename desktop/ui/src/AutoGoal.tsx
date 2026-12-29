@@ -67,13 +67,13 @@ export function ProjectPermission({id,refresh,disabled}:{id:string;refresh:numbe
  }
  const preset=permission&&permission.expires>Date.now()?permission:null;
  return <section className="project-permission" aria-label="Project permissions">
-   <p role="status">{!ready?'Reading permissions…':preset?'Scoped discussion preset':'Ask every time'}</p>
+   <p role="status">{!ready?'Reading permissions…':preset?'Saved '+preset.intent+' scope':'No saved permission'}</p>
    {preset&&<>
      <p>{preset.recipient} · {preset.remaining} requests left · expires {new Date(preset.expires).toLocaleTimeString()}</p>
      <p>{preset.paths===null?'Older preset. Reapprove to show its current source scope.':preset.paths.length?preset.paths.join(', '):'No project source files'}</p>
      <button type="button" disabled={busy||disabled} onClick={()=>void revoke()}>Revoke project preset</button>
    </>}
-   <p>Save a discussion preset when you approve a request. Account or scope changes require approval. Repairs and publishing have separate approvals.</p>
+   <p>Trusted scope remembers the listed sources for this account. Changed scope and external actions need permission.</p>
    {error&&<p role="alert">{error}</p>}
  </section>;
 }

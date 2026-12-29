@@ -6,7 +6,10 @@ for(const name of ['CODEX_HOME','OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KE
 let input='';for await(const chunk of process.stdin)input+=chunk;
 const count=(existsSync(state)?Number(readFileSync(state,'utf8')):0)+1;writeFileSync(state,String(count));
 console.log(JSON.stringify({event:'init',init:{permission_mode:'strict'}}));
-if(process.argv.includes('--delivery')){
+if(process.argv.includes('--phase1')){
+ const answer=input.includes('agent.protocol')?await (await import('./phase1-fixture.mjs')).peer(input,state+'.count'):{answer:'56 cents'};
+ console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify(answer)}}));
+}else if(process.argv.includes('--delivery')){
  if(!input.includes('personal expense tracker from scratch'))throw Error('Unexpected prompt');
  const response=readFileSync(process.argv[process.argv.indexOf('--delivery')+1],'utf8');
  console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response}}));

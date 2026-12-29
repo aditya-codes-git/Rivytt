@@ -785,6 +785,10 @@ module.exports = function workspace(services) {
       const routeProvider=routeProviders?.length===1?routeProviders[0]:profile?.provider||'codex';
       row.turn={version:1,id:turn.id,startedAt:Date.now(),steerable:turn.steerable,profile:input.profile,accountName:routeNames?routeNames.join(' · ')||'Local checks':profile?.name||'Selected account',provider:routeProvider,status:'waiting',stage:'Preparing approved context',output:'buffered',continuity:'reconstructed',model:'Provider default'};
       const options={signal:turn.controller.signal,onProgress:event=>{
+        if(turns.get(row.id)!==turn||turn.cancelled)return;
+        if(recipient&&(!profiles()[input.profile]||recipientFor(input.profile,profiles()[input.profile]).generation!==recipient.generation)){
+          turn.cancelled=true;turn.controller.abort();services.retireContext?.(row.id);return;
+        }
         if(event.repair&&pending&&!turn.cancelled){
           const {checkpoint,...receipt}=event.repair;
           if(lead&&checkpoint&&row.turn.id===turn.id)row.leadCheckpoint=checkpoint;
@@ -800,6 +804,7 @@ module.exports = function workspace(services) {
           }
           if(receipt.internal){conversations.save();return;}
           pending.repair??=[];pending.repair.push(receipt);
+          if(event.repair.stage.startsWith('Request 3 of')){turn.steerable=false;row.turn.steerable=false;}
           row.turn.stage=event.repair.stage;conversations.save();notify(row.id);return;
         }
         if(turn.cancelled||turns.get(row.id)!==turn)return;
@@ -885,7 +890,7 @@ module.exports = function workspace(services) {
           const result = await dispatch({ action: 'draft', traceId:input.requestId, repository: row.project, goal,steerable:turn.steerable,model:input.model,effort:input.effort, selection: auto?.proposed?.selection||row.selection,
             profile,recipient,partner,lead,recipe,repair:input.mode==='repair'||!!recipe||!!auto?.agent,workers:auto?.graph?.workers,agentTask:auto?.agent||auto?.graph?row.id:undefined,excluded:row.contextExcluded,executionGrant:auto?.proposed?.grant||row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template });
           if(turn.cancelled)throw new Error('Request interrupted');
-          if(!profiles()[input.profile]&&recipient||recipient&&recipientFor(input.profile,profiles()[input.profile]).generation!==recipient.generation)throw Error('Account changed. Discarding the response.');
+          if(recipient&&(!profiles()[input.profile]||recipientFor(input.profile,profiles()[input.profile]).generation!==recipient.generation))throw Error('Account changed. Discarding the response.');
           if(expense&&result.plan){
             Object.assign(result,await expense.verify(row,services,browserBaseline,result.plan,turn.controller.signal));
             if(turn.cancelled)throw Error('Verification cancelled.');

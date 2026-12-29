@@ -113,3 +113,39 @@ test('hidden names, frozen checks and credentials cannot enter an agent request'
     assert.equal(job.calls.length,0);
   }
 });
+
+test('steering supersedes the in-flight candidate without refreshing its allowance',async()=>{
+ let corrections=[],evaluated=0;
+ const job=setup([lookup('read','quota.js'),fix,fix],{
+  checkpoint:async()=>({instructions:corrections}),
+  progress(stage){if(stage==='Request 2 of 3')corrections=['Preserve the original units.'];},
+  evaluate:async()=>({done:true,value:++evaluated}),
+ });
+ assert.equal(await job.execute(),1);
+ assert.equal(job.calls.length,3);
+ assert.match(job.calls.at(-1).request,/Preserve the original units/);
+ assert.equal(job.calls.at(-1).agent.remaining,0);
+});
+test('Core rejects stale corrections after sealing and on restart',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'rv-revision-'));
+ let db=ledger(dir);
+ try{
+   db.apply({op:'goal-reserve',task:'a',id:'g',digest:'a',summary:{},decision:'once'});
+   const step={n:1,kind:'inspect',input:'a'.repeat(64)};
+   db.agentStep('a','g',step);
+   const steer={op:'agent-steer',task:'a',id:'g',request:'a'.repeat(36),instruction:'Round once.'};
+   assert.equal(db.apply(steer),true);
+   assert.equal(db.apply(steer),true);
+   assert.equal(db.apply({...steer,instruction:'Different.'}),false);
+   const current=db.agentStep('a','g',{kind:'checkpoint',revision:1,seal:true});
+   assert.deepEqual(current.instructions,['Round once.']);
+   assert.equal(db.apply({...steer,request:'b'.repeat(36)}),false);
+   db.close();db=ledger(dir);
+   assert.throws(()=>db.apply(steer),/active/);
+ }finally{db.close();}
+});
+test('a one-call budget cannot silently fund a second turn',async()=>{
+ const job=setup([lookup('read','quota.js'),fix],{providerLimit:1});
+ await assert.rejects(job.execute(),/No calls left/);
+ assert.equal(job.calls.length,1);
+});

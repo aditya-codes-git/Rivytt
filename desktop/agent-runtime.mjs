@@ -82,13 +82,16 @@ function sourceTools(context) {
 
 // The caller owns the check, private compilation and acceptance policy. A proposal
 // cannot mark itself verified. Only a local evaluation can finish a turn sequence.
-export async function runAgent({context, tool, guard, signal, ask, progress, evaluate, observation, checkpoint}) {
+export async function runAgent({context, tool, guard, signal, ask, progress, evaluate, observation, checkpoint, providerLimit=steps.limits.provider}) {
+  if(!Number.isInteger(providerLimit)||providerLimit<1||providerLimit>steps.limits.provider)throw Error('Invalid provider budget.');
   const sources = sourceTools(context);
   let feedback = {observation}, instructions=[];
   async function update(seal=false){
     if(!checkpoint)return false;
     const next=(await checkpoint({kind:'checkpoint',revision:instructions.length,seal}))?.instructions;
-    if(!next||next.length===instructions.length)return false;
+    if(!Array.isArray(next)||next.length<instructions.length||next.length>2||
+       next.some(value=>typeof value!=='string'||!safeText(value)||value.length>512))throw Error('Invalid goal checkpoint.');
+    if(next.length===instructions.length)return false;
     instructions=next;
     progress('Updated goal from chat',turnNumber);
     return true;
@@ -100,14 +103,14 @@ export async function runAgent({context, tool, guard, signal, ask, progress, eva
     validate();
     return execute();
   },summary);
-  for (let turn = 1; turn <= steps.limits.provider; turn++) {
+  for (let turn = 1; turn <= providerLimit; turn++) {
     validate();
     await update();
     turnNumber=turn;
-    const remaining = steps.limits.provider - turn;
+    const remaining = providerLimit - turn;
     const request = {...context, ...sources.packet(remaining), repair:{...context.repair, ...feedback}};
     if(instructions.length)request.request=context.request+'\nAdditional requirements in order (same files and permissions):\n'+instructions.join('\n');
-    progress('Request '+turn+' of '+steps.limits.provider, turn);
+    progress('Request '+turn+' of '+providerLimit, turn);
     const decision = await run('provider', request, async () => parseAction(await ask(request,signal)),
       value => ({action:value.action}));
     validate();

@@ -40,6 +40,11 @@ const AdvancedWorkspace=React.lazy(()=>import('./AdvancedWorkspace').then(m=>({d
 const TaskTerminal=React.lazy(()=>import('./TaskTerminal').then(m=>({default:m.TaskTerminal})));
 const turnCall = <T,>(command:TurnCommand) => api.workspace(command) as Promise<T>;
 const contextCall = <T,>(command:ContextCommand) => api.workspace(command) as Promise<T>;
+function TurnElapsed({start}:{start:number}){
+  const [now,setNow]=useState(Date.now);
+  useEffect(()=>{const tick=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(tick);},[]);
+  return <small aria-live="off">{Math.max(0,Math.floor((now-start)/1000))}s</small>;
+}
 const call = <T,>(action:string, data:Record<string,unknown> = {}) => api.workspace({action,...data}) as Promise<T>;
 const label = (value?:string) => (value || 'Waiting').replaceAll('_',' ').replace(/^./, letter => letter.toUpperCase());
 const emptySelection:Selection = {readPaths:[],writePaths:[],checks:[],newPaths:[]};
@@ -75,6 +80,9 @@ function App() {
   const [autoTask,setAutoTask]=useState('home'),[goalRefresh,setGoalRefresh]=useState(0);
   const auto=autoTask===(conversation?.id??'home')&&!conversation?.importedScheduler&&!conversation?.standalone;
   const [pinVersion,refreshPin]=useState(0);
+  const [policy,setPolicy]=useState<'ask'|'auto'|'trusted'>('auto');
+  const steering=useRef(false);
+  const canSteer=conversation?.busy&&conversation.turn?.status==='waiting'&&conversation.turn.steerable;
   const autoPin=auto?(conversation?localStorage.getItem('rivytt-account:'+conversation.id)||'':profile):'';
   const [dictating,setDictating]=useState(false);
   const [verifiedRepair,setVerifiedRepair]=useState<{task:string;id:string}|null>(null);
@@ -156,9 +164,9 @@ function App() {
   const [capabilities,setCapabilities]=useState<ProviderCapabilities|null>(null),[model,setModel]=useState(''),[effort,setEffort]=useState<SendCommand['effort']|''>('');
   const [connected,setConnected]=useState(localStorage.getItem('rivytt-connected')!=='off');
   useEffect(()=>{setModel('');setEffort('');setCapabilities(null);},[profile]);
-  useEffect(()=>{if(auto||mode!=='ask'||!connected||!profile||conversation?.importedScheduler||loading||conversation?.busy)return;let stopped=false;
+  useEffect(()=>{if((auto?profile!==autoPin:mode!=='ask')||!connected||!profile||conversation?.importedScheduler||loading||conversation?.busy)return;let stopped=false;
     void turnCall<ProviderCapabilities>({version:1,action:'provider-capabilities',id:conversation?.id,profile,requestId:crypto.randomUUID()}).then(value=>{if(!stopped)setCapabilities(value);},()=>{if(!stopped)setCapabilities({version:1,transport:'unknown',continuity:'reconstructed',versionLabel:'unknown',models:[],reason:'Connection unavailable'});});
-    return()=>{stopped=true;};},[auto,mode,connected,profile,conversation?.id,Boolean(loading),conversation?.busy]);
+    return()=>{stopped=true;};},[auto,autoPin,mode,connected,profile,conversation?.id,Boolean(loading),conversation?.busy]);
   const [sidebarCollapsed,setSidebarCollapsed] = useState(localStorage.getItem('rivytt-sidebar-collapsed')==='true');
   const [sidebarView,setSidebarView]=useState<'projects'|'source'>('projects'),[sourceWorking,setSourceWorking]=useState(false);
   useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem('rivytt-theme',theme);void api.windowTheme(theme).catch(error=>setNotice(cleanError(error)));},[theme]);
@@ -399,6 +407,16 @@ function App() {
   }
   async function send(withoutFiles=false,correction?:{id:string;text:string}){
     const body=correction?.text??text;
+    if(canSteer&&conversation?.turn&&body.trim()&&!correction){
+      if(steering.current)return;
+      steering.current=true;
+      try{
+        const next=await call<Conversation>('steer',{version:1,id:conversation.id,turnId:conversation.turn.id,requestId:crypto.randomUUID(),text:body});
+        if(selected.current===next.id){setConversation(next);setText(v=>v===body?'':v);}
+      }catch(error){setNotice(cleanError(error));}
+      finally{steering.current=false;}
+      return;
+    }
     if(dictating||!body.trim()||sending.current||loading||conversation?.busy)return;
     if(!conversation){setNotice('');setProjectPicker('send');return;}
     if(auto&&!correction){
@@ -409,7 +427,7 @@ function App() {
       try{
         await job('Reviewing goal…',async()=>{
           await painted;
-          const result=await goalCall<Submission>({action:'goal-submit',version:1,deliver:true,id,text:body,requestId,...(autoPin&&{pin:autoPin})});
+          const result=await goalCall<Submission>({action:'goal-submit',version:1,deliver:true,policy,id,text:body,requestId,...(autoPin&&autoPin===profile&&model&&connected?{model,effort:effort||undefined}:{}),...(autoPin&&{pin:autoPin})});
           record('response-received');
           if(result.conversation)acknowledgePrompt(result.conversation);
           if(selected.current!==id)return;
@@ -749,7 +767,7 @@ function App() {
           <p style={{whiteSpace:'pre-line',overflowWrap:'anywhere'}}>{decision.details}</p>
           <div className="actions">
             <Button className="primary" onClick={()=>void answerDecision('once')}>Allow once</Button>
-            {decision.remember&&<Button onClick={()=>void answerDecision('remember')}>Allow 5 questions for 1 hour</Button>}
+            {decision.remember&&<Button onClick={()=>void answerDecision('remember')}>Remember scope (5 uses or 1 hour)</Button>}
             <Button onClick={()=>void answerDecision('cancel')}>Cancel</Button>
           </div>
         </section>}
@@ -780,7 +798,7 @@ function App() {
             </div></>}
           </div>}
         </section>}
-        {!decision&&(!delivery||delivery.state!=='running'&&conversation?.busy)&&(loading||sendState||conversation?.busy)&&<div className="working-note" role="status"><span className="activity-marker"/>{conversation?.busy?conversation.turn?.stage||loading:sendState||loading}</div>}
+        {!decision&&(!delivery||delivery.state!=='running'&&conversation?.busy)&&(loading||sendState||conversation?.busy)&&<div className="working-note" role="status"><span className="activity-marker"/>{conversation?.busy?conversation.turn?.stage||loading:sendState||loading} {conversation?.turn?.startedAt&&conversation.busy&&<TurnElapsed start={conversation.turn.startedAt}/>}</div>}
       </div>
       <section className="center-detail" id="main-panel-Changes" role="tabpanel" aria-labelledby="main-tab-Changes" hidden={centerView!=='Changes'}>{changesPanel}</section>
       {conversation&&!conversation.importedScheduler&&
@@ -799,13 +817,14 @@ function App() {
       {activity&&centerView==='Chat'&&<Button className="new-activity" onClick={()=>{nearBottom.current=true;scroller.current?.scrollTo({top:scroller.current.scrollHeight});setActivity(false);}}>New activity</Button>}
       <form hidden={centerView!=='Chat'} className="composer-area" onSubmit={event=>{event.preventDefault();void send();}}>
         {!conversation&&<h1 className="prompt-title">What’s first up?</h1>}
-        {auto&&conversation&&(optionsVisible||text.trim())&&<AutoGoal key={conversation.id} id={conversation.id} text={text} pin={autoPin} refresh={goalRefresh+pinVersion} disabled={working} showDetails={optionsVisible} notify={setNotice}/>}
+        {!working&&!canSteer&&auto&&conversation&&(optionsVisible||text.trim())&&<AutoGoal key={conversation.id} id={conversation.id} text={text} pin={autoPin} refresh={goalRefresh+pinVersion} disabled={working} showDetails={optionsVisible} notify={setNotice}/>}
         <div className="composer-shell">
           {conversation?.leadResume&&!conversation.hasRun&&!working&&<button type="button" className="mode-hint" disabled={!!text&&text!==conversation.leadResume.goal} onClick={()=>{if(conversation.leadResume!.auto){setAutoTask(conversation.id);localStorage.setItem('rivytt-auto:'+conversation.id,'on');}else setMode('split');setText(conversation.leadResume!.goal);document.getElementById('composer')?.focus()}}>{conversation.leadResume.auto?(conversation.plan?'Revise goal':'Resume goal'):'Resume split'} · {conversation.leadResume.verified}/{conversation.leadResume.total} verified</button>}
           {!auto&&hint&&hint.id!==mode&&!working&&<button className="mode-hint" type="button" onClick={()=>chooseMode(hint.id)}>Try {hint.name}</button>}
           {mode==='split'&&<div className="small"><label>Second worker <select value={partner} disabled={working} onChange={event=>setPartner(event.target.value)}><option value="">Same account · serial</option>{profiles.filter(p=>p.id!==profile).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label> One change per line. Use “After 1:” for a dependency.</div>}
+          {auto&&<span className="sr-only" id="policy-help">Ask confirms each goal. Approve for me handles routine steps. Trusted remembers exact approved sources for five uses or one hour.</span>}
           <label className="sr-only" htmlFor="composer">Message Rivytt</label>
-          <textarea id="composer" value={text} onChange={event=>setText(event.target.value)} placeholder={conversation?'Message Rivytt…':'Ask anything, or choose a project to start building'} maxLength={4096} disabled={working} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();void send();}}}/>
+          <textarea id="composer" value={text} onChange={event=>setText(event.target.value)} placeholder={canSteer?'Refine this repair at the next checkpoint':conversation?'Message Rivytt…':'Ask anything, or choose a project to start building'} maxLength={canSteer?512:4096} disabled={working&&!canSteer} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();void send();}}}/>
           <div className="composer-toolbar">
             {localTask?<Button icon="plus" className="icon-only" aria-label="Choose project context" disabled={working} onClick={()=>openPanel('Context')}/>:
               <Flyout label="Add" trigger={<Icon name="plus" size={16}/>} disabled={working}>
@@ -814,7 +833,7 @@ function App() {
                 <Button icon="settings" onClick={()=>void dictate('settings')}>Voice setup</Button>
               </Flyout>}
             <AccountPicker profiles={profiles} automatic={auto} value={auto?autoPin:profile} disabled={working} onManage={()=>setModal('accounts')}
-              models={!auto&&mode==='ask'&&connected?capabilities?.models:undefined} model={model} effort={effort} onModel={value=>{setModel(value);setEffort('');}} onEffort={value=>setEffort(value as SendCommand['effort'])}
+              models={(auto?autoPin===profile:mode==='ask')&&connected?capabilities?.models:undefined} model={model} effort={effort} onModel={value=>{setModel(value);setEffort('');}} onEffort={value=>setEffort(value as SendCommand['effort'])}
               onChange={id=>{
                 if(conversation){
                   if(id)localStorage.setItem('rivytt-account:'+conversation.id,id);
@@ -824,6 +843,10 @@ function App() {
                 if(profile!==id){setCapabilities(null);setModel('');setEffort('');setProfile(id);}
               }}/>
             <span className="tool-spacer"/>
+            {auto&&<select className="task-options" aria-label="Approval policy" disabled={working} value={policy} onChange={event=>setPolicy(event.target.value as typeof policy)} aria-describedby="policy-help"
+              title="Ask before each goal. Approve for me runs within existing permissions. Trusted remembers an exact approved scope for up to five uses or one hour.">
+              <option value="ask">Ask</option><option value="auto">Approve for me</option><option value="trusted">Trusted scope</option>
+            </select>}
             {auto&&conversation&&<button type="button" className="task-options" aria-expanded={optionsVisible} disabled={working} onClick={()=>setOptionsTask(optionsVisible?'':conversation.id)}>{optionsVisible?'Hide options':'Auto options'}</button>}
             {!conversation?.standalone&&<div className="task-options-controls" hidden={!!conversation&&!optionsVisible}>
               <Icon name="shield" size={15}/><label className="sr-only" htmlFor="mode">Request mode</label>
@@ -838,6 +861,7 @@ function App() {
             <button type="button" className="voice-open" aria-label="Dictate request" title="Dictate request" disabled={working||dictating} onClick={()=>void dictate('open')}>
               <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg>
             </button>
+            {canSteer&&text.trim()&&<Button className="primary" onClick={()=>void send()}>Queue correction</Button>}
             {delivery?.state!=='running'&&conversation?.busy&&conversation.turn?<Button className="stop-turn" icon="stop" disabled={conversation.turn.status==='stopping'} onClick={()=>void interrupt()}>{conversation.turn.status==='stopping'?'Stopping…':'Stop response'}</Button>:
               <button className="send-button" type="submit" title="Send message" disabled={working||dictating||!text.trim()||Boolean(conversation?.importedScheduler&&run?.localOnly)} aria-label="Send message"><Icon name="send"/></button>}
           </div>

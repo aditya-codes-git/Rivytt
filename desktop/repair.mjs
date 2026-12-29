@@ -49,7 +49,7 @@ export async function repair({message,repo,scope,context,ask,progress,signal,rec
   }
   const runtime=await diagnose(signal,runtimeFor(check));
   function record(stage,details={}){
-    const left=agentSteps.limits.provider-requests;
+    const left=(message.providerLimit??agentSteps.limits.provider)-requests;
     const event={stage:agent?stage+' · '+left+(left===1?' call':' calls')+' left · '+Math.max(0,Math.ceil(210-(performance.now()-startedAt)/1000))+'s left':stage,at:Date.now(),requests,elapsedMs:Math.round(performance.now()-startedAt),...details};events.push(event);progress(event);
   }
   let baselineCounts,baselineCases,observation;
@@ -133,7 +133,7 @@ export async function repair({message,repo,scope,context,ask,progress,signal,rec
   if(agent){
     return runAgent({
       context:{...context,matchingPaths:names,repair:{check,instruction:'Fix the failing test. A previous candidate, if present, failed.'}},
-      tool,signal,ask,observation,evaluate,checkpoint:message.steerable?recordStep:undefined,
+      tool,signal,ask,observation,evaluate,providerLimit:message.providerLimit,checkpoint:message.steerable?recordStep:undefined,
       guard:()=>{guard();validateExecutionContext(repository,selection,executionGrant,recipient);},
       progress:(stage,turn)=>{requests=turn;record(stage);},
     });

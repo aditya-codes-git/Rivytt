@@ -161,6 +161,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
       const repository=row.project,excluded=row.contextExcluded||[];
       if(!brief.reason&&brief.intent==='change'&&!row.leadCheckpoint?.auto&&row.leadCheckpoint)
         brief.reason='Resume the manual split before using Auto, or start a new task.';
+      if(input.model&&goal.flow)return {reason:'Visual repairs require provider defaults. Clear the model override.'};
       if(goal.flow&&!brief.reason){
         check();
         const summary={intent:brief.intent,account:brief.account,criterion:brief.criterion,checks:brief.checks,
@@ -276,12 +277,12 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           goal.ranges=ranges;
         }
       }
-      if(input.model&&(goal.graph||goal.flow))brief.reason='This workflow requires provider defaults. Clear the model override.';
+      if(input.model&&goal.graph)brief.reason='This workflow requires provider defaults. Clear the model override.';
       let decision='blocked';
       if(!brief.reason){
         check();
         const trusted=input.deliver&&input.policy==='trusted'&&!goal.graph&&!goal.expenses&&!goal.proposed?.prepare;
-        const canRemember=goal.mode==='ask'||trusted;
+        const canRemember=input.policy==='ask'?false:goal.mode==='ask'||trusted;
         if(trusted)scope=hash([scope,'trusted',goal.mode]);
         const rule=canRemember&&await call('goal-rule',{scope});
         goal.deliver=input.deliver===true&&brief.intent==='change';
@@ -296,7 +297,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
         const promptOnly=input.deliver&&!goal.ranges&&!goal.graph&&!goal.proposed&&!brief.paths.length&&!row.contextGrant&&(goal.mode==='ask'||!row.executionGrant);
         const scoped=input.deliver&&!goal.ranges&&!goal.graph&&!goal.proposed&&
           (goal.mode==='ask'?!!row.contextGrant:!!row.executionGrant);
-        decision=input.policy!=='ask'&&(promptOnly||scoped)?'once':goal.expenses?(await prompt('Allow change with '+goal.account+'?',details)?'once':'cancel'):
+        decision=input.policy!=='ask'&&(promptOnly||scoped||goal.agent&&row.executionGrant&&hash(row.executionGrant)===hash(goal.proposed?.grant))?'once':goal.expenses?(await prompt('Allow change with '+goal.account+'?',details)?'once':'cancel'):
           goal.graph?(await prompt('Approve private assignments once?', [row.project,...goal.graph.lines].join('\n\n'))?'once':'cancel'):
           rule&&input.policy!=='ask'?'reuse':await allow('Allow '+goal.intent+' with '+goal.account+'?',details,canRemember);
         if(!canRemember&&decision==='remember')decision='once';

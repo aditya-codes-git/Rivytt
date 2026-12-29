@@ -133,6 +133,7 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,automat
         </div>}
         {!profiles.length&&<button type="button" onClick={manage}>Connect an account</button>}
         {automatic&&<button type="button" aria-pressed={!value} onClick={()=>chooseAccount('')}>Use automatic selection{!value&&check}</button>}
+        {selected&&!term&&!models.length&&<p role="status">{selected.provider==='antigravity'?'Provider default / buffered replies':'Provider default / model list unavailable'}</p>}
         {!accounts.length&&!matches.length&&!!profiles.length&&<p role="status">No matches</p>}
         {!!matches.length&&<div id="provider-model" role="group" aria-label="Models">
           {!term&&<button type="button" aria-pressed={!model} onClick={()=>chooseModel('')}>Provider default{!model&&check}</button>}

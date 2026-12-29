@@ -215,3 +215,17 @@ test('desktop Auto sends prompt only once and keeps new file disclosure in chat'
  await assert.rejects(f.cmd('delivery-decision',{nonce:decision.nonce,decision:'once'}),/expired/);
  assert.equal(f.calls.length,1);
 });
+
+test('Ask always waits for an inline decision and cancellation spends nothing',async t=>{
+ const f=setup(t);
+ const pending=f.cmd('goal-submit',{text:'Explain sorting',requestId:randomUUID(),policy:'ask',deliver:true});
+ let prompt;
+ for(let i=0;i<100&&!prompt;i++){
+   await new Promise(resolve=>setTimeout(resolve,10));
+   prompt=(await f.cmd('get')).decision;
+ }
+ assert.equal(prompt.remember,false);
+ await f.cmd('delivery-decision',{nonce:prompt.nonce,decision:'cancel'});
+ assert.match((await pending).reason,/Canceled/);
+ assert.equal(f.calls.length,0);
+});
