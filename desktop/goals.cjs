@@ -32,6 +32,11 @@ function classify(raw){
 }
 
 const isRepair=text=>/\b(fix|repair|debug|correct|failing|broken)\b/i.test(text);
+function requestsFilteredCsv(text){
+  const [request,...requirements]=text.toLowerCase().trim().split(/[.!]\s+|[.!]$/).filter(Boolean);
+  return /^(?:please )?(?:add|implement|create) (?:an? )?(?:(?:filtered )?csv export(?: (?:to|for) (?:this|the) (?:app|tracker))?|export csv button for (?:the )?(?:currently )?filtered expenses)$/.test(request)&&
+    requirements.every(line=>/^(?:include date, category, and amount|keep (?:all )?existing data and behavio[u]?r|verify that the export respects the active filters)$/.test(line));
+}
 function resolveGoal(row,input,profiles,recipientFor){
   const expenses=/\bexpenses?\b/i.test(input.text)&&/\b(minimum|filter|at least)\b/i.test(input.text);
   const classifyText=expenses?input.text.replace(/\b(?:don't|don’t|do not) change my original files[.!]?\s*$/i,''):input.text;
@@ -52,11 +57,10 @@ function resolveGoal(row,input,profiles,recipientFor){
   const recipient=recipientFor(profile,profiles[profile]);
   if(grant&&(grant.recipient.id!==profile||grant.recipient.generation!==recipient.generation))
     return block('Account changed. Review the project context for this recipient.');
-  const csvRequest=input.text.trim().replace(/\. Include date, category, and amount\. Keep all existing data and behavior\. Verify that the export respects the active filters\.$/i,'.');
   const follow=edit&&input.deliver&&row.run&&row.delivery?.state==='complete'&&row.delivery.starter&&
     row.draft?.appContract?.kind==='ledger'&&row.draft.appContract.generation===recipient.generation&&
     row.draft.appContract.recipient===profile&&row.draft.checkedScope===row.contextRevision&&!row.contextExcluded?.length&&
-    !grant&&!row.contextGrant&&/^(?:please )?(?:add|implement|create) (?:an? )?(?:filtered )?csv export(?: (?:to|for) (?:this|the) (?:app|tracker))?[.!]?$/i.test(csvRequest);
+    !grant&&!row.contextGrant&&requestsFilteredCsv(input.text);
   if(edit&&(row.run&&!follow||row.pendingGoal))return block('Finish the current run or clarification in manual mode, or start a new task.');
   if(edit&&row.selection.allowDelete)return block('Clear deletion permission before using Auto.');
   if(edit&&grant&&(!row.selection.checks.length||!(row.selection.writePaths.length||row.selection.newPaths.length)))
