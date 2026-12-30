@@ -186,7 +186,7 @@ module.exports = function workspace(services) {
       if(!row.project||row.importedScheduler||!services.core)throw Error('Choose a local project task.');
       const {op}=input;
       const task=row.id;
-      if(['view','preview','disable','revoke'].includes(op))
+      if(['view','preview','disable','revoke','draft'].includes(op))
         return services.core.goal({op:'automation-'+op,task,id:input.schedule,clock:input.clock,zone:input.zone});
       if(op==='stop'){
         if(typeof input.stop!=='boolean')throw Error('Invalid automation stop request.');
@@ -196,20 +196,21 @@ module.exports = function workspace(services) {
       }
       if(op!=='create'||!['daily','check'].includes(input.trigger)||!Number.isInteger(input.budget)||input.budget<1||input.budget>30)
         throw Error('Choose a trigger and a budget from 1 to 30 reports.');
-      const {reportTool}=await import('./automations.mjs');
+      const {reportTool,regressionTool}=await import('./automations.mjs');
+      const regression=input.source!==undefined||input.check!==undefined;
       const project=row.project,revision=row.contextRevision||0,excluded=[...(row.contextExcluded||[])];
-      const review=()=>operation({action:'repository-report-scope',repository:project,excluded});
+      const review=()=>operation({action:regression?'regression-scope':'repository-report-scope',repository:project,excluded,check:input.check,source:input.source});
       const binding=await review();
       const next=input.trigger==='daily'?await services.core.goal({op:'automation-preview',clock:input.clock,zone:input.zone}):null;
       const recurrence=next===null?'After an independent local check completes.':
         'Daily at '+input.clock+' · '+input.zone+'\nNext · '+new Date(next).toISOString();
-      if(!await services.confirm('Approve a local repository report?',project+'\n'+recurrence+'\n'+input.budget+
-         ' total reports. Read workspace metadata only. Zero model calls. No network, microphone or publishing.'))return null;
+      if(!await services.confirm(regression?'Approve scheduled private checks?':'Approve a local repository report?',project+'\n'+recurrence+'\n'+input.budget+
+         (regression?' runs. Save a local recovery copy of '+input.source+' and run '+input.check+' in offline Docker. Draft only. No project writes or model calls.':' total reports. Read workspace metadata only. Zero model calls. No network, microphone or publishing.')))return null;
       const current=await review();
       if(row.project!==project||(row.contextRevision||0)!==revision||current!==binding)
         throw Error('Project scope changed. Review again.');
       return services.core.goal({op:'automation-create',task,project,binding,excluded,trigger:input.trigger,
-        clock:input.clock,zone:input.zone,budget:input.budget,manifest:reportTool});
+        clock:input.clock,zone:input.zone,budget:input.budget,manifest:regression?regressionTool:reportTool});
     }
     const localStack=['goal-submit','goal-preview'].includes(action)&&row.project&&!row.importedScheduler&&
       /^(?:please )?(?:build|create) (?:an? )?expense tracker (?:using|with) react(?:,? express)? and sqlite[.!]?$/i.test(input.text.trim())&&

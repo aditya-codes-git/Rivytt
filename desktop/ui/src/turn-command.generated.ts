@@ -252,8 +252,10 @@ export type WorkspaceCommand = {
   "version": 1;
   "action": "automation";
   "id": string;
-  "op": "view" | "preview" | "create" | "disable" | "revoke" | "stop";
+  "op": "view" | "preview" | "create" | "disable" | "revoke" | "stop" | "draft";
   "trigger"?: "daily" | "check";
+  "source"?: string;
+  "check"?: string;
   "clock"?: string;
   "zone"?: string;
   "budget"?: number;

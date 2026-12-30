@@ -80,6 +80,12 @@ process.on('message', async message => {
     }else if(message.action==='check-review'||message.action==='check-run'){
       const {isolatedCheck}=await import('./isolated-check.mjs');
       result=await isolatedCheck(message,cancellation.signal);
+    }else if(message.action==='regression-scope'){
+      const {regressionScope}=await import('./regression.mjs');
+      result=regressionScope(message.repository,message.excluded,message.check,message.source);
+    }else if(message.action==='regression'){
+      const {regression}=await import('./regression.mjs');
+      result=await regression(message.repository,message.binding,message.excluded,cancellation.signal);
     }else if(['repository-report','repository-report-scope'].includes(message.action)){
       const {repositoryReport,reportBinding}=await import('./repository-report.mjs');
       cancellation.signal.throwIfAborted();

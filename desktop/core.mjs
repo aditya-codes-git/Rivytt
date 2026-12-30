@@ -63,11 +63,12 @@ if(process.send&&import.meta.url===pathToFileURL(process.argv[1]).href){
    if(!job)return;
    const controller=new AbortController();
    reportLease={job,controller};
-   const watchdog=setTimeout(()=>controller.abort(),15000);
+   const regression=store.automations.isRegression(job);
+   const watchdog=setTimeout(()=>controller.abort(),regression?90000:15000);
    try{
-     const report=await broker.operation({action:'repository-report',repository:job.project,binding:job.binding,excluded:JSON.parse(job.excluded)},
+     const report=await broker.operation({action:regression?'regression':'repository-report',repository:job.project,binding:job.binding,excluded:JSON.parse(job.excluded)},
        {signal:controller.signal});
-     store.automations.finish(job,controller.signal.aborted?'interrupted':'complete',controller.signal.aborted?null:report);
+     store.automations.finish(job,controller.signal.aborted?'interrupted':regression&&report.status!=='passed'?'failed':'complete',controller.signal.aborted?null:report);
    }catch{
      if(!closing)store.automations.finish(job,controller.signal.aborted?'interrupted':'failed');
    }finally{clearTimeout(watchdog);reportLease=undefined;}

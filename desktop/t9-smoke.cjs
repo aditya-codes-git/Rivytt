@@ -24,7 +24,6 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,core})=>{
  try{
    await click('Local report fixture');
    await wait('!document.querySelector("#composer").disabled');
-   await click('Settings');
    await click('Automations');
    await wait('document.querySelector(".automation-panel")');
    await click('Preview next run');
@@ -61,7 +60,7 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,core})=>{
    await tick(snapshot.schedules[0].next);
    assert.equal((await view()).receipts.length,2);
    await ev('document.querySelector(".automation-config").open=true;true');
-   await ev(`const select=document.querySelector('.automation-panel select');select.value='check';select.dispatchEvent(new Event('change',{bubbles:true}));true`);
+   await ev(`const select=document.querySelectorAll('.automation-panel select')[1];select.value='check';select.dispatchEvent(new Event('change',{bubbles:true}));true`);
    await click('Approve schedule');
    await wait('document.querySelectorAll(".automation-panel article").length===2');
    const rights=await send('check-review',{check:'app.test.cjs',paths:['app.cjs']});
@@ -69,11 +68,35 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,core})=>{
    assert.equal(result.receipt.status,'exited');
    await tick(Date.now());
    await wait('[...document.querySelectorAll(".automation-panel details summary")].filter(item=>item.textContent.startsWith("complete")).length===2');
+   if(setupSmoke.phase3){
+     const schedule=await send('automation',{op:'create',trigger:'daily',clock:'14:30',zone:'UTC',source:'app.cjs',check:'app.test.cjs',budget:2});
+     assert.ok(schedule);
+     writeFileSync(smokeFile+'.ready','1');
+     for(let n=0;n<200&&!require('node:fs').existsSync(smokeFile+'.changed');n++)await delay(50);
+     const due=(await view()).schedules.find(r=>r.id===schedule).next;
+     await tick(due);
+     const receipt=(await view()).receipts.find(r=>r.automation===schedule);
+     assert.equal(receipt?.result?.status,'draft',JSON.stringify(receipt));
+     await wait('document.querySelector(".automation-panel").textContent.includes("Inspect recovery draft")');
+     await ev('Array.from(document.querySelectorAll(".automation-panel details")).find(r=>r.textContent.includes("Inspect recovery draft")).open=true;true');
+     await click('Inspect recovery draft');
+     await wait('document.querySelector(".automation-panel pre")?.textContent.includes("module.exports=42")');
+     await ev('document.querySelector(".automation-panel pre").scrollIntoView();true');
+     await shot('regression');
+     await send('automation',{op:'revoke',schedule});
+     const pid=core.process.pid;
+     core.process.kill();
+     for(let n=0;n<150&&(!core.process||pid===core.process.pid);n++)await delay(50);
+     assert.notEqual(core.process.pid,pid);
+     await assert.rejects(send('automation',{op:'draft',schedule:receipt.id}));
+     assert.equal((await view()).schedules.find(r=>r.id===schedule).authorized,false);
+     phases.push('scheduled failure, verified private draft, revoked access survives Core restart');
+   }
    await click('Stop all automations');
    await wait('document.querySelector(".automation-panel").innerText.includes("All automations stopped")');
    assert.equal((await view()).stopped,true);
    await shot('stopped');
-   assert.deepEqual(approvals,['Approve a local repository report?','Approve a local repository report?']);
+   assert.deepEqual(approvals,['Approve a local repository report?','Approve a local repository report?',...(setupSmoke.phase3?['Approve scheduled private checks?']:[])]);
    phases.push('revocation and disable fence dispatch, real local check triggers one report, global stop persists');
    writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,phases,approvals},null,2));
    core.close();app.exit(0);

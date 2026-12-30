@@ -52,7 +52,7 @@ module.exports=function supervise(node,directory,onCrash=()=>{},smokeClock=false
     if(!child.connected||pending.size>=64)return Promise.reject(Error('Core unavailable.'));
     const key=++seq,current=child;
     return new Promise((resolve,reject)=>{
-      const timer=setTimeout(()=>{if(child===current)current.kill();finish(reject,Error('Core timed out. Inspect recovery.'));},options?255000:4000);
+      const timer=setTimeout(()=>{if(child===current)current.kill();finish(reject,Error('Core timed out. Inspect recovery.'));},options?255000:input.op==='automation-test-tick'?95000:4000);
       const abort=()=>{if(current.connected)current.send({op:'cancel',seq:key},()=>{});};
       options?.signal?.addEventListener('abort',abort,{once:true});
       function finish(fn,value){options?.signal?.removeEventListener('abort',abort);clearTimeout(timer);pending.delete(key);fn(value);}
