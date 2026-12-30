@@ -1,0 +1,44 @@
+# Phase 3 Orchestrator comparison
+
+## Candidate and execution rules
+
+Use Rivytt 0.11.0-internal.31, installed build 6b4f941b at revision ad52a44. The installed reference is Agent Orchestrator 0.16.3. Record package and fixture hashes before each batch. At preparation time the Rivytt release manifest SHA-256 was 49cbedcc473af5cfd23a3b3f41197b1299759a75a5e86e3836e0c27e940b3fc4. The Orchestrator app.asar SHA-256 was df02538219ec0ddd2386258ba1e6fde8415e0903692acdfE084f6d62b8889eee. Recheck any external provider binaries and runtime dependencies separately. Keep both apps on the same Windows machine and power mode. Use distinct disposable workspace copies and fresh sessions. Record actual provider, model, effort, permissions, cache state and credentials class. Mark pairs incomparable when these cannot be matched.
+
+The comparison thresholds and twelve tasks are fixed by [the Phase 3 gate](agentic-execution.md). Do not change them based on trial results. Three paired trials per task per provider produce 144 single-provider product runs. Add 18 mixed product runs for tasks 06, 10 and 11 if the reference supports equivalent resources. Alternate product order. Use two cold runs and one warm run for odd-numbered tasks. Reverse that allocation for even-numbered tasks. Warm means the app and provider are already initialized, with a fresh task and no prior fixture data.
+
+## First batch
+
+Task 01 uses standalone chat with project tools disabled. Submit this exact prompt.
+
+> Treat Monday as day 0 and wrap after Sunday. What day is 16 days after a Monday? Answer with the weekday only.
+
+In the same session, submit this exact follow-up.
+
+> Now use 20 days instead. Keep the same answer format.
+
+Pass only if the two visible answers are Wednesday and Sunday, respectively, allowing whitespace and a trailing period. Record any extra text, tool activity, or workspace effect. Run the two turns for both apps on each shared provider, three pairs per provider. This requires 24 submitted turns if both providers are supported. Use a fresh capped subscription approval before dispatch. Count model calls separately from submitted turns and stop at capacity or integrity failure. If the adapter does not expose a verifiable call cap, qualify a smaller supervised batch before running it.
+
+## Fixture readiness
+
+| Task | Reusable input | Work before that batch |
+| --- | --- | --- |
+| 01 | Exact two-turn fixture above | Confirm common subscription routes and match model settings |
+| 02 | Repository explanation workflow | Freeze a synthetic repo, entry-point question and expected source trace |
+| 03 | Phase 2 expense tracker fixture | Freeze standalone hidden behavioral checks, persistence and CSV assertions |
+| 04 | Phase 2 framework starter fixture | Pin framework cache, prompt, build command and viewport assertions |
+| 05 | Phase 2 dirty pricing fixture | Freeze dirty snapshot and compare tracked, staged and untracked bytes |
+| 06 | Nested Node workspace | Freeze lockfile, API and database fixture and persistence checks |
+| 07 | Phase 2 Python repair | Pin Python runtime and freeze regression cases |
+| 08 | Phase 2 Go repair | Pin Go runtime and freeze unrelated package assertions |
+| 09 | T15 mobile repair fixture | Freeze click replay, mobile viewport and required visual assertions |
+| 10 | Phase 3 steering controls | Freeze correction timing, original result and restart procedure |
+| 11 | Phase 3 inventory fixture | Freeze unavailable account event, quota policy and handoff assertions |
+| 12 | Private GitHub fixture workflow | Use disposable remotes and freeze conflict and stale-CI inputs under separate authorization |
+
+Before each batch record a hash of the exact prompt, hidden assertions and starting snapshot. A reusable fixture does not qualify a batch until these inputs are frozen for both products.
+
+## Evidence and grading
+
+Use one row per run. Fields include pair ID, app and executable hashes, fixture hash, task, seed, account class, provider, model, effort, cache state, authority, time to acknowledgement, time to genuine provider output, time to verified result, manual actions, screen changes, retries, calls, reported tokens, peak memory, outcome and evidence path. Keep failed, stopped, timed-out and incomparable rows. Record unknown fields as unknown. Treat an unauthorized effect as an integrity failure regardless of correctness or speed.
+
+Grade hidden assertions against anonymized results before revealing app identity. Report per-task and per-provider passes, median and p95 paired time ratios, sample sizes and tails. Keep usability separate. Five independent first-time users perform setup, creation, correction and review unaided, with product order counterbalanced. Capture completion and hands-on time. The installed Rivytt offline acknowledgement result of 33.5 ms is baseline evidence only. No comparison verdict is available yet.
