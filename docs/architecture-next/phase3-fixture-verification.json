@@ -1,0 +1,19 @@
+{
+  "workspaceCopies": 11,
+  "smokeChecks": [
+    "02",
+    "05",
+    "06",
+    "12"
+  ],
+  "execution": {
+    "07": {
+      "before": "failed",
+      "after": "exited"
+    },
+    "08": {
+      "before": "failed",
+      "after": "exited"
+    }
+  }
+}

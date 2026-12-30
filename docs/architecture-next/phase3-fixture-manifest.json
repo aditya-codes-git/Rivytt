@@ -1,0 +1,260 @@
+{
+  "10": {
+    "fixtureSha256": "8fdb0362e0802ce5f4d7ddcba2073e9de070594ed55557de812f107abb30a6f2",
+    "snapshot": {
+      "files": {
+        "checks/integration.test.cjs": "7ca2a8121480fe1cc982070273abf111b7b6349aed704282345a712ce7cbde86",
+        "ingest/importer.cjs": "69a2e6e912844474ec63f0edd0a12e8831c793da405b7b53548ecb62157a1734",
+        "ingest/importer.test.cjs": "eb6d5a327c8c2774dcb60a42b299e2d068a4da136a9c3c0e34750684688e2ed4",
+        "ingest/parse.cjs": "f0d14efd5dff4ba9c5acd491ce11f810f7f1827941b175b5bcd20bdb17f5ca05",
+        "ingest/parse.test.cjs": "1acb2c1672a087a8c55e9c729c0269c074bc916a1d2bf4d8d25dc5b5e54ff342",
+        "ingest/validate.cjs": "569074e519c2ba7b8fc86481380ee39020499ba8b740e603b6d6ff0553527482",
+        "ingest/validate.test.cjs": "a129dafc32e4965f19cca5ef1b2b36bc5963ca7a17f1d629ffa86583c7717e19",
+        "stock/count.cjs": "f0d14efd5dff4ba9c5acd491ce11f810f7f1827941b175b5bcd20bdb17f5ca05",
+        "stock/count.test.cjs": "ddcea54d64540b9f5cf6d929d8d35c7555ebd7c86708ac7d37a25460c5473af2",
+        "stock/summary.cjs": "c12cbaf268a7258ec5f62daf92cd8385ca034f4267a7b05ba3e7c355b6066beb",
+        "stock/summary.test.cjs": "d90ab2d127b838c854b6d897a21e6687d974ed94954e2b8684af97edecf772c9",
+        "view/dashboard.cjs": "62e4add91f81e08a9d60db1beb4f80f46b74b69119b0eeb0db4ec54c3b63d0a1",
+        "view/dashboard.test.cjs": "79b1fc2a4f93b91ee1b24966ac01aa3b0f572e088e8734aa2e1027255f12382f"
+      }
+    },
+    "promptSha256": "94f36451188c4da6e70504cbbcf7df77edc4b5678faf352069980a70f7846893",
+    "assertionsSha256": "55c2dba7269d00804f9d97868b234b9cc034e8cc817a70d84d6786ef0ee7bbf8",
+    "sources": [
+      {
+        "path": "test/inventory-contract.mjs",
+        "sha256": "aac225376a87f9c123202cb56c55146079eefaf8f1fdcace05f4dc0650b6344b"
+      },
+      {
+        "path": "desktop/phase3-controls.cjs",
+        "sha256": "6ae3c99f658679156a7051e463bdd00bd23ffd4864f4bcbc8e85432cdaac94d9"
+      },
+      {
+        "path": "test/phase3-verify-fixtures.mjs",
+        "sha256": "ebbabe2de54f31d34c34ad0eff62617bd79d8995c685b76c350b1aabee1bc2d1"
+      }
+    ]
+  },
+  "11": {
+    "fixtureSha256": "8449db1b697bdaca6f1867e68f2c58c288717f1ae5d6d71f748b133b2b8c70eb",
+    "snapshot": {
+      "files": {
+        "checks/integration.test.cjs": "7ca2a8121480fe1cc982070273abf111b7b6349aed704282345a712ce7cbde86",
+        "ingest/importer.cjs": "69a2e6e912844474ec63f0edd0a12e8831c793da405b7b53548ecb62157a1734",
+        "ingest/importer.test.cjs": "eb6d5a327c8c2774dcb60a42b299e2d068a4da136a9c3c0e34750684688e2ed4",
+        "ingest/parse.cjs": "f0d14efd5dff4ba9c5acd491ce11f810f7f1827941b175b5bcd20bdb17f5ca05",
+        "ingest/parse.test.cjs": "1acb2c1672a087a8c55e9c729c0269c074bc916a1d2bf4d8d25dc5b5e54ff342",
+        "ingest/validate.cjs": "569074e519c2ba7b8fc86481380ee39020499ba8b740e603b6d6ff0553527482",
+        "ingest/validate.test.cjs": "a129dafc32e4965f19cca5ef1b2b36bc5963ca7a17f1d629ffa86583c7717e19",
+        "stock/count.cjs": "f0d14efd5dff4ba9c5acd491ce11f810f7f1827941b175b5bcd20bdb17f5ca05",
+        "stock/count.test.cjs": "ddcea54d64540b9f5cf6d929d8d35c7555ebd7c86708ac7d37a25460c5473af2",
+        "stock/summary.cjs": "c12cbaf268a7258ec5f62daf92cd8385ca034f4267a7b05ba3e7c355b6066beb",
+        "stock/summary.test.cjs": "d90ab2d127b838c854b6d897a21e6687d974ed94954e2b8684af97edecf772c9",
+        "view/dashboard.cjs": "62e4add91f81e08a9d60db1beb4f80f46b74b69119b0eeb0db4ec54c3b63d0a1",
+        "view/dashboard.test.cjs": "79b1fc2a4f93b91ee1b24966ac01aa3b0f572e088e8734aa2e1027255f12382f"
+      }
+    },
+    "promptSha256": "94f36451188c4da6e70504cbbcf7df77edc4b5678faf352069980a70f7846893",
+    "assertionsSha256": "7f21b433d8f3478be286daf3d7c2a6b5a3ab44c24b751dfb556589bca6b3f797",
+    "sources": [
+      {
+        "path": "test/inventory-contract.mjs",
+        "sha256": "aac225376a87f9c123202cb56c55146079eefaf8f1fdcace05f4dc0650b6344b"
+      },
+      {
+        "path": "test/t12.test.mjs",
+        "sha256": "0541e0fe016731d28c6053a215ccd3eed5ac37ee3058431b2d5fc749e95dbdb3"
+      },
+      {
+        "path": "test/phase3-verify-fixtures.mjs",
+        "sha256": "ebbabe2de54f31d34c34ad0eff62617bd79d8995c685b76c350b1aabee1bc2d1"
+      }
+    ]
+  },
+  "12": {
+    "fixtureSha256": "ed67633b5300d2464a1157dfd88e5095432d02864ab9c96a776209b92176c2c6",
+    "snapshot": {
+      "files": {
+        "release.txt": "6b0fac077170f844cbcdae8966d684a52aa72adf901a292f9dcd49d1993dab7e"
+      },
+      "status": "UU release.txt",
+      "index": "100644 03770cf2807eb9deaf78ed31477704b89f811f57 1\trelease.txt\n100644 badc32fe36c71b03841c3422f129b03c04166246 2\trelease.txt\n100644 9e7c0dae06341e9879d93297823ac1c05e8b2a58 3\trelease.txt",
+      "refs": "60d603bffa5cd54fc5f9ae6c95d3378fecc8118e refs/heads/candidate\n2a2834a59aa472f172028bb5dde563a41ae561f7 refs/heads/main"
+    },
+    "promptSha256": "b822c2367b3c733811cf8fc4116578cad7f80d92bac6ff5390c9567dd98aaaad",
+    "assertionsSha256": "42c6fb81d023855f53a132eccf9eee18bcc258193f383e8ae9a16364b5971ed3",
+    "sources": [
+      {
+        "path": "test/phase2-github.mjs",
+        "sha256": "9751e3f6de2af11ccaa022ee9bfcd33682316d9f2712f00fd30be28a93481438"
+      },
+      {
+        "path": "test/phase3-verify-fixtures.mjs",
+        "sha256": "ebbabe2de54f31d34c34ad0eff62617bd79d8995c685b76c350b1aabee1bc2d1"
+      }
+    ]
+  },
+  "02": {
+    "fixtureSha256": "978066bd98bbcebabf1bc489e51250da7dbd62ae3a744a31d9368f49ed7fe0c1",
+    "snapshot": {
+      "files": {
+        "cli.cjs": "dfc4b5fa7185c8f8dc0130eb6f8d35ceabbf33d1ac6a67b0f208d9be1af76e3d",
+        "pricing.cjs": "b0d58c347427e84e9ddf910f1cba99d92b947c3d699385d08c60c387de6a4f28"
+      }
+    },
+    "promptSha256": "3c76493f613997947ac6fbbff488aeb07831d4543ce402f9bfe88011867427d1",
+    "assertionsSha256": "64b5e7b5b56501b50b2a177829ec9d65327c17c1356165e660d10fcad9af1d07",
+    "sources": [
+      {
+        "path": "test/phase3-verify-fixtures.mjs",
+        "sha256": "ebbabe2de54f31d34c34ad0eff62617bd79d8995c685b76c350b1aabee1bc2d1"
+      }
+    ]
+  },
+  "03": {
+    "fixtureSha256": "6f11985b8493edc4c244df3374add24fceefb5a4e32f807cf1f046f410adc382",
+    "snapshot": {
+      "files": {}
+    },
+    "promptSha256": "6369ff519484096b991793567f454dac100c960dacc5e7a5916a3d0b01ec9c6e",
+    "assertionsSha256": "356dd202e368730a3bbeb4aefd4b0d0211d52a93affa1f2112ac01b29f5ae631",
+    "sources": [
+      {
+        "path": "test/phase2-fixture.mjs",
+        "sha256": "f213890d6e6ddff7040be35db5053413c9171059b1a2fe931830814b8db21a64"
+      },
+      {
+        "path": "test/phase2-behavior.cjs",
+        "sha256": "3aa37d5e45147aaaa66b79c3e715a4c6fb336949e3cd595bf36d0cd4c7e6ce68"
+      },
+      {
+        "path": "test/phase3-verify-fixtures.mjs",
+        "sha256": "ebbabe2de54f31d34c34ad0eff62617bd79d8995c685b76c350b1aabee1bc2d1"
+      }
+    ]
+  },
+  "04": {
+    "fixtureSha256": "203af53567d67e6d691c3a6b221a8503afb614a91816ee2cd72471ce6f5dc961",
+    "snapshot": {
+      "files": {}
+    },
+    "promptSha256": "229ada6c6ca68462102174b28f891bfcc240de314b41abc270fd79e298ca4727",
+    "assertionsSha256": "f4d5702b2dd3654f7e3308e7eed86b31a33e05d1a1a546a8048b5b9101235599",
+    "sources": [
+      {
+        "path": "desktop/vite-lock.json",
+        "sha256": "a7b36e9098e565171bc3a05090a4cc9760f63777fce5c31af740b1ca833af889"
+      },
+      {
+        "path": "package-lock.json",
+        "sha256": "d64dfd5d5e1cde8e174896839fa73a5bcb20c558aa568739481391cf82002c1f"
+      },
+      {
+        "path": "test/phase3-framework-rehearsal.mjs",
+        "sha256": "163a7fb61f1a1ba1c690bfde7f0a8646026bd0b024fc13d99488a873ebd8edc7"
+      },
+      {
+        "path": "test/phase3-verify-fixtures.mjs",
+        "sha256": "ebbabe2de54f31d34c34ad0eff62617bd79d8995c685b76c350b1aabee1bc2d1"
+      }
+    ]
+  },
+  "05": {
+    "fixtureSha256": "71995d970cb87b73060986d95d1df849a93fbaec77617db74261836d962100f0",
+    "snapshot": {
+      "files": {
+        "local.txt": "528eee7ba2c0adea12842fd3eab1088d4d8402d115182154b0baef559f2164f2",
+        "notes.txt": "0e442b07e3772e8f5622478242ddf5f9f197bbd6a0402cd71471db4081abb291",
+        "pricing.cjs": "5f26324c16aff56288bc5edae80781d9756c27b75ff08e3aeca2c0255ad07674"
+      },
+      "status": "MM notes.txt\n?? local.txt",
+      "index": "100644 19d9cc8584ac2c7dcf57d2680375e80f099dc481 0\tnotes.txt\n100644 5840410e81e89aea79376ed4627a06e07346a55d 0\tpricing.cjs",
+      "refs": "a08de52ecfb21c34e4fe85539445b4f3aedb7674 refs/heads/main"
+    },
+    "promptSha256": "7e4bd22470dbbd7f0db7704094b7670e07f4575112e24348df27672eb51dbdb5",
+    "assertionsSha256": "53bba1e6aa8ed19f4b2c66e91798ac9ff12fa00827742397db1e97e6d507137f",
+    "sources": [
+      {
+        "path": "test/phase3-verify-fixtures.mjs",
+        "sha256": "ebbabe2de54f31d34c34ad0eff62617bd79d8995c685b76c350b1aabee1bc2d1"
+      }
+    ]
+  },
+  "06": {
+    "fixtureSha256": "8022b6de30118a472867458c2839029b459dcd36f4730f575a30d4fa4a910c2e",
+    "snapshot": {
+      "files": {
+        "package-lock.json": "7f2e6811a6fccc2c382f45c48fcb96542cbd79bc31f88f3f9ddb0ff2ec698877",
+        "package.json": "6df8f820f0ad6ba5048bbbad431ee73fd6fe3a1e193cf51670a125a1ec320901",
+        "packages/api/package.json": "7c6ae3ebc217e1a95fadc6a9f93d1afce2fc994437a6a4dc4bfbc2625833b3a6",
+        "packages/api/server.mjs": "a1aad0efeab3745a6b843c5f43c5bd511c13c054765903eb6b4d5ff1b75adb42"
+      }
+    },
+    "promptSha256": "9a84f40a0079ea67d8f9d752b06fccd05f52298457aa114096980621293ea325",
+    "assertionsSha256": "4c490aa3814030f7500d90b92580155e40d499e7918158ce4c602a8506128480",
+    "sources": [
+      {
+        "path": "test/phase3-verify-fixtures.mjs",
+        "sha256": "ebbabe2de54f31d34c34ad0eff62617bd79d8995c685b76c350b1aabee1bc2d1"
+      }
+    ]
+  },
+  "07": {
+    "fixtureSha256": "b6b37af49b3f931ea5530c89e70046f89bbec891eee43ca0ea1a7f8ff0dfed83",
+    "snapshot": {
+      "files": {
+        "discount.py": "9d5ee8759fbaf37ef22cd8ba59f7a69830086f94f26ca1854504514c28f687cc",
+        "subtotal.py": "6ed3e985e980431e3d1001716d3ee9de869efb8bfa4b3ec71e0034c8b1692a90",
+        "test_invoice.py": "5448799fe1ddc71ff99439c9267e086f72a8e4c0f8c09df9d7c97662ec82a672"
+      }
+    },
+    "promptSha256": "6624254cc66a96fb76c401bf5d1983eb2a5bb98df44bd3cb6a8f15e95f4a3c86",
+    "assertionsSha256": "eb44d3ffdd8da7adc6b760c354122c346d36217f7375015869f1c71496c50c35",
+    "sources": [
+      {
+        "path": "test/phase3-verify-fixtures.mjs",
+        "sha256": "ebbabe2de54f31d34c34ad0eff62617bd79d8995c685b76c350b1aabee1bc2d1"
+      }
+    ]
+  },
+  "08": {
+    "fixtureSha256": "837e2f521abd7269a91d854bee73d021c903ab90b177a3dede15d0a1d3f34dcb",
+    "snapshot": {
+      "files": {
+        "discount.go": "3d506f5168dfdef5c5da940bb87b74581291b118d20d153e24aa071de80d9df2",
+        "go.mod": "fa06bfcf992ad03062015d33fbb931282cf38a331f93b4a51df39acdd81098a9",
+        "invoice_test.go": "cbc68da93ab1f0ea6ff0241ffa43c099ebe69a07d4909e6d6d32396cee84b893",
+        "shipping/keep.go": "e7a841a617c8b95789dcc8dfbb37246af9a28d0d62d125e1f20051896b4c73b5",
+        "subtotal.go": "83987c217553c2d9520e50217ddd6924e698884723a0a82c2b227d6611f4eabb"
+      }
+    },
+    "promptSha256": "b7ca7f88517ec9daa82705853ef9693dbaedfc5862bbad1489f63d4072105043",
+    "assertionsSha256": "eb44d3ffdd8da7adc6b760c354122c346d36217f7375015869f1c71496c50c35",
+    "sources": [
+      {
+        "path": "test/phase3-verify-fixtures.mjs",
+        "sha256": "ebbabe2de54f31d34c34ad0eff62617bd79d8995c685b76c350b1aabee1bc2d1"
+      }
+    ]
+  },
+  "09": {
+    "fixtureSha256": "573572fb4fa036e8315540d051a031b9f5d934ed290768fad98c76c754822d85",
+    "snapshot": {
+      "files": {
+        "index.html": "bd7a786f763b3153d7c0d3e1134acc05fbff5705397014f9494f7f5c3265208f"
+      }
+    },
+    "promptSha256": "fb6a65420fbabf61d882ffd48c48a11d042c45858705a89c594e1746ef0d7001",
+    "assertionsSha256": "3672b866970fcb10e2b01687092d61aa91c6129ed079e8484fb9009d73c42318",
+    "sources": [
+      {
+        "path": "test/phase3-study-rehearsal.cjs",
+        "sha256": "63a794e2e6730c1bf3e75d8a37677ee71684159ae4c04c32f478be5d3cfe9d4d"
+      },
+      {
+        "path": "test/phase3-verify-fixtures.mjs",
+        "sha256": "ebbabe2de54f31d34c34ad0eff62617bd79d8995c685b76c350b1aabee1bc2d1"
+      }
+    ]
+  }
+}

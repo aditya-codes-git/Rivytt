@@ -98,4 +98,25 @@ The updated Rivytt candidate includes the accessibility fix. Installed build 6cf
 
 Before each pilot or later batch, freeze a manifest with hashes of the exact prompts, starting snapshots, independent graders, runtime archives and binaries. Copy each frozen workspace twice into separate temporary directories, keeping Git index and untracked state when the task needs them. Retain cold or warm classifications from the generated matrix. Hash the installed candidates, confirm provider parity and the granted workspace/tool permissions, and record expected model calls separately from submitted turns. Keep unverified fixture rows pending.
 
-The pinned Orchestrator build still has no verified enforcement of both tool denial and a hard provider-call cap. Its fingerprint is unchanged since preflight. The restricted offline harness passed again. No live pilot dispatch was made. The comparison matrix is ready for evidence collection. Tasks 02 through 12 still need both-product fixture sealing and live qualification, and the user-study sheet needs five independent participants.
+The pinned Orchestrator build still has no verified enforcement of both tool denial and a hard provider-call cap. Its fingerprint is unchanged since preflight. The restricted offline harness passed again. No live pilot dispatch was made. The comparison matrix is ready for evidence collection. The fixture freeze below covers tasks 02 through 12. The matched live runs and five independent participants remain outstanding.
+
+## Fixture freeze and offline rehearsals
+
+Tasks 02 through 12 now have exact prompts, starting workspace files and acceptance contracts in the fixture generator. Two independent generations must produce the same manifest. Each generation verifies that the two apps receive identical file hashes and, where applicable, Git refs, index entries and working status. Grader data lives outside the app workspaces.
+
+| Task | Offline evidence |
+| --- | --- |
+| 02 | Ran the frozen entry point. Quantity 3 prints 375. The trace rubric names the precise source lines. |
+| 03 | Ran the installed Rivytt expense fixture with offline peers. 390-pixel filters, CSV and data continuity across reopen passed. |
+| 04 | Built the reference React and TypeScript checklist using locally installed versions checked against the package lock. The full app usability check still needs a delivered candidate. |
+| 05 | Confirmed the pricing bug and preserved distinct staged, working and untracked data in the frozen start. |
+| 06 | Confirmed the baseline accepts invalid quantity, omits quantity after restart and has an unchanged workspace lockfile. The corrected behavior is specified in the frozen contract. |
+| 07–08 | Reproduced the failures and ran passing reference repairs in pinned offline Docker runtimes. |
+| 09 | Reproduced the clipped button and verified a reference fix at 390 and 1280 CSS pixels in Electron. Both clicks returned Confirmed. |
+| 10 | Froze the inventory snapshot and correction checkpoint. Existing installed steering evidence covers stop and resume. The exact restart timing in the matched task still needs an observed run. |
+| 11 | Froze the inventory snapshot and unavailable-worker event. Independent Docker capacity tests passed, including retained work and exactly one authorized alternate call. |
+| 12 | Created a local merge conflict with an older-head success receipt. The synthetic GitHub regression suite rejected stale results and unauthorized writes. No remote was created. |
+
+Run `node test/phase3-freeze-fixtures.mjs` to create a fresh paired bundle under TEMP. Run `node test/phase3-verify-fixtures.mjs` to verify the file-backed baselines and Python and Go repair oracles with the pinned Docker images. Run `node test/phase3-framework-rehearsal.mjs` to reproduce the local framework build. The [fixture manifest](phase3-fixture-manifest.json) seals inputs, rubric text and referenced test files. The [fixture receipt](phase3-fixture-verification.json) records checks of the generated snapshot. A sealed rubric is an acceptance contract and still needs recorded results for each candidate. These checks do not qualify model matching, runtime capability, or live comparison results for either app.
+
+The [offline study rehearsal](phase3-study-rehearsal.json) exercised both task variants in a disposable Electron profile. It created and restored an item, changed validation, and checked the changed behavior without network access. It used a reference app, so it establishes that the task cards are testable. It does not grade setup, discovery of review controls, or any real participant.

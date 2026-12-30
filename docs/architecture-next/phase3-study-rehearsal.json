@@ -1,0 +1,28 @@
+{
+  "kind": "fixture rehearsal",
+  "participantResults": false,
+  "results": [
+    {
+      "variant": "A",
+      "creation": true,
+      "correction": true,
+      "review": true,
+      "providerCalls": 0
+    },
+    {
+      "variant": "B",
+      "creation": true,
+      "correction": true,
+      "review": true,
+      "providerCalls": 0
+    }
+  ],
+  "mobileFixture": {
+    "baselineClipped": true,
+    "widths": [
+      390,
+      1280
+    ],
+    "receipt": "Confirmed"
+  }
+}
