@@ -124,6 +124,7 @@ function App() {
   const [centerView,setCenterView]=useState<'Chat'|'Changes'|'Checks'|'Board'|'Workspace'>('Chat'),[taskQuery,setTaskQuery]=useState('');
   const history=useRef<{ids:string[];at:number}>({ids:[],at:-1}),historyBusy=useRef(false);const [,refreshHistory]=useState(0);
   const [capture,setCapture]=useState<{id:string;png:string}|null>(null);
+  const [deliveryPreview,setDeliveryPreview]=useState<{id:string;png:string}|null>(null);
   const [palette,setPalette]=useState(false);
   const [pins,setPins]=useState<string[]>(()=>{
     try{const ids=JSON.parse(localStorage.getItem('rivytt-pins')||'[]');return Array.isArray(ids)?ids.filter(id=>typeof id==='string').slice(0,100):[];}catch{return [];}
@@ -440,8 +441,7 @@ function App() {
           if(result.conversation){
             setConversation(result.conversation);
             requestAnimationFrame(()=>record('response-frame'));
-            if(result.localPreview){openPanel('Browser');setText(old=>old===body?'':old);}
-            if(!result.conversation.delivery&&result.conversation.plan?.plan)openPanel('Plan');
+            if(result.localPreview){setText(old=>old===body?'':old);}
             await refreshList();
           }
         });
@@ -541,6 +541,16 @@ function App() {
   }
   const openReview=(task:string)=>job('Loading exact review packet…',async()=>{if(conversation){const id=conversation.id,value=await call<Packet>('review-packet',{id,task});if(selected.current===id)setPacket(value);}});
   const delivery=conversation?.delivery;
+  useEffect(()=>{
+    if(!conversation?.id||!conversation.browserApp||delivery?.state!=='complete'||
+       conversation.folderApplication?.state==='restored')return;
+    const id=delivery.id;
+    let live=true;
+    void call<string|null>('delivery-preview',{id:conversation.id,deliveryId:id}).then(png=>{
+      if(live)setDeliveryPreview(png&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(png)?{id,png}:null);
+    }).catch(()=>{if(live)setDeliveryPreview(null);});
+    return ()=>{live=false;};
+  },[conversation?.id,conversation?.browserApp,conversation?.folderApplication?.state,delivery?.id,delivery?.state]);
   const decision=conversation?.decision;
   async function answerDecision(answer:'once'|'remember'|'cancel'){
     if(!conversation||!decision)return;
@@ -566,8 +576,8 @@ function App() {
       {id:'Browser',name:'Browser'},
       {id:'Terminal',name:'Terminal'},
     ]:[]),
-    ...(conversation&&(['Context','Agents','Plan'].includes(tab)||Boolean(conversation.plan?.plan))?
-      Array.from(new Set([...(conversation.plan?.plan?['Plan']:[]),...(['Context','Agents','Plan'].includes(tab)?[tab]:[])])).map(id=>({id,name:id==='Agents'?'Activity':id})):[])];
+    ...(conversation&&(conversation.messages.length>0||['Context','Agents','Plan'].includes(tab)||Boolean(conversation.plan?.plan))?
+      Array.from(new Set([...(conversation.messages.length?['Agents']:[]),...(conversation.plan?.plan?['Plan']:[]),...(['Context','Agents','Plan'].includes(tab)?[tab]:[])])).map(id=>({id,name:id==='Agents'?'Activity':id})):[])];
   const currentTab=availableTabs.some(item=>item.id===tab)?tab:'Summary';
   useEffect(()=>{
     const id=conversation?.id;
@@ -606,6 +616,9 @@ function App() {
   const needs=boardItems.filter(item=>boardState(item)==='attention').length;
   const activeCount=boardItems.filter(item=>boardState(item)==='working').length;
   useEffect(()=>{void call('attention-summary',{version:1,needs,working:activeCount}).catch(()=>{});},[needs,activeCount]);
+  const chatMessages=(conversation?.messages||[]).filter(message=>message.role!=='system'&&
+    !message.deliveryRunId&&!(delivery&&message.kind==='plan'&&message.revision===conversation?.revision)&&
+    !(message.status==='pending'&&conversation?.turn?.output!=='live'));
   const latest=conversation?.messages.at(-1);
   const question=conversation?.messages.at(-2);
   const revisable=latest?.status==='interrupted'&&latest.delivery&&question?.role==='user'&&latest.delivery.question===question.id?question:null;
@@ -730,13 +743,11 @@ function App() {
             {!profiles.length&&<Button icon="agent" onClick={()=>setModal('accounts')} disabled={working}>Connect AI account</Button>}
           </div>}
           {repo?.dirty&&mode!=='ask'&&<p className="warning">Uncommitted work stays untouched. The task uses your latest commit.</p>}</div>}
-        {conversation&&conversation.messages.length>messageCount&&<Button onClick={()=>{const node=scroller.current,previous=node?.scrollHeight||0;setMessageCount(messageCount+100);requestAnimationFrame(()=>{if(node)node.scrollTop+=node.scrollHeight-previous;});}}>Load earlier messages</Button>}
-        {conversation?.messages.slice(-messageCount).map(message=><article key={message.id} className={`message ${message.role} ${message.status==='error'?'failed':''}`} data-message-kind={message.kind}>
-          <div className="message-avatar">{message.role==='assistant'?<img src="./rivytt-glass.png" alt=""/>:<Icon name={message.role==='user'?'chat':'check'}/>}</div><div className="message-body"><div className="message-meta"><strong>{message.role==='user'?'You':message.role==='system'?'Run activity':'Rivytt'}</strong><time>{new Date(message.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</time>{message.status==='pending'&&<span className="thinking">{conversation.turn?.output==='live'?'Provisional':'Waiting'}</span>}{message.role==='assistant'&&message.provider&&<span className="badge">{message.provider==='antigravity'?'Antigravity':message.provider==='imported'?'Imported proposal':'Codex'}</span>}{message.status==='interrupted'&&<span className="badge">Interrupted · incomplete</span>}{message.accountName&&<details className="message-details"><summary>Details</summary><p>{message.accountName}{message.model?` · ${message.model}`:''}</p>{message.delivery&&<p className="reply-delivery">
-              {{warm:'Continued thread',reconstructed:'New thread from approved history',independent:'Independent request',unconfirmed:'Thread unconfirmed'}[message.delivery.connection]}
-              {' · '}{message.delivery.partial?'Live text received':message.status==='complete'?'Final reply only':'No live text received'}
-              {message.delivery.transfer&&<span>{' · '}{message.delivery.transfer.savedBytes.toLocaleString()} repeated input bytes avoided</span>}
-            </p>}</details>}</div>
+        {chatMessages.length>messageCount&&<Button onClick={()=>{const node=scroller.current,previous=node?.scrollHeight||0;setMessageCount(messageCount+100);requestAnimationFrame(()=>{if(node)node.scrollTop+=node.scrollHeight-previous;});}}>Load earlier messages</Button>}
+        {conversation&&chatMessages.slice(-messageCount).map(message=><article key={message.id} className={`message ${message.role} ${message.status==='error'?'failed':''}`} data-message-kind={message.kind}>
+          <div className="message-body">
+            <span className="sr-only">{message.role==='user'?'You':'Assistant'}</span>
+            {message.status==='interrupted'&&<p className="reply-state">Interrupted · incomplete</p>}
             {message.status==='error'&&message.text.includes('Invalid Antigravity response')?
               <div className="reply-error"><strong>Antigravity couldn’t complete this request</strong>
                 <p>Rivytt couldn’t verify the reply. Edit your prompt or try another account.</p>
@@ -760,7 +771,6 @@ function App() {
               <Button className="review-result" icon="branches" disabled={working} onClick={()=>{openPanel('Browser');setReviewFocus(verifiedRepair.id);}}>Review repair</Button>}
             {!conversation.delivery&&message.plan?.plan&&message.revision===conversation.revision&&plannedFiles(conversation).length>0&&
               <Button className="review-result" icon="branches" disabled={working} onClick={()=>{openCenter('Changes');requestAnimationFrame(()=>document.getElementById('changes-heading')?.focus());}}>Review changes</Button>}
-            {message.repair&&<details open={!message.browserChecked}><summary>Repair activity</summary><ol aria-label="Repair progress">{message.repair.map((event,index)=><li key={index}>{event.stage}{event.status&&' · '+(event.status==='exited'?'Exit code 0':'Failed')}{event.candidate&&<code> · {event.candidate.slice(0,10)}</code>}{event.ms!==undefined&&' · '+event.ms+' ms'}</li>)}</ol></details>}
             {(!conversation.delivery||conversation.delivery.state==='attention')&&message.kind==='plan'&&message.plan?.plan&&(!message.browserChecked||!inspector||currentTab!=='Plan')&&<PlanCard draft={message.plan} current={message.revision===conversation.revision} canApprove={!conversation.hasRun&&message.revision===conversation.revision} working={working} onApprove={()=>void job('Creating private run and baseline evidence…',async()=>{const current=await call<Conversation>('approve-plan',{id:conversation.id,revision:conversation.revision});const snapshot=current.hasRun?await call<Run>('snapshot',{id:current.id}):null;if(selected.current===current.id){setConversation(current);if(snapshot){setRun(snapshot);setTab('Agents');setInspector(true);}}await refreshList();})}/>}
           </div></article>)}
         {decision&&<section className="execution-card" aria-label="Permission">
@@ -772,39 +782,28 @@ function App() {
             <Button onClick={()=>void answerDecision('cancel')}>Cancel</Button>
           </div>
         </section>}
-        {delivery&&conversation&&<section className="execution-card" aria-label="Delivery">
-          <div className="execution-title" role="status"><Icon name={delivery.state==='complete'?'check':'branches'}/><h2>{delivery.stop&&delivery.state==='running'?'Stopping':conversation.folderApplication?.state==='restored'?'Original files restored':delivery.stage}</h2></div>
+        {delivery&&conversation&&<section className="chat-delivery" aria-label="Delivery">
+          <div role={delivery.state==='attention'?'alert':'status'}>{delivery.stop&&delivery.state==='running'?'Stopping…':conversation.folderApplication?.state==='restored'?'Original files restored':delivery.stage}</div>
           {delivery.state==='running'&&<Button disabled={delivery.stop||delivery.stage==='Saving new files'} onClick={()=>void call<Conversation>('interrupt',{version:1,id:conversation.id,turnId:delivery.id}).then(next=>{if(selected.current===next.id)setConversation(next);},error=>setNotice(cleanError(error)))}>Stop</Button>}
+          {delivery.state==='attention'&&<Button onClick={()=>openPanel('Agents')}>Inspect failure</Button>}
           {delivery.state==='complete'&&<>
-            <p>{conversation.folderApplication?.state==='complete'&&delivery.starter?'Desktop and mobile previews loaded. Open index.html in your browser to keep data between visits.':conversation.folderApplication?.state==='complete'?'Verified changes applied.':'Checks passed. Your original files are unchanged.'}</p>
+            <p>{conversation.folderApplication?.state==='complete'&&delivery.starter?'Saved app in your project folder. Desktop and mobile checks passed. Open index.html in your browser to keep data between visits.':conversation.folderApplication?.state==='complete'?'Verified changes applied.':'Checks passed. Your original files are unchanged.'}</p>
+            {deliveryPreview?.id===delivery.id&&conversation.folderApplication?.state!=='restored'&&
+              <img className="chat-delivery-preview" src={deliveryPreview.png} alt="Screenshot from the verified desktop app preview"/>}
             <div className="actions">
               {conversation.browserApp&&<Button className="primary" disabled={working} onClick={()=>void job('Opening preview...',async()=>{await call('preview-app',{id:conversation.id});})}>Open app</Button>}
-              <Button onClick={()=>openCenter('Changes')}>View changes</Button>
+              {!conversation.browserApp&&<Button onClick={()=>openCenter('Changes')}>View changes</Button>}
               {!conversation.browserApp&&!conversation.folderApplication&&<SelectiveReview key={conversation.id+':'+conversation.revision} conversation={conversation} disabled={working}
                 submit={async(check,edits,note)=>{
                   const next=await contextCall<Conversation>({action:'local-draft',version:1,id:conversation.id,revision:conversation.revision,subset:true,check,edits,note});
                   await refreshList();
                   if(selected.current===conversation.id)await load(next.id);
                 }}/>}
-              {conversation.folderMode&&conversation.folderApplication?.state!=='restored'&&<Button disabled={working||!run?.git?.published} onClick={()=>void folderAction(conversation.folderApplication?.state==='complete')}>{conversation.folderApplication?'Restore backup':'Apply to folder'}</Button>}
+              {!conversation.browserApp&&conversation.folderMode&&conversation.folderApplication?.state!=='restored'&&<Button disabled={working||!run?.git?.published} onClick={()=>void folderAction(conversation.folderApplication?.state==='complete')}>{conversation.folderApplication?'Restore backup':'Apply to folder'}</Button>}
             </div>
           </>}
         </section>}
-        {run&&!delivery&&conversation?.browserApp&&conversation.folderMode&&!run.git?.published&&!run.coordinator&&run.state==='passed'&&<Button className="primary" disabled={working} onClick={()=>void job('Finishing...',async()=>{const next=await call<Conversation>('finish-delivery',{version:1,id:conversation.id,revision:conversation.revision});if(selected.current===next.id)setConversation(next);})}>Finish automatically</Button>}
-        {run&&(!delivery||delivery.state==='attention'||delivery.state==='stopped')&&<section className="execution-card" aria-label="Verified run state"><div className="execution-title"><Icon name="branches"/><div><h2>{runTitle(run)}</h2><p>{run.summary.passed} of {run.summary.tasks} tasks checked · journal {run.cursor}</p></div><span className="badge">{run.coordinator?'Working':label(run.state)}</span></div>
-          <progress max={Math.max(1,run.summary.tasks)} value={run.summary.passed} aria-label="Verified task progress"/>
-          <WorkSummary run={run} onChanges={()=>openCenter('Changes')} onChecks={()=>openCenter('Checks')}/><p>{runGuidance(run)}</p><div className="actions"><Button className="primary" icon="play" hidden={terminal||run.coordinator||run.pausedAt!==null} disabled={working||terminal||run.coordinator||run.pausedAt!==null} onClick={()=>void control('start')}>Start work</Button>
-            <Button icon="pause" hidden={terminal||!run.coordinator||run.pausedAt!==null||run.state==='passed'} disabled={working||terminal||run.pausedAt!==null||run.state==='passed'} onClick={()=>void control('pause')}>Pause</Button><Button icon="play" hidden={terminal||(run.pausedAt===null&&run.state!=='blocked')} disabled={working||terminal||(run.pausedAt===null&&run.state!=='blocked')} onClick={()=>void control('resume')}>Resume</Button>
-            <Button icon="stop" className="danger" hidden={terminal} disabled={working||terminal} onClick={()=>void control('cancel')}>Cancel</Button></div>
-          {run.git?.approval&&<div className="approval-strip"><strong>Verified commit {run.git.approval.commit.slice(0,10)}</strong><p>Private publication preserves your original checkout.</p><div className="actions"><Button disabled={working||run.git.approval.current} onClick={()=>void control('approve',run.git!.approval!.commit)}>Approve private publication</Button><Button disabled={working} onClick={()=>void control('reject',run.git!.approval!.commit)}>Reject</Button></div></div>}
-          {run.git?.published&&<div className="success">Published private commit {run.git.published.slice(0,12)}. Export the result or back up this run from Existing runs.
-            {conversation?.browserApp&&<Button disabled={working} onClick={()=>void job('Opening app preview…',async()=>{await call('preview-app',{id:conversation.id});})}>Preview browser app</Button>}
-            {conversation?.folderMode&&<><p>{conversation.folderApplication?.state==='complete'?'Verified changes applied to your folder.':conversation.folderApplication?.state==='restored'?'Original folder files restored.':'Your folder stays unchanged until you apply this result.'}</p><div className="actions">
-              <Button disabled={working||conversation.folderApplication?.state==='complete'} onClick={()=>void folderAction()}>Apply verified changes to folder</Button>
-              {conversation.folderApplication&&conversation.folderApplication.state!=='restored'&&<Button disabled={working} onClick={()=>void folderAction(true)}>Restore folder backup</Button>}
-            </div></>}
-          </div>}
-        </section>}
+        {run&&!delivery&&<p className="chat-run-link"><Button onClick={()=>openPanel('Agents')}>Open run activity</Button></p>}
         {!decision&&(!delivery||delivery.state!=='running'&&conversation?.busy)&&(loading||sendState||conversation?.busy)&&<div className="working-note" role="status"><span className="activity-marker"/>{conversation?.busy?conversation.turn?.stage||loading:sendState||loading} {conversation?.turn?.startedAt&&conversation.busy&&<TurnElapsed start={conversation.turn.startedAt}/>}</div>}
       </div>
       <section className="center-detail" id="main-panel-Changes" role="tabpanel" aria-labelledby="main-tab-Changes" hidden={centerView!=='Changes'}>{changesPanel}</section>
@@ -944,7 +943,33 @@ function App() {
           })}>Request review</button>
         </section>}
         {currentTab==='Plan'&&(conversation?.plan?.plan?<PlanCard draft={conversation.plan} current canApprove={false} working={working}/>:<Empty icon="branches" title="A plan starts with your request" text="Choose context, then send a request using Plan change."/>)}
-        {currentTab==='Agents'&&<><h2>Activity</h2>{run?<><p>Actual workers and sealed results from the run journal.</p>{run.tasks.map(task=><div key={task.id} className="worker-row" data-task={task.id} data-state={task.state}><span className={`state-icon ${task.state}`}><Icon name={task.state==='passed'?'check':'agent'}/></span><div><strong>{run.graph.find(item=>item.id===task.id)?.goal||task.id}</strong><p>{task.adapter==='deterministic'?(conversation?.folderMode?'Local snapshot worker':'Local Git worker'):label(task.adapter)} · {label(task.state)}</p>{task.reason&&<p className="warning">{label(task.reason)}</p>}{run.attempts.filter(attempt=>attempt.task===task.id).slice(-1).map(attempt=><p className="small" key={attempt.id}>{attempt.profile?`${attempt.profile} · ${attempt.authentication?.after?'Account checked before and after':'Identity check pending'}`:`Attempt ${label(attempt.phase)}`}</p>)}</div></div>)}<div className="integration-note"><Icon name="branches"/><h3>Integration</h3><p>{runGuidance(run)}</p></div></>:<><p>{taskStatus}</p>{conversation?.turn?<details open><summary>Latest response</summary><p>{conversation.turn.stage}</p><p>{conversation.turn.accountName}</p><p>{conversation.turn.output==='live'?'Live output':'Buffered output'} · {conversation.turn.model}</p></details>:<p>Send a question to start a discussion, or choose Plan change to prepare verified work.</p>}</>}</>}
+        {currentTab==='Agents'&&<><h2>Activity</h2>
+          {conversation?.browserApp&&delivery?.state==='complete'&&conversation.folderMode&&conversation.folderApplication?.state!=='restored'&&<Button disabled={working||!run?.git?.published} onClick={()=>void folderAction(conversation.folderApplication?.state==='complete')}>{conversation.folderApplication?'Restore backup':'Apply to folder'}</Button>}
+          {conversation?.messages.some(message=>message.role==='system'||message.repair?.length||message.accountName)&&
+            <details><summary>Run history</summary><ol className="run-history">
+              {conversation.messages.filter(message=>message.role==='system'||message.repair?.length||message.accountName).slice(-messageCount).map(message=>
+                <li key={message.id}>
+                  <time dateTime={new Date(message.at).toISOString()}>{new Date(message.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</time>
+                  {message.role==='system'?<p>{message.text}</p>:<p>{[message.accountName,message.model].filter(Boolean).join(' · ')}</p>}
+                  {message.repair?.length?<ul>{message.repair.map((event,i)=><li key={i}>{event.stage}{event.ms!==undefined?' · '+event.ms+' ms':''}</li>)}</ul>:null}
+                </li>)}
+            </ol>{conversation.messages.length>messageCount&&<Button onClick={()=>setMessageCount(count=>count+100)}>Load older activity</Button>}</details>}
+        {run&&!delivery&&conversation?.browserApp&&conversation.folderMode&&!run.git?.published&&!run.coordinator&&run.state==='passed'&&<Button className="primary" disabled={working} onClick={()=>void job('Finishing...',async()=>{const next=await call<Conversation>('finish-delivery',{version:1,id:conversation.id,revision:conversation.revision});if(selected.current===next.id)setConversation(next);})}>Finish this run</Button>}
+        {run&&(!delivery||delivery.state==='attention'||delivery.state==='stopped')&&<section className="execution-card" aria-label="Verified run state"><div className="execution-title"><Icon name="branches"/><div><h2>{runTitle(run)}</h2><p>{run.summary.passed} of {run.summary.tasks} tasks checked · journal {run.cursor}</p></div><span className="badge">{run.coordinator?'Working':label(run.state)}</span></div>
+          <progress max={Math.max(1,run.summary.tasks)} value={run.summary.passed} aria-label="Verified task progress"/>
+          <WorkSummary run={run} onChanges={()=>openCenter('Changes')} onChecks={()=>openCenter('Checks')}/><p>{runGuidance(run)}</p><div className="actions"><Button className="primary" icon="play" hidden={terminal||run.coordinator||run.pausedAt!==null} disabled={working||terminal||run.coordinator||run.pausedAt!==null} onClick={()=>void control('start')}>Start work</Button>
+            <Button icon="pause" hidden={terminal||!run.coordinator||run.pausedAt!==null||run.state==='passed'} disabled={working||terminal||run.pausedAt!==null||run.state==='passed'} onClick={()=>void control('pause')}>Pause</Button><Button icon="play" hidden={terminal||(run.pausedAt===null&&run.state!=='blocked')} disabled={working||terminal||(run.pausedAt===null&&run.state!=='blocked')} onClick={()=>void control('resume')}>Resume</Button>
+            <Button icon="stop" className="danger" hidden={terminal} disabled={working||terminal} onClick={()=>void control('cancel')}>Cancel</Button></div>
+          {run.git?.approval&&<div className="approval-strip"><strong>Verified commit {run.git.approval.commit.slice(0,10)}</strong><p>Private publication preserves your original checkout.</p><div className="actions"><Button disabled={working||run.git.approval.current} onClick={()=>void control('approve',run.git!.approval!.commit)}>Approve private publication</Button><Button disabled={working} onClick={()=>void control('reject',run.git!.approval!.commit)}>Reject</Button></div></div>}
+          {run.git?.published&&<div className="success">Published private commit {run.git.published.slice(0,12)}. Export the result or back up this run from Existing runs.
+            {conversation?.browserApp&&<Button disabled={working} onClick={()=>void job('Opening app preview…',async()=>{await call('preview-app',{id:conversation.id});})}>Preview browser app</Button>}
+            {conversation?.folderMode&&<><p>{conversation.folderApplication?.state==='complete'?'Verified changes applied to your folder.':conversation.folderApplication?.state==='restored'?'Original folder files restored.':'Your folder stays unchanged until you apply this result.'}</p><div className="actions">
+              <Button disabled={working||conversation.folderApplication?.state==='complete'} onClick={()=>void folderAction()}>Apply verified changes to folder</Button>
+              {conversation.folderApplication&&conversation.folderApplication.state!=='restored'&&<Button disabled={working} onClick={()=>void folderAction(true)}>Restore folder backup</Button>}
+            </div></>}
+          </div>}
+        </section>}
+{run?<><p>Actual workers and sealed results from the run journal.</p>{run.tasks.map(task=><div key={task.id} className="worker-row" data-task={task.id} data-state={task.state}><span className={`state-icon ${task.state}`}><Icon name={task.state==='passed'?'check':'agent'}/></span><div><strong>{run.graph.find(item=>item.id===task.id)?.goal||task.id}</strong><p>{task.adapter==='deterministic'?(conversation?.folderMode?'Local snapshot worker':'Local Git worker'):label(task.adapter)} · {label(task.state)}</p>{task.reason&&<p className="warning">{label(task.reason)}</p>}{run.attempts.filter(attempt=>attempt.task===task.id).slice(-1).map(attempt=><p className="small" key={attempt.id}>{attempt.profile?`${attempt.profile} · ${attempt.authentication?.after?'Account checked before and after':'Identity check pending'}`:`Attempt ${label(attempt.phase)}`}</p>)}</div></div>)}<div className="integration-note"><Icon name="branches"/><h3>Integration</h3><p>{runGuidance(run)}</p></div></>:<><p>{taskStatus}</p>{conversation?.turn?<details open><summary>Latest response</summary><p>{conversation.turn.stage}</p><p>{conversation.turn.accountName}</p><p>{conversation.turn.output==='live'?'Live output':'Buffered output'} · {conversation.turn.model}</p></details>:<p>Send a question to start a discussion, or choose Plan change to prepare verified work.</p>}</>}</>}
 
 
       </div></div></aside>

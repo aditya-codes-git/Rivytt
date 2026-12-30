@@ -347,3 +347,22 @@ details[open]>summary::before{transform:translateY(-65%) rotate(135deg)}
 }
 .worker-controls-list .actions { margin: 4px 0; }
 .worker-controls-list button { overflow-wrap: anywhere; }
+
+/* Conversation content stays in chat. Run receipts live in the inspector. */
+.message .copy-message { opacity: 0; }
+.message:hover .copy-message, .message:focus-within .copy-message { opacity: 1; }
+.chat-delivery, .chat-run-link {
+  max-inline-size: 820px;
+  margin: 16px auto;
+}
+.chat-delivery .actions { margin-block-end: 0; }
+.chat-delivery [role="alert"] { overflow-wrap: anywhere; }
+.run-history { padding-inline-start: 1.5em; overflow-wrap: anywhere; }
+.run-history > li { margin-block-end: .75em; }
+.chat-delivery-preview {
+  display: block;
+  width: min(100%, 36rem);
+  aspect-ratio: 11 / 8;
+  object-fit: contain;
+  border-radius: 8px;
+}
