@@ -56,3 +56,9 @@ Ran the installed Orchestrator 0.16.3 daemon with new temporary AO_DATA_DIR and 
 The disposable daemon published schemas for session.spawn and session.send. They expose approval modes, model and effort selection, and prompt submission. Neither action exposes tool denial or a provider-call ceiling. The dry run created no session and exercised no tool. Tool denial and auxiliary provider-call limits remain unverified. Stopped before live dispatch under the frozen pilot rules, with zero of 24 calls used.
 
 At the time of this check the two-hour fault soak was still active. The disposable-profile check does not change the soak or its acceptance duration.
+
+### Codex launch retest
+
+The initial account probe used a CODEX_HOME directory that did not exist. Created that directory inside the disposable profile and reused the installed Codex CLI 0.167.0. The Orchestrator account probe then returned a Codex subscription entry with no launch problem and signedIn false. This confirms the launcher can run with the disposable home. The profile still needs its own subscription sign-in for model dispatch.
+
+Local CLI help and feature discovery identified individual sandbox and tool settings, but did not establish complete tool denial through the installed Orchestrator adapter or a shared 24-call ceiling. The installed action schemas still have no provider-call budget field. No frozen prompt was sent. The disposable daemon was shut down.
