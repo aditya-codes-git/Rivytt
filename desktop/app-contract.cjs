@@ -4,14 +4,22 @@ const {createHash,randomUUID}=require('node:crypto');
 const {tools}=require('./agent-steps.cjs');
 const fingerprint=files=>createHash('sha256').update(JSON.stringify(Object.entries(files).sort(([a],[b])=>a.localeCompare(b)))).digest('hex');
 function select(text){
+ const building=/^(?:please )?(?:build|create|make|develop|implement)\b/i.test(text);
+ if(building){
+  const cases=require('./behavior.cjs').compileCases(text);
+  if(cases.length)return {type:'behavior',cases};
+ }
  if(/\bexpenses?\b/i.test(text)&&/\b(?:date|category|categories)\b/i.test(text)&&/\bfilters?\b/i.test(text))
    return /\bcsv\b/i.test(text)?'ledger-csv':'ledger';
  if(/\b(?:tip|gratuity) calculator\b/i.test(text))return 'tip';
+ if(building&&/\b(app|application|tool|calculator|counter|game|tracker|timer|quiz|interactive)\b/i.test(text))return 'interaction';
 }
 function instructions(kind){
+ if(kind==='interaction')return 'Provide a primary, accessible button that visibly changes the main content. Mark it data-primary. Provide valid default inputs so the first action can be tested. Do not add test-only controls.';
+ if(kind?.type==='behavior')return 'Follow these interaction checks. Match labels literally. Show expected output as a separate visible text node only after the last action. Use native labels and controls. Compute results from inputs. '+JSON.stringify(kind.cases);
  if(kind==='tip')return 'Tip calculator. Required DOM IDs bill, percent and people (number inputs), calculate button, share (per person including tip, plain decimal with two places), error (visible message on invalid input).';
- return 'Offline expense tracker. Use these DOM IDs: amount (positive decimal), category (text), date (date), save (add/update button), error (visible nonempty validation message), rows (only visible expenses, each child includes category, date, decimal amount and buttons with data-edit and data-remove attributes), empty (visible empty state), total (visible filtered sum, plain decimal with two places), filter (category text), from and to (inclusive dates). Filter immediately on input. Persist rows across reload. Edit through the same form. Remove immediately.'+
- (kind==='ledger-csv'?' Add #export button populating visible textarea#csv with filtered CSV, header date,category,amount and amounts with two decimals. Quote CSV fields correctly, guard spreadsheet formulas.':'');
+ return 'Offline expense tracker. Use these DOM IDs: amount (positive decimal), category (text), date (date), save (add/update button), error (visible nonempty validation message), rows (only visible expenses, each child includes category, date, decimal amount and buttons with data-edit and data-remove attributes), empty (visible empty state), total (visible filtered sum, plain decimal with two places), filter (category text), from and to (inclusive dates). Filter immediately on input. Use type=button for all buttons. Show explicit errors in #error even on negative amounts. Do not use native alerts or browser validation popups. Display dates as YYYY-MM-DD. Each visible child of #rows must show the category, date and amount with two decimal places. The empty state must be outside #rows. Persist rows across reload. Edit through the same form. Remove immediately.'+
+ (kind==='ledger-csv'?' Add #export button populating visible textarea#csv with filtered CSV, header date,category,amount and amounts with two decimals. Do not quote safe values. Use lowercase header, quote only when needed and guard spreadsheet formulas. Preserve all previous IDs, interactions and storage keys.':'');
 }
 // Runs in an isolated world. The page cannot replace these DOM prototypes.
 function exercise(kind,phase,key,width){
@@ -66,7 +74,7 @@ async function verify(services,files,kind,signal){
  for(const width of [390,1100]){
   signal?.throwIfAborted();
   let error=false;
-  const preview=await services.previewApp(bundle,undefined,level=>{if(['Browser error','Blocked request'].includes(level))error=true;},undefined,true,{width,height:800});
+  const preview=await services.previewApp(bundle,undefined,level=>{if(['Browser error','Browser 3','Blocked request'].includes(level))error=true;},undefined,true,{width,height:800});
   const wc=preview.webContents,close=()=>{if(!preview.isDestroyed())preview.destroy();};
   signal?.addEventListener('abort',close,{once:true});
   try{
@@ -74,12 +82,17 @@ async function verify(services,files,kind,signal){
    await wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
    await wc.loadURL(wc.getURL());
    const key=randomUUID().slice(0,6),url=wc.getURL();
-   for(let phase=0;phase<(kind==='tip'?1:3);phase++){
+   const generic=kind?.type==='behavior',interaction=kind==='interaction';
+   for(let phase=0;phase<(generic?kind.cases.length:kind==='tip'||interaction?1:3);phase++){
     signal?.throwIfAborted();
-    if(phase)await wc.loadURL(url);
+    if(phase){
+     if(generic)await wc.session.clearStorageData({storages:['localstorage','indexdb']});
+     await wc.loadURL(url);
+    }
     const code='('+exercise.toString()+')(...'+JSON.stringify([kind,phase,key,width])+')';
-    const status=await wc.executeJavaScriptInIsolatedWorld(999,[{code}]);
-    if(status!=='ok')return {failure:status+' at '+width+'px'};
+    const status=interaction?await require('./behavior.cjs').exercisePrimary(wc,width,signal):generic?await require('./behavior.cjs').exerciseCase(wc,kind.cases[phase],width,signal):
+      await wc.executeJavaScriptInIsolatedWorld(999,[{code}]);
+    if(status!=='ok')return {failure:(generic?'Case '+(phase+1)+': ':'')+status+' at '+width+'px'};
     if(phase===0){
      const image=await wc.capturePage();
      if(image.isEmpty())throw Error('Missing browser screenshot.');

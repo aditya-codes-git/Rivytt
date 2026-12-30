@@ -11,6 +11,19 @@ import {discoverAgent} from '../desktop/project.mjs';
 import {goal,tipGoal,proposal} from './phase2-fixture.mjs';
 import * as endpoint from './phase2-dirty.mjs';
 
+test('owner-defined cases are bounded and cannot supply scripts or sensitive fields',()=>{
+ const request='Build an app. Enter Ada in Name, select Red from Team, click Save, expect Saved Ada. Click More, expect Details.';
+ const kind=select(request);
+ assert.equal(kind.type,'behavior');
+ assert.deepEqual(kind.cases.map(c=>c.expected),['Saved Ada','Details']);
+ assert.deepEqual(kind.cases[0].steps.map(step=>step.action),['enter','select','click']);
+ assert.equal(select('Create an interactive app.'),'interaction');
+ assert.throws(()=>select('Build an app. Enter Ada in Password, click Save, expect Saved.'));
+ assert.throws(()=>select('Build an app. Click Save, expect <script>.'));
+ assert.throws(()=>select('Build a site.'+' Click Save, expect Saved.'.repeat(5)));
+ assert.equal(select('Fix checkout. Click Save, expect Saved.'),undefined);
+});
+
 test('scope is frozen before generation and browser assets stay inside it',async()=>{
  assert.equal(select(goal),'ledger');
  assert.equal(select(tipGoal),'tip');

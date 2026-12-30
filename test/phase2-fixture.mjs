@@ -48,6 +48,14 @@ function ledger(){
  render();
 }
 export function proposal(input){
+ if(input.includes('offline badge maker')){
+  const fixed=input.includes('expected result missing');
+  return browserProposal({
+   html:'<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Badges</title><link rel="stylesheet" href="styles.css"><script src="app.js" defer></script><body><input aria-label="Name"><select aria-label="Team"><option>Blue</option><option>Green</option></select><button>Create</button><output></output></body></html>',
+   css:'body{font:16px sans-serif}output{display:block;padding:1rem}',
+   js:'const find=x=>document.querySelector(x);find("button").onclick=()=>find("output").textContent=find("input").value+" "+'+(fixed?'find("select").value':'"Blue"')+';',
+   readme:'Open index.html and create badges for different teams.'});
+ }
  const tip=input.includes('tip calculator'),csv=input.includes('Add #export');
  const body=tip?'<main><input id="bill"><input id="percent"><input id="people"><button id="calculate">Calculate</button><output id="share"></output></main>':
  '<input id="amount"><input id="category"><input type="date" id="date"><button id="save">Save</button><section><input id="filter"><input type="date" id="from"><input type="date" id="to"></section><p id="empty">No expenses</p><ul id="rows"></ul><output id="total"></output>'+(csv?'<button id="export">Export</button><textarea id="csv"></textarea>':'');

@@ -5,7 +5,7 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
  const wc=window.webContents,ev=code=>wc.executeJavaScript(code,true),row=()=>conversations.get(s.id);
  const report={packaged:app.isPackaged,dialogs:0,resume:s.resume};
  const wait=async expr=>{
-   const stop=Date.now()+(s.repair?315000:160000);
+   const stop=Date.now()+(s.live?420000:s.repair?315000:160000);
    while(!await ev('Boolean('+expr+')')){
      if(Date.now()>stop||row().turn?.status==='error'||conversations.rows.some(r=>r.delivery?.state==='attention')||report.dialogs)throw Error(expr);
      await delay(60);
@@ -28,11 +28,12 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     const start=Date.now(),revision=row().revision;
     await compose(goal);
     await click('.send-button:enabled');
-    while((row().revision===revision||row().delivery?.state==='running')&&row().turn?.status!=='error'&&Date.now()-start<155000)await delay(100);
-    await wait('document.querySelector("[aria-label=Delivery")?.innerText.includes("Open app")&&'+
+    while((row().revision===revision||row().delivery?.state==='running')&&row().turn?.status!=='error'&&Date.now()-start<(s.live?410000:155000))await delay(100);
+    await wait('document.querySelector("[aria-label=Delivery]")?.innerText.includes("Open app")&&'+
       'document.querySelector("#composer").value===""');
     assert.equal(row().delivery.state,'complete',row().delivery.stage);
-    assert.equal(row().draft.appContract.kind,kind);
+    assert.equal(row().draft.appContract.kind?.type||row().draft.appContract.kind,kind);
+    if(s.live)assert.equal(row().turn.provider,s.live);
     const {attempts,corrected,revision:hash}=row().draft.appContract;report[kind]={attempts,corrected,hash};
     await click('[aria-label=Delivery] .primary');
     const windows=require('electron').BrowserWindow;
@@ -42,9 +43,11 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
       preview=windows.getAllWindows().find(w=>w.webContents.getURL().startsWith('rivytt-preview:')&&!w.webContents.isLoading());
     }
     assert.ok(preview,'Missing verified preview');
-    assert.equal(await preview.webContents.executeJavaScriptInIsolatedWorld(999,[{code:'!!document.getElementById('+JSON.stringify(kind==='tip'?'calculate':kind==='ledger'?'save':'export')+')'}]),true);
+    const control=kind==='behavior'?'!!document.querySelector("button")':'!!document.getElementById('+JSON.stringify(kind==='tip'?'calculate':kind==='ledger'?'save':'export')+')';
+    assert.equal(await preview.webContents.executeJavaScriptInIsolatedWorld(999,[{code:control}]),true);
     preview.destroy();
-    if(kind==='ledger')assert.match(report.ledger.corrected,/combined filters/);
+    if(kind==='behavior')assert.match(report.behavior.corrected,/expected result missing/);
+    if(!s.live&&kind==='ledger')assert.match(report.ledger.corrected,/combined filters/);
    }
    if(s.repair){
     await compose(s.goal);await click('.send-button:enabled');
@@ -75,6 +78,6 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
    }else await send(s.goal,s.kind);
    if(s.kind==='ledger'){await send('Add CSV export.','ledger-csv');assert.equal(row().messages.filter(m=>m.role==='user').length,2);}
    report.passed=true;
- }catch(error){report.error=error.message;report.state=row().turn?.stage;report.detail=await ev('document.body.innerText.slice(-800)');}
+ }catch(error){report.error=error.message;report.state=row().turn?.stage;if(!s.live)report.detail=await ev('document.body.innerText.slice(-800)');}
  writeFileSync(smokeFile,JSON.stringify(report));app.exit();
 };

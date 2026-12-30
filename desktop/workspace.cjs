@@ -951,7 +951,7 @@ module.exports = function workspace(services) {
         }
         if(auto?.deliver&&row.draft?.plan&&input.mode!=='ask'){
           delivery.begin(row,input.requestId);
-          pending.text=row.draft.appContract?(row.draft.appContract.corrected?'Corrected '+row.draft.appContract.corrected+'. ':'')+'Interactions passed at 390 and 1100 px. Verifying the integrated app.':'Prepared '+row.draft.plan.tasks.length+(row.draft.plan.tasks.length===1?' task':' tasks')+' for local verification.';
+          pending.text=row.draft.appContract?.kind==='interaction'?'Primary action changed visible content at both widths. Check feature details in Open app.':row.draft.appContract?(row.draft.appContract.corrected?'Corrected '+row.draft.appContract.corrected+'. ':'')+'Interactions passed at 390 and 1100 px. Verifying the integrated app.':'Prepared '+row.draft.plan.tasks.length+(row.draft.plan.tasks.length===1?' task':' tasks')+' for local verification.';
         }
         pending.status = 'complete';
         row.turn.status='complete';row.turn.stage='Response complete';

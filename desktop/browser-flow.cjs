@@ -2,7 +2,7 @@ const {createHash}=require('node:crypto');
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const sizes=[['Mobile',392,848],['Desktop',1280,800]];
 const example='Try “Fix mobile checkout. Click Checkout, enter Ada in Name, click Pay, expect Order placed”.';
-function compile(text){
+function compile(text,allowFieldStart=false){
  const raw=text.trim().replace(/\s+/g,' ');
  const short=raw.match(/^(?:please )?(?:fix|repair|correct) (?:the )?(?:broken )?(?:mobile |desktop )?([\w -]{1,40}?)(?: button| form)?(?: on mobile| on desktop)?(?:[.,:]? (?:it )?(?:should show|must show|expect) ([\w !'-]{1,60}))?[.!]?$/i);
  if(short&&(/\b(mobile|desktop|checkout|button|form)\b/i.test(raw)||short[2])&&!/\b(click|tap|enter|select|and|api|service|backend|ui)\b/i.test(raw)){
@@ -12,13 +12,14 @@ function compile(text){
  if(!/\b(?:click|tap)(?:ing)?\b/i.test(raw)||!/\b(?:expect|should show|must show)\b/i.test(raw))return;
  if(raw.length>500||/\b(password|passcode|otp|token|secret|credit card|cvv|login|pin|cookie|authorization)\b/i.test(raw))throw Error('Use synthetic, non-credential fields only.');
  const match=raw.match(/^(?:(?:please )?(?:fix|repair|correct) [\w -]{1,60}[.:,] )?((?:click|tap)(?:ing)? .+?)(?:[,.;]?\s+)(?:expect|should show|must show) (.+?)\.?$/i);
- if(!match)throw Error(example);
+ const parsed=match||(allowFieldStart&&raw.match(/^((?:enter|select) .+?)(?:[,.;]?\s+)(?:expect|should show|must show) (.+?)\.?$/i));
+ if(!parsed)throw Error(example);
  function literal(value){
    const s=value.trim().replace(/^["“](.+)["”]$/,'$1');
    if(!/^[\p{L}\p{N}][\p{L}\p{N} _!'’-]{0,59}$/u.test(s))throw Error(example);
    return s;
  }
- const parts=match[1].split(/(?:\s*[,;.]|\s+and)?\s+then\s+|\s*[,;.]\s+|\s+and\s+(?=click|tap|enter|select)/i);
+ const parts=parsed[1].split(/(?:\s*[,;.]|\s+and)?\s+then\s+|\s*[,;.]\s+|\s+and\s+(?=click|tap|enter|select)/i);
  if(parts.length>8)throw Error('Use up to eight browser steps.');
  const steps=parts.map(part=>{
    const click=part.match(/^(?:click|tap)(?:ing)? (?:the )?(.+)$/i);
@@ -28,7 +29,7 @@ function compile(text){
    return {action:field[1].toLowerCase(),label:literal(field[3]),value:literal(field[2])};
  });
  if(steps.at(-1).action!=='click')throw Error(example);
- return {steps,expected:literal(match[2])};
+ return {steps,expected:literal(parsed[2])};
 }
 
 // Serialized into an isolated world. Page content never supplies instructions or code.
@@ -40,7 +41,8 @@ function interact(step){
    const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
    while(walker.nextNode()){
      const node=walker.currentNode;
-     if(!normalize(node.textContent).includes(wanted)||!visible(node.parentElement))continue;
+     const value=normalize(node.textContent);
+     if(!(step.exact?value===wanted:value.includes(wanted))||!visible(node.parentElement))continue;
      const range=document.createRange();range.selectNodeContents(node);
      if([...range.getClientRects()].some(r=>r.width>0&&r.height>0&&r.right>0&&r.left<innerWidth&&r.bottom>0&&r.top<innerHeight))return true;
    }
@@ -135,4 +137,4 @@ async function verifyCommit(services,bundle,proof){
  if(!result.passed)throw Error('Browser verification failed. Publication blocked. '+summary(result));
 }
 const discover=(services,bundle,request,signal,api)=>require('./browser-discovery.cjs').discover(services,bundle,request,signal,interact,api);
-module.exports={compile,discover,diagnose,summary,digest,verifyCommit};
+module.exports={interact,compile,discover,diagnose,summary,digest,verifyCommit};
