@@ -22,6 +22,7 @@ import {Flyout} from './Flyout';
 import './desktop-shell.css';
 import { AccountPicker } from './AccountPicker';
 import { MessageView } from './MessageView';
+import { ChangeDiff } from './ChangeDiff';
 import {ContextSelection} from './ContextSelection';
 import {ProjectNavigation} from './ProjectNavigation';
 import {PaneResizer} from './PaneResizer';
@@ -659,9 +660,25 @@ function App() {
   function expandDiff(path:string,expanded:boolean){
     setOpenDiffs(paths=>expanded===paths.includes(path)?paths:expanded?[...paths,path]:paths.filter(item=>item!==path));
   }
-  const changesPanel=<><h2 id="changes-heading" tabIndex={-1}>Changes & reviews</h2>{run?.git&&run.tasks.filter(task=>task.state==='passed').map(task=><Button className="review-task" key={task.id} icon="file" onClick={()=>void openReview(task.id)}>Review {task.id}</Button>)}{conversation?.plan?.plan?.tasks.map(task=><section className="change-task" key={task.id}><h3>{conversation.plan!.intents[task.id]?.goal||task.id}</h3>{task.edits?.map(edit=><details key={edit.path} open={openDiffs.includes(edit.path)} onToggle={event=>expandDiff(edit.path,event.currentTarget.open)}><summary onKeyDown={event=>{
-      if(event.key==='Enter'||event.key===' '){event.preventDefault();expandDiff(edit.path,!openDiffs.includes(edit.path));}
-    }}>{edit.path}</summary><h4>Committed content</h4><pre>{edit.before??'(new file)'}</pre><h4>Proposed content</h4><pre>{edit.after??'(delete)'}</pre></details>)}</section>)}{!conversation?.plan&&!run&&<Empty icon="file" title="No changes yet" text="Plans include exact file previews. Completed tasks expose commit-bound review packets."/>}</>;
+  const application=conversation?.folderApplication;
+  const changesPanel=<>
+    <h2 id="changes-heading" tabIndex={-1}>Changes</h2>
+    {application?.state==='complete'&&<p role="status">Applied to project · {application.files} {application.files===1?'file':'files'}</p>}
+    {application?.state==='restored'&&<p role="status">Original files restored</p>}
+    {conversation?.plan?.plan?.tasks.map(task=><section className="change-task" key={task.id}>
+      <h3>{conversation.plan!.intents[task.id]?.goal||task.id}</h3>
+      {task.edits?.map(edit=><details key={edit.path} open={openDiffs.includes(edit.path)} onToggle={event=>expandDiff(edit.path,event.currentTarget.open)}>
+        <summary onKeyDown={event=>{
+          if(event.key==='Enter'||event.key===' '){event.preventDefault();expandDiff(edit.path,!openDiffs.includes(edit.path));}
+        }}>{edit.path}</summary>
+        {openDiffs.includes(edit.path)&&<ChangeDiff edit={edit}/>}
+      </details>)}
+    </section>)}
+    {run?.git&&run.tasks.filter(task=>task.state==='passed').map(task=><Button className="review-task" key={task.id} icon="file" onClick={()=>void openReview(task.id)}>Review {task.id}</Button>)}
+    {conversation?.folderMode&&run?.git?.published&&application?.state!=='restored'&&<Button disabled={working}
+      onClick={()=>void folderAction(application?.state==='complete')}>{application?.state==='complete'?'Restore backup':'Apply verified changes'}</Button>}
+    {!conversation?.plan&&!run&&<Empty icon="file" title="No changes yet" text="Changes appear here after a plan or verified run."/>}
+  </>;
   const [reviewer,setReviewer]=useState('');
   const [partner,setPartner]=useState('');
   const [queueOpen,setQueueOpen]=useState(false);

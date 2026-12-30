@@ -1,0 +1,22 @@
+.change-task summary { cursor: pointer; padding: 10px 12px; overflow-wrap: anywhere; }
+.change-task details { border: 1px solid var(--line); border-radius: 8px; margin-block: 8px; background: var(--raised); }
+.change-diff { border-top: 1px solid var(--line); }
+.diff-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px; }
+.diff-toolbar > div { display: flex; gap: 3px; }
+.diff-toolbar button { min-height: 28px; font-size: 12px; }
+.diff-toolbar button[aria-pressed=true] { background: var(--hover); border-color: var(--line); }
+.diff-count { margin-inline-start: auto; color: var(--muted); font: 12px monospace; }
+.diff-code { overflow: auto; max-height: 48vh; overscroll-behavior: contain; font: 12px/1.6 monospace; }
+.diff-code:focus-visible { outline-offset: -2px; }
+.diff-row { min-width: 0; }
+.diff-columns, .diff-code[data-layout=split] .diff-row { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.diff-columns span { padding: 4px 10px; color: var(--muted); }
+.diff-cell { display: grid; grid-template-columns: 3.5em 1.3em minmax(0,1fr); min-width: 0; min-height: 1.6em; }
+.diff-cell code { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff-cell[data-kind=added] { background: color-mix(in srgb, #29965b 17%, var(--raised)); }
+.diff-cell[data-kind=removed] { background: color-mix(in srgb, #d3495a 17%, var(--raised)); }
+.diff-cell[data-kind=empty] { background: var(--panel); }
+.diff-line-number { color: var(--muted); text-align: right; padding-inline-end: 8px; user-select: none; }
+.diff-line-mark { user-select: none; }
+.diff-code[data-layout=split] .diff-cell + .diff-cell { border-inline-start: 1px solid var(--line); }
+.diff-pagination { justify-content: center; }
