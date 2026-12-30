@@ -52,6 +52,47 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    assert.equal(await ev('document.querySelector("#workspace-inspector").inert'),true);
    await ev(readFileSync(setupSmoke.axePath,'utf8')+';true');
    const auditPage=()=>ev('axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21aa"]}}).then(r=>({violations:r.violations.map(v=>({id:v.id,targets:v.nodes.map(node=>node.target)})),incomplete:r.incomplete.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))}))');
+   if(setupSmoke.picker){
+     const expected={none:0,codex:1,both:2}[setupSmoke.picker];
+     const id=setupSmoke.target,row=conversations.get(id),before=row.messages.length;
+     await ev(`localStorage.setItem(${JSON.stringify('rivytt-account:'+id)},'retired-account');
+      [...document.querySelectorAll('.project-group nav button')].find(b=>b.textContent.includes('New task')).click();true`);
+     await wait('document.querySelector("#account")?.getAttribute("aria-label")==="Account unavailable"');
+     await keyTarget('#composer');await wc.insertText('What is a leap year?');key('Return');
+     await wait('document.querySelector(".notice")?.innerText.includes("Selected account unavailable")');
+     assert.equal(row.messages.length,before);
+     assert.equal(await ev('document.querySelector("#composer").value'),'What is a leap year?');
+     await ev('document.querySelector("#account").click();true');
+     await wait('document.activeElement.id==="account-search"');
+     assert.equal(await ev('document.querySelectorAll("#account-picker-panel [role=option]").length'),expected);
+     if(expected){
+       await ev('document.querySelector("[data-profile=codex]").click();true');
+       await ev('document.querySelector("#account").click();true');
+       await wait('document.querySelector("[data-model=fixture-model]")');
+       await shot('provider-model');
+       await ev('document.querySelector("[data-model=fixture-model]").click();true');
+       if(before){
+         await ev('document.querySelector("#main-panel-Chat").scrollTop=30;true');
+         await delay(100);
+       }
+       await ev('document.querySelector(".send-button").click();true');
+       await wait('document.querySelector(".message.assistant strong")?.textContent==="formatting"');
+       await wait('document.querySelector("#composer").value===""&&!document.querySelector("#composer").readOnly');
+       assert.equal(row.turn.profile,'codex');
+       assert.equal(row.turn.model,'fixture-model');
+       if(before){
+         await wait('document.querySelector(".new-activity")?.textContent==="Jump to latest"');
+         assert.equal(await ev('document.querySelector("#main-panel-Chat").scrollTop'),30);
+         await click('Jump to latest');
+         assert.ok(await ev('(()=>{const e=document.querySelector("#main-panel-Chat");return e.scrollHeight-e.clientHeight-e.scrollTop<2})()'));
+       }
+     }else{
+       await wait('document.querySelector("#account-picker-panel").textContent.includes("Connect an account")');
+       await shot('no-account');
+     }
+     writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,profiles:expected,staleDraftPreserved:true,model:row.turn?.model}));
+     app.exit(0);return;
+   }
    async function settingsShot(name){
      await shot(name);
      const audit=await auditPage();
@@ -106,7 +147,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    assert.equal(row.messages.length,0);
    phases.push('focused home, 200% zoom, cancel and offline transcript handoff');
 
-   await keyTarget('#account');key('Return');
+   await keyTarget('#account');key('Space');
    await wait('document.activeElement.id==="account-search"');
    await wc.insertText('fixture google');
    await wait('document.querySelectorAll("#account-picker-panel [role=option]").length===1');
@@ -114,7 +155,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await shot('model-picker');
    key('Escape');await wait('document.activeElement.id==="account"&&!document.querySelector("#account-picker-panel")');
    assert.equal(await ev('localStorage.getItem("rivytt-account:"+ '+JSON.stringify(id)+')'),null);
-   key('Return');await wait('document.activeElement.id==="account-search"');
+   key('Space');await wait('document.activeElement.id==="account-search"');
    await wc.insertText('fixture google');key('Return');
    await wait('document.activeElement.id==="account"&&document.querySelector("#account").getAttribute("aria-label").includes("Fixture Google")');
    await ev('document.querySelector("#account").click();true');await click('Use automatic selection');
