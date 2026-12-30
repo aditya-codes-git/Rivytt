@@ -57,6 +57,11 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
  try{
    await wait('document.querySelector(".project-group nav button:enabled")');
    await wait('document.activeElement.id==="composer"&&document.querySelector(".app").dataset.home==="true"');
+   assert.ok(await ev(`Promise.all([document.fonts.load('650 34px Geist'),document.fonts.load('450 13px "Geist Mono"')])
+     .then(groups=>groups.every(group=>group.some(font=>font.status==='loaded')))`));
+   await click('Fix a bug');
+   await wait('document.activeElement.id==="composer"&&document.querySelector("#composer").value==="Fix the issue where "');
+   await type('#composer','');
    assert.equal(await ev('document.querySelector("#workspace-inspector").inert'),true);
    await ev(readFileSync(setupSmoke.axePath,'utf8')+';true');
    const auditPage=()=>ev('axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21aa"]}}).then(r=>({violations:r.violations.map(v=>({id:v.id,targets:v.nodes.map(node=>node.target)})),incomplete:r.incomplete.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))}))');
@@ -111,6 +116,10 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
      assert.deepEqual(audit.violations,[]);
    }
    await ev('document.documentElement.dataset.theme="dark";true');await shot('home-dark');
+   assert.ok(await ev(`['--canvas','--sidebar','--panel','--composer-bg','--popup','--tab-accent'].every(property=>{
+     const hex=getComputedStyle(document.documentElement).getPropertyValue(property).trim();
+     return hex.length===7&&hex.slice(1,3)===hex.slice(3,5)&&hex.slice(1,3)===hex.slice(5,7);
+   })`));
    await ev('document.querySelector(".rail-footer button[aria-label=Settings]").click();true');
    await wait('document.querySelector(".settings-page[open] #color-theme")');
    await settingsShot('general');
@@ -165,6 +174,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await wait('document.querySelectorAll("#account-picker-panel [role=option]").length===1');
    assert.ok(await ev('(()=>{const pane=document.querySelector(".picker-scroll");return pane.scrollWidth<=pane.clientWidth+1})()'));
    key('Down');await wait('document.activeElement.dataset.profile==="google"');
+   await wait('document.querySelector(".picker-details")?.innerText.includes("Buffered reply")');
    await shot('model-picker');
    key('Escape');await wait('document.activeElement.id==="account"&&!document.querySelector("#account-picker-panel")');
    assert.equal(await ev('localStorage.getItem("rivytt-account:"+ '+JSON.stringify(id)+')'),initialPin);
@@ -180,8 +190,8 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await click('Review changes');phases.push('review local changes from chat');
    await wait('document.activeElement.id==="changes-heading"');
    key('Tab');
-   await wait('document.activeElement.matches(".change-task summary")');key('Return');
-   await wait('document.querySelector(".change-task details")?.open');
+   await wait('document.activeElement.matches(".change-task .diff-files button")');key('Return');
+   await wait('document.querySelector(".change-task .diff-files [aria-pressed=true]")');
    const diffText=()=>ev('Array.from(document.querySelectorAll(".diff-row .diff-cell[data-kind]:not([data-kind=empty]) code"),n=>n.textContent)');
    const unified=await diffText();
    assert.equal(unified.length,2);
@@ -209,7 +219,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await keyTarget('.pane-resizer.navigation');key('Right');
    await wait('Number(document.querySelector(".pane-resizer.navigation").getAttribute("aria-valuenow"))==='+String(initialWidth+20));
    await palette('Resume previous task');key('Return');
-   await wait('document.activeElement.id==="changes-heading"&&document.querySelector(".change-task details")?.open');
+   await wait('document.activeElement.id==="changes-heading"&&document.querySelector(".change-task .diff-files [aria-pressed=true]")');
    assert.equal(await railWidth(),initialWidth+10);
    await shot('resumed-diff');
    key('1',['alt']);await wait('document.activeElement.id==="composer"&&document.querySelector("#composer").value==='+JSON.stringify(transcript));
