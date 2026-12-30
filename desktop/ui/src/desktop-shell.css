@@ -120,10 +120,6 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .app .prompt-title,.app .empty-thread h2{font-size:29px;line-height:36px;letter-spacing:-.7px;font-weight:400;margin:0 0 20px}
 @media(min-height:580px){
  .app[data-home=true] .composer-area{padding-top:44px}
- .app[data-view=Chat] .message-scroll:has(>.empty-thread:only-child){flex:0 1 auto;margin-top:auto;padding:0 16px}
- .app[data-view=Chat] .empty-thread{padding:0;text-align:center}
- .app[data-view=Chat] .empty-thread-actions{justify-content:center;margin:0 0 6px}
- .app[data-view=Chat] .message-scroll:has(>.empty-thread:only-child)~.composer-area{width:min(100%,706px);margin-bottom:auto}
 }
 .app[data-view=Board] .conversation-head .board-toggle{margin-left:auto}
 .app[data-view=Board] .task-board h2{margin:0;font-weight:400;color:var(--muted);font-size:13px}

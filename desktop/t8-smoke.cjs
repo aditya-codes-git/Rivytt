@@ -14,6 +14,14 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
  ipcMain.removeHandler('desktop:voice');
  ipcMain.handle('desktop:voice',(_event,action)=>{if(action==='open'){recordings++;return transcript;}return null;});
  const ev=code=>wc.executeJavaScript(code,true);
+ async function type(selector,value){
+   await ev(`(()=>{
+     const input=document.querySelector(${JSON.stringify(selector)});
+     const prototype=input instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
+     Object.getOwnPropertyDescriptor(prototype,'value').set.call(input,${JSON.stringify(value)});
+     input.dispatchEvent(new Event('input',{bubbles:true}));
+   })()`);
+ }
  async function wait(expression){
    for(let index=0;index<350;index++){
      if(await ev('Boolean('+expression+')'))return;
@@ -56,9 +64,12 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
      const expected={none:0,codex:1,both:2}[setupSmoke.picker];
      const id=setupSmoke.target,row=conversations.get(id),before=row.messages.length;
      await ev(`localStorage.setItem(${JSON.stringify('rivytt-account:'+id)},'retired-account');
+      localStorage.setItem(${JSON.stringify('rivytt-auto:'+id)},'on');
       [...document.querySelectorAll('.project-group nav button')].find(b=>b.textContent.includes('New task')).click();true`);
      await wait('document.querySelector("#account")?.getAttribute("aria-label")==="Account unavailable"');
-     await keyTarget('#composer');await wc.insertText('What is a leap year?');key('Return');
+     await type('#composer','What is a leap year?');
+     await wait('document.querySelector(".send-button:enabled")');
+     await ev('document.querySelector(".send-button").click();true');
      await wait('document.querySelector(".notice")?.innerText.includes("Selected account unavailable")');
      assert.equal(row.messages.length,before);
      assert.equal(await ev('document.querySelector("#composer").value'),'What is a leap year?');
@@ -147,6 +158,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    assert.equal(row.messages.length,0);
    phases.push('focused home, 200% zoom, cancel and offline transcript handoff');
 
+   const initialPin=await ev('localStorage.getItem("rivytt-account:"+ '+JSON.stringify(id)+')');
    await keyTarget('#account');key('Space');
    await wait('document.activeElement.id==="account-search"');
    await wc.insertText('fixture google');
@@ -154,7 +166,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    key('Down');await wait('document.activeElement.dataset.profile==="google"');
    await shot('model-picker');
    key('Escape');await wait('document.activeElement.id==="account"&&!document.querySelector("#account-picker-panel")');
-   assert.equal(await ev('localStorage.getItem("rivytt-account:"+ '+JSON.stringify(id)+')'),null);
+   assert.equal(await ev('localStorage.getItem("rivytt-account:"+ '+JSON.stringify(id)+')'),initialPin);
    key('Space');await wait('document.activeElement.id==="account-search"');
    await wc.insertText('fixture google');key('Return');
    await wait('document.activeElement.id==="account"&&document.querySelector("#account").getAttribute("aria-label").includes("Fixture Google")');
@@ -281,7 +293,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await keyTarget('#composer');await wc.insertText('What should the cutoff include next?');key('Return');
    await wait('document.querySelector(".stop-turn:enabled")&&document.querySelector(".working-note")?.textContent.includes("Provider")');
    await ev('document.querySelector(".stop-turn").click();true');
-   await wait('document.body.innerText.includes("Interrupted · incomplete")&&!document.querySelector("#composer").disabled');
+   await wait('document.body.innerText.includes("Interrupted · incomplete")&&!document.querySelector("#composer").readOnly');
    const timings=await ev('JSON.parse(localStorage.getItem("rivytt-ui-timing")||"[]")');
    const ack=timings.filter(entry=>entry.stage==='acknowledgement-painted').map(entry=>entry.ms);
    assert.equal(ack.length,2);
