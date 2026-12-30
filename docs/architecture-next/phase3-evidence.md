@@ -36,11 +36,11 @@ Installed steering used an offline provider fixture. It stopped the count worker
 - The installed regression demo ran approved Node checks in Docker, independently verified a recovery copy, and inspected the draft. Revoked access remained revoked after Core restart. The fixture source remained changed until an explicit user action.
 - Scheduler tests cover duplicate events, clock changes, revocation, restart and budget enforcement. Project skills can suggest source and test paths only. The built-in local MCP subprocess receives only counts and rejects other tools or arguments.
 - The installed rollback test opened the same disposable task in the previous, current and previous builds. The desktop lifecycle test passed export and restore. Packaging ran the release audit. An interrupted install left only a staging directory, preserved the previous fixture, and succeeded on retry. A simulated partial ENOSPC write left the confirmed archive readable and accepted a new task after storage recovered.
-- The first fault soak stopped after 110 minutes and 221 observations. It recorded 18 Core crashes and recovered all 18 Docker leases. It recorded zero duplicate effects, lost edits, orphan leases or secret leaks. This is partial evidence. A fresh two-hour run is active on revision ad52a44. Local evidence is under the TEMP folder rivytt-t14-soak-IoScPy, in result.json.
+- The first fault soak stopped after 110 minutes and 221 observations. It recorded 18 Core crashes and recovered all 18 Docker leases. It recorded zero duplicate effects, lost edits, orphan leases or secret leaks. This is partial evidence. A fresh two-hour run on revision ad52a44 reached a terminal failure. See the completed soak results below.
 
 ## Release status
 
-The installed inventory, steering, schedule and rollback flows are qualified for the recorded fixtures. The Docker regression batch reported 23 passes and one worker receipt failure during runtime restart. The isolated six-module rerun passed after the engine returned. The installed schedule demo also passed again on the current build. The comparative release gate remains open. It requires separate capped approval for the paired Orchestrator suite, frozen fixtures and five independent first-time users. No comparative latency, cost or parity claim. The two-hour soak and broader accessibility remain open.
+The installed inventory, steering, schedule and rollback flows are qualified for the recorded fixtures. The Docker regression batch reported 23 passes and one worker receipt failure during runtime restart. The isolated six-module rerun passed after the engine returned. The installed schedule demo also passed again on the current build. The comparative release gate remains open. It requires separate capped approval for the paired Orchestrator suite, frozen fixtures and five independent first-time users. No comparative latency, cost or parity claim. The completed soak failed its discovery threshold. Broader accessibility remains open.
 
 ## Independent rollback controls
 
@@ -56,3 +56,15 @@ Run `./test/phase3-pilot-offline.ps1` from the repository root on Windows. It co
 Run `node test/phase3-soak-status.mjs <result.json>` to validate a soak receipt independently of the supervisor process. Exit 0 means the completed full run met the verifier's thresholds. Exit 2 means qualification is pending. Exit 1 means the receipt failed verification. The verifier checks duration, Docker use, fault coverage and integrity counters, then recomputes percentiles and memory growth from raw samples for a completed run.
 
 A repeat of the 50-send installed latency probe passed with a local acknowledgement p95 of 49.5 ms against the 200 ms threshold. The earlier result was 33.5 ms. Both runs used a synthetic provider, so these figures only cover local acknowledgement. The matched subscription comparison remains unqualified.
+
+## Completed two-hour soak
+
+The run lasted 7,203,420 ms and recorded 240 cycles, including 60 large-repository discovery observations. Independently recomputed the percentiles and peak Core memory growth from raw samples.
+
+| Measure | Result | Gate |
+| --- | ---: | ---: |
+| Core control p95 | 22 ms | Under 100 ms |
+| Large repository discovery p95 | 1,128 ms | Under 1,000 ms |
+| Peak Core memory growth | 2,797,568 bytes | Under 67,108,864 bytes |
+
+All 20 crashed leases recovered. The run recorded zero duplicate effects, lost edits, orphan leases or secret leaks. The discovery threshold failed, so the soak gate remains unmet. Raw evidence is in the local TEMP folder rivytt-t14-soak-IoScPy, in result.json. The [terminal verdict](phase3-soak-verdict.json) records the failure. Work stopped at the failed gate. The frozen Orchestrator pilot used zero subscription calls.
