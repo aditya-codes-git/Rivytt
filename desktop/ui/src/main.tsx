@@ -332,19 +332,22 @@ function App() {
     const timer=setInterval(refresh,api.onConversationChanged?5000:1500);
     return()=>{stopped=true;clearInterval(timer);unsubscribe?.();};
   },[conversation?.id,conversation?.hasRun,conversation?.delivery?.state,conversation?.busy,Boolean(loading),run?.git?.published,run?.state]);
-  const transcriptMarker=useRef({id:'',count:0,runCursor:undefined as number|undefined});
-  useEffect(()=>{
-    const next={id:conversation?.id||'',count:conversation?.messages.length||0,runCursor:run?.cursor};
+  const lastMessage=conversation?.messages.at(-1);
+  const transcriptMarker=useRef({id:'',content:undefined as string|undefined,count:0,delivery:undefined as string|undefined});
+  React.useLayoutEffect(()=>{
+    const next={id:conversation?.id||'',count:conversation?.messages.length||0,
+      content:lastMessage?.text,delivery:conversation?.delivery?.state};
     const prior=transcriptMarker.current;
     transcriptMarker.current=next;
-    const changed=prior.id===next.id&&(next.count>prior.count||prior.runCursor!==undefined&&next.runCursor!==prior.runCursor);
+    const changed=prior.id===next.id&&(next.count>prior.count||next.content!==prior.content||next.delivery==='complete'&&prior.delivery!=='complete');
     if(prior.id!==next.id)setActivity(false);
     if(centerView!=='Chat'){if(changed)setActivity(true);return;}
     const node=scroller.current;
     if(!node)return;
     node.scrollTop=nearBottom.current?node.scrollHeight:chatScroll.current;
     if(changed)setActivity(!nearBottom.current);
-  },[centerView,conversation?.id,conversation?.messages.length,conversation?.delivery?.stage,conversation?.decision?.nonce,run?.cursor,loading]);
+  },[centerView,conversation?.id,conversation?.messages.length,lastMessage?.text,conversation?.turn?.output,
+    conversation?.delivery?.stage,conversation?.delivery?.state,conversation?.decision?.nonce,deliveryPreview?.png,loading]);
   useEffect(()=>{document.documentElement.dataset.effects=effects?'on':'off';localStorage.setItem('rivytt-effects',effects?'on':'off');},[effects]);
   useEffect(()=>{
     if(conversation?.id)localStorage.setItem('rivytt-draft:'+conversation.id,text);
@@ -796,7 +799,6 @@ function App() {
         </section>}
         {delivery&&conversation&&<section className="chat-delivery" aria-label="Delivery">
           <div role={delivery.state==='attention'?'alert':'status'}>{delivery.stop&&delivery.state==='running'?'Stopping…':conversation.folderApplication?.state==='restored'?'Original files restored':delivery.stage}</div>
-          {delivery.state==='running'&&<Button disabled={delivery.stop||delivery.stage==='Saving new files'} onClick={()=>void call<Conversation>('interrupt',{version:1,id:conversation.id,turnId:delivery.id}).then(next=>{if(selected.current===next.id)setConversation(next);},error=>setNotice(cleanError(error)))}>Stop</Button>}
           {delivery.state==='attention'&&<Button onClick={()=>openPanel('Agents')}>Inspect failure</Button>}
           {delivery.state==='complete'&&<>
             <p>{conversation.folderApplication?.state==='complete'&&delivery.starter?'Saved app in your project folder. Desktop and mobile checks passed. Open index.html in your browser to keep data between visits.':conversation.folderApplication?.state==='complete'?'Verified changes applied.':'Checks passed. Your original files are unchanged.'}</p>
@@ -804,7 +806,8 @@ function App() {
               <img className="chat-delivery-preview" src={deliveryPreview.png} alt="Screenshot from the verified desktop app preview"/>}
             <div className="actions">
               {conversation.browserApp&&<Button className="primary" disabled={working} onClick={()=>void job('Opening preview...',async()=>{await call('preview-app',{id:conversation.id});})}>Open app</Button>}
-              {!conversation.browserApp&&<Button onClick={()=>openCenter('Changes')}>View changes</Button>}
+              <Button onClick={()=>openCenter('Changes')}>View changes</Button>
+              <Button onClick={()=>openCenter('Checks')}>View checks</Button>
               {!conversation.browserApp&&!conversation.folderApplication&&<SelectiveReview key={conversation.id+':'+conversation.revision} conversation={conversation} disabled={working}
                 submit={async(check,edits,note)=>{
                   const next=await contextCall<Conversation>({action:'local-draft',version:1,id:conversation.id,revision:conversation.revision,subset:true,check,edits,note});
@@ -832,7 +835,7 @@ function App() {
         </section>}
       <section className="center-detail" id="main-panel-Checks" role="tabpanel" aria-labelledby="main-tab-Checks" hidden={centerView!=='Checks'}>{checksPanel}</section>
       {centerView==='Board'&&<TaskBoard items={boardItems} current={conversation?.id} disabled={working} onOpen={id=>void job('Opening task…',()=>openBlocker(id))}/>}
-      {activity&&centerView==='Chat'&&<Button className="new-activity" onClick={()=>{nearBottom.current=true;scroller.current?.scrollTo({top:scroller.current.scrollHeight});setActivity(false);}}>New activity</Button>}
+      {activity&&centerView==='Chat'&&<Button className="new-activity" onClick={()=>{nearBottom.current=true;scroller.current?.scrollTo({top:scroller.current.scrollHeight});setActivity(false);}}>Jump to latest</Button>}
       <form ref={composer} hidden={centerView!=='Chat'} className="composer-area" onSubmit={event=>{event.preventDefault();void send();}}>
         {!conversation&&<h1 className="prompt-title">What’s first up?</h1>}
         {centeredComposer&&conversation&&<div className="empty-thread"><h2>{conversation.standalone?'What would you like to ask?':repo?.empty?'What should we build?':'What should change?'}</h2>
@@ -896,7 +899,9 @@ function App() {
               <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg>
             </button>
             {canSteer&&text.trim()&&<Button className="primary" onClick={()=>void send()}>Queue correction</Button>}
-            {delivery?.state!=='running'&&conversation?.busy&&conversation.turn?<Button className="stop-turn" icon="stop" disabled={conversation.turn.status==='stopping'} onClick={()=>void interrupt()}>{conversation.turn.status==='stopping'?'Stopping…':'Stop response'}</Button>:
+            {delivery?.state==='running'&&conversation?<Button className="stop-turn" icon="stop" disabled={delivery.stop||delivery.stage==='Saving new files'}
+              onClick={()=>void call<Conversation>('interrupt',{version:1,id:conversation.id,turnId:delivery.id}).then(next=>{if(selected.current===next.id)setConversation(next);},error=>setNotice(cleanError(error)))}>{delivery.stop?'Stopping…':'Stop build'}</Button>:
+              conversation?.busy&&conversation.turn?<Button className="stop-turn" icon="stop" disabled={conversation.turn.status==='stopping'} onClick={()=>void interrupt()}>{conversation.turn.status==='stopping'?'Stopping…':'Stop response'}</Button>:
               <button className="send-button" type="submit" title="Send message" disabled={working||dictating||!text.trim()||Boolean(conversation?.importedScheduler&&run?.localOnly)} aria-label="Send message"><Icon name="send"/></button>}
           </div>
         </div>
