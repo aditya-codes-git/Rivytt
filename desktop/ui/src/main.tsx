@@ -640,11 +640,8 @@ function App() {
     else if(target==='Checks'||target==='Recovery')openCenter('Checks');
     else if(target==='Review plan'){openCenter('Chat');openPanel('Plan');}
     else if(target==='Resume split')setMode('split');
-    requestAnimationFrame(()=>{
-      if(selected.current!==id)return;
-      const selector=target==='Checks'||target==='Recovery'?'#checks-heading':target==='GitHub'?'.source-control details input':target==='Resume split'?'.mode-hint':target==='Review plan'?'.plan-card button':'#composer';
-      document.querySelector<HTMLElement>(selector)?.focus();
-    });
+    const selector=target==='Checks'||target==='Recovery'?'#checks-heading':target==='GitHub'?'.source-control details input':target==='Resume split'?'.mode-hint':target==='Review plan'?'.plan-card button':'#composer';
+    focusView(id,taskLoad.current,selector);
   }
   const hint=conversation&&!conversation.hasRun&&repo&&!repo.discussionOnly?suggestedMode(text,repo.empty===true):null;
   const needs=boardItems.filter(item=>boardState(item)==='attention').length;
