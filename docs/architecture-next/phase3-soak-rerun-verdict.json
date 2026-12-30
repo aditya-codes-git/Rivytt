@@ -1,0 +1,32 @@
+{
+  "verdict": "passed",
+  "runnerStatus": "passed",
+  "revision": "157233b344aa8f4b82c88c0352f88595accc64a6",
+  "sourceDigest": "4d3e51e1fa27988fb01f0e29bfcf26a1ecdc3d30d26392552166d7956fc51c97",
+  "elapsedMs": 7202599,
+  "observations": 240,
+  "counters": {
+    "calls": 240,
+    "interrupted": 40,
+    "duplicateEffects": 0,
+    "lostEdits": 0,
+    "orphanLeases": 0,
+    "leakedSecrets": 0,
+    "coreCrashes": 20,
+    "recoveredLeases": 20
+  },
+  "failures": [],
+  "summary": {
+    "controlP95Ms": 22,
+    "largeP95Ms": 805,
+    "peakCoreGrowthBytes": 2510848,
+    "elapsedMs": 7202599
+  },
+  "discoveryObservations": 60,
+  "budgets": {
+    "controlP95Ms": 100,
+    "largeDiscoveryMs": 1000,
+    "retainedCoreGrowthBytes": 67108864
+  },
+  "finishedAt": "2026-12-30T17:04:43.343Z"
+}

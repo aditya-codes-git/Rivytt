@@ -40,7 +40,7 @@ Installed steering used an offline provider fixture. It stopped the count worker
 
 ## Release status
 
-The installed inventory, steering, schedule and rollback flows are qualified for the recorded fixtures. The Docker regression batch reported 23 passes and one worker receipt failure during runtime restart. The isolated six-module rerun passed after the engine returned. The installed schedule demo also passed again on the current build. The comparative release gate remains open. It requires separate capped approval for the paired Orchestrator suite, frozen fixtures and five independent first-time users. No comparative latency, cost or parity claim. The completed soak failed its discovery threshold. Broader accessibility remains open.
+The installed inventory, steering, schedule and rollback flows are qualified for the recorded fixtures. The Docker regression batch reported 23 passes and one worker receipt failure during runtime restart. The isolated six-module rerun passed after the engine returned. The installed schedule demo also passed again on the current build. The comparative release gate remains open. It requires separate capped approval for the paired Orchestrator suite, frozen fixtures and five independent first-time users. No comparative latency, cost or parity claim. The discovery fix passed the full soak rerun. Broader accessibility remains open.
 
 ## Independent rollback controls
 
@@ -73,3 +73,15 @@ All 20 crashed leases recovered. The run recorded zero duplicate effects, lost e
 Profiling the failed Windows fixture identified metadata reads as the dominant discovery cost. The dedicated index host now reads metadata in batches of 64 and yields between batches for cancellation. Each path still receives an lstat check, and ignore, hard-link and scope checks remain in force.
 
 Eighteen alternating scans per implementation against the same 10,000-file snapshot measured direct discovery p95 at 1,123 ms before and 658 ms after. These scans verify the improvement on the fixture. The full fault soak is the acceptance run. Seven targeted T14 tests and TypeScript checks passed.
+
+### Full rerun passed
+
+Revision 157233b completed a new 7,202,599 ms Docker soak with the original fixture and thresholds. The independent verifier accepted the raw receipt. The run completed 240 cycles, including 60 large-repository discovery samples.
+
+| Measure | Rerun | Gate |
+| --- | ---: | ---: |
+| Core control p95 | 22 ms | Under 100 ms |
+| Large repository discovery p95 | 805 ms | Under 1,000 ms |
+| Peak Core memory growth | 2,510,848 bytes | Under 67,108,864 bytes |
+
+All 20 crashed leases recovered. The run recorded zero duplicate effects, lost edits, orphan leases or secret leaks. The previous 1,128 ms result remains in the failure record. Raw rerun data is in the local TEMP folder rivytt-t14-soak-XvMxxc, in result.json. The [verified rerun verdict](phase3-soak-rerun-verdict.json) summarizes the evidence. The installed comparator's tool denial and call cap remain unqualified, and no live pilot calls were made.
