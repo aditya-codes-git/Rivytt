@@ -905,6 +905,15 @@ function App() {
                 {auto&&conversation&&<button type="button" aria-expanded={optionsVisible} onClick={()=>setOptionsTask(optionsVisible?'':conversation.id)}>{optionsVisible?'Hide task options':'Task options'}</button>}
               </Flyout>
             {localTask&&<Button className="composer-project" icon="folder" disabled={working} onClick={()=>setProjectPicker('browse')}>{conversation.name}</Button>}
+            {(!conversation||conversation.standalone)&&<Flyout className="project-origin" label="Choose a project" disabled={working}
+              trigger={<><Icon name="folder" size={14}/><span>Standalone session</span></>}>
+              {!conversation&&<Button icon="chat" onClick={()=>void newTask(undefined,'standalone')}>Start standalone chat</Button>}
+              {recentProjects.map(item=><button key={item.id} type="button" title={item.projectPath} onClick={()=>void newTask(item.id)}>
+                <Icon name="folder" size={15}/><span>{item.name}</span>
+              </button>)}
+              <Button icon="plus" onClick={()=>setProjectPicker('browse')}>New project</Button>
+            </Flyout>}
+            <span className="tool-spacer"/>
             <AccountPicker profiles={profiles} automatic={auto} value={auto?autoPin:profile} connection={capabilities} disabled={working} onManage={()=>setModal('accounts')}
               models={(auto?autoPin===profile:mode==='ask')&&connected?capabilities?.models:undefined} model={model} effort={effort} onModel={value=>{setModel(value);setEffort('');}} onEffort={value=>setEffort(value as SendCommand['effort'])}
               onChange={id=>{
@@ -915,7 +924,6 @@ function App() {
                 if(auto){refreshPin(v=>v+1);}else localStorage.setItem('rivytt-last-account',id);
                 if(profile!==id){setCapabilities(null);setModel('');setEffort('');setProfile(id);}
               }}/>
-            <span className="tool-spacer"/>
             {auto&&(optionsVisible||policy!=='auto')&&<select className="task-options" aria-label="Approval policy" disabled={working} value={policy} onChange={event=>setPolicy(event.target.value as typeof policy)} aria-describedby="policy-help"
               title="Ask before each goal. Approve for me runs within existing permissions. Trusted remembers an exact approved scope for up to five uses or one hour.">
               <option value="ask">Ask</option><option value="auto">Approve for me</option><option value="trusted">Trusted scope</option>
@@ -941,14 +949,6 @@ function App() {
           </div>
         </div>
         <div className="composer-foot"><div className="composer-context">
-          {(!conversation||conversation.standalone)&&<Flyout className="project-origin" align="below" label="Choose a project" disabled={working}
-            trigger={<><Icon name="folder" size={14}/>Standalone session</>}>
-            {!conversation&&<Button icon="chat" onClick={()=>void newTask(undefined,'standalone')}>Start standalone chat</Button>}
-            {recentProjects.map(item=><button key={item.id} type="button" title={item.projectPath} onClick={()=>void newTask(item.id)}>
-              <Icon name="folder" size={15}/><span>{item.name}</span>
-            </button>)}
-            <Button icon="plus" onClick={()=>setProjectPicker('browse')}>New project</Button>
-          </Flyout>}
           {conversation&&!conversation.standalone&&optionsVisible&&<Button icon="file" disabled={working} onClick={()=>openPanel('Context')}>{contextReady?'Context approved':'Context'}</Button>}
           {conversation&&!auto&&mode==='ask'&&(capabilities||!connected)&&<details className="connection-note"><summary>Connection</summary><p>{connected&&capabilities?.transport==='codex-app-server'?'Connected Codex thread':capabilities?.reason||'Buffered replies'}</p>
             {conversation.turn&&!conversation.importedScheduler&&<Button disabled={working} onClick={()=>setResetFor(conversation.turn!.id)}>Reset chat thread</Button>}</details>}
