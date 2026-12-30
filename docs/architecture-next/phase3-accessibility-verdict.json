@@ -1,0 +1,385 @@
+{
+  "installedBuild": "0.11.0-internal.31-6cf0e9e0",
+  "revision": "e28fb593ffb07d777ea233f01de3ba9354fdea8e",
+  "workspacePhases": [
+    "settings navigation, agents, dictation, shortcuts and theme",
+    "focused home, 200% zoom, cancel and offline transcript handoff",
+    "review local changes from chat",
+    "keyboard blocker link and resume restore exact diff and unsent draft",
+    "unified search opens a file and pins a task",
+    "100 alternating keyboard switches with focus and draft intact",
+    "dark · 96 rapid panel toggles retain the composer and final rail state",
+    "light · 96 rapid panel toggles retain the composer and final rail state",
+    "both themes, reduced motion, enlarged layouts and accessibility tree",
+    "Auto acknowledgement and Stop meet local budgets",
+    "home Send delivers once to standalone chat with project tools blocked",
+    "Git repository and new empty folder"
+  ],
+  "workspaceAudits": [
+    {
+      "name": "general",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "name": "agents",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "name": "dictation",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "name": "shortcuts",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "name": "settings-light",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "scale": 1,
+      "theme": "dark",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "scale": 1,
+      "theme": "light",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "scale": 1.25,
+      "theme": "dark",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "scale": 1.25,
+      "theme": "light",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "scale": 1.5,
+      "theme": "dark",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "scale": 1.5,
+      "theme": "light",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "scale": 2,
+      "theme": "dark",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "scale": 2,
+      "theme": "light",
+      "violations": [],
+      "incomplete": []
+    }
+  ],
+  "workerToggles": {
+    "dark": 96,
+    "light": 96
+  },
+  "workerZoom": [
+    1,
+    1.25,
+    1.5,
+    1.75,
+    2
+  ],
+  "workerControlsVisible": true,
+  "retainedWorkers": 1,
+  "pausedGoalAudits": [
+    {
+      "name": "Paused goal",
+      "scale": 1,
+      "theme": "dark",
+      "violations": [],
+      "manual": [],
+      "contrastRatios": []
+    },
+    {
+      "name": "Paused goal",
+      "scale": 1,
+      "theme": "light",
+      "violations": [],
+      "manual": [],
+      "contrastRatios": []
+    },
+    {
+      "name": "Paused goal",
+      "scale": 2,
+      "theme": "dark",
+      "violations": [],
+      "manual": [],
+      "contrastRatios": []
+    },
+    {
+      "name": "Paused goal",
+      "scale": 2,
+      "theme": "light",
+      "violations": [],
+      "manual": [],
+      "contrastRatios": []
+    }
+  ],
+  "recoveryPhases": [
+    "sleep skips overdue work and a daily instant runs once",
+    "Core restart preserves completed and missed receipts",
+    "regression access stays revoked while reports stop and resume without catch-up",
+    "revocation and disable fence dispatch, real local check triggers one report, global stop persists"
+  ],
+  "recoveryDraftAudits": [
+    {
+      "name": "Recovery draft",
+      "scale": 1,
+      "theme": "dark",
+      "violations": [],
+      "manual": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "p:nth-child(1)"
+            ],
+            [
+              "p[role=\"status\"]"
+            ],
+            [
+              ".automation-config > summary"
+            ],
+            [
+              ".automation-panel > details:nth-child(5) > summary"
+            ],
+            [
+              "h3:nth-child(6)"
+            ],
+            [
+              "article:nth-child(7)"
+            ],
+            [
+              "article:nth-child(7) > h4"
+            ],
+            [
+              "article:nth-child(7) > p"
+            ],
+            [
+              "article:nth-child(8) > h4"
+            ],
+            [
+              "article:nth-child(8) > p"
+            ],
+            [
+              "article:nth-child(9) > h4"
+            ]
+          ]
+        }
+      ],
+      "contrastRatios": [
+        8.628649142299366,
+        8.628649142299366,
+        16.31112077617005,
+        16.31112077617005,
+        16.31112077617005,
+        16.31112077617005,
+        16.31112077617005,
+        8.628649142299366,
+        16.31112077617005,
+        8.628649142299366,
+        16.31112077617005
+      ]
+    },
+    {
+      "name": "Recovery draft",
+      "scale": 1,
+      "theme": "light",
+      "violations": [],
+      "manual": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "p:nth-child(1)"
+            ],
+            [
+              "p[role=\"status\"]"
+            ],
+            [
+              ".automation-config > summary"
+            ],
+            [
+              ".automation-panel > details:nth-child(5) > summary"
+            ],
+            [
+              "h3:nth-child(6)"
+            ],
+            [
+              "article:nth-child(7)"
+            ],
+            [
+              "article:nth-child(7) > h4"
+            ],
+            [
+              "article:nth-child(7) > p"
+            ],
+            [
+              "article:nth-child(8) > h4"
+            ],
+            [
+              "article:nth-child(8) > p"
+            ],
+            [
+              "article:nth-child(9) > h4"
+            ]
+          ]
+        }
+      ],
+      "contrastRatios": [
+        6.224414444626652,
+        6.224414444626652,
+        16.12757119846444,
+        16.12757119846444,
+        16.12757119846444,
+        16.12757119846444,
+        16.12757119846444,
+        6.224414444626652,
+        16.12757119846444,
+        6.224414444626652,
+        16.12757119846444
+      ]
+    },
+    {
+      "name": "Recovery draft",
+      "scale": 2,
+      "theme": "dark",
+      "violations": [],
+      "manual": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "p:nth-child(1)"
+            ],
+            [
+              "p[role=\"status\"]"
+            ],
+            [
+              ".automation-config > summary"
+            ],
+            [
+              ".automation-panel > details:nth-child(5) > summary"
+            ],
+            [
+              "h3:nth-child(6)"
+            ],
+            [
+              "article:nth-child(7)"
+            ],
+            [
+              "article:nth-child(7) > h4"
+            ],
+            [
+              "article:nth-child(7) > p"
+            ],
+            [
+              "article:nth-child(8) > h4"
+            ],
+            [
+              "article:nth-child(8) > p"
+            ],
+            [
+              "article:nth-child(9) > h4"
+            ]
+          ]
+        }
+      ],
+      "contrastRatios": [
+        8.628649142299366,
+        8.628649142299366,
+        16.31112077617005,
+        16.31112077617005,
+        16.31112077617005,
+        16.31112077617005,
+        16.31112077617005,
+        8.628649142299366,
+        16.31112077617005,
+        8.628649142299366,
+        16.31112077617005
+      ]
+    },
+    {
+      "name": "Recovery draft",
+      "scale": 2,
+      "theme": "light",
+      "violations": [],
+      "manual": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "p:nth-child(1)"
+            ],
+            [
+              "p[role=\"status\"]"
+            ],
+            [
+              ".automation-config > summary"
+            ],
+            [
+              ".automation-panel > details:nth-child(5) > summary"
+            ],
+            [
+              "h3:nth-child(6)"
+            ],
+            [
+              "article:nth-child(7)"
+            ],
+            [
+              "article:nth-child(7) > h4"
+            ],
+            [
+              "article:nth-child(7) > p"
+            ],
+            [
+              "article:nth-child(8) > h4"
+            ],
+            [
+              "article:nth-child(8) > p"
+            ],
+            [
+              "article:nth-child(9) > h4"
+            ]
+          ]
+        }
+      ],
+      "contrastRatios": [
+        6.224414444626652,
+        6.224414444626652,
+        16.12757119846444,
+        16.12757119846444,
+        16.12757119846444,
+        16.12757119846444,
+        16.12757119846444,
+        6.224414444626652,
+        16.12757119846444,
+        6.224414444626652,
+        16.12757119846444
+      ]
+    }
+  ],
+  "subscriptionCalls": 0
+}

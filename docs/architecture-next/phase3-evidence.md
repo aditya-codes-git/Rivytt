@@ -40,7 +40,7 @@ Installed steering used an offline provider fixture. It stopped the count worker
 
 ## Release status
 
-The installed inventory, steering, schedule and rollback flows are qualified for the recorded fixtures. The Docker regression batch reported 23 passes and one worker receipt failure during runtime restart. The isolated six-module rerun passed after the engine returned. The installed schedule demo also passed again on the current build. The comparative release gate remains open. It requires separate capped approval for the paired Orchestrator suite, frozen fixtures and five independent first-time users. No comparative latency, cost or parity claim. The discovery fix passed the full soak rerun. Broader accessibility remains open.
+The installed inventory, steering, schedule and rollback flows are qualified for the recorded fixtures. The Docker regression batch reported 23 passes and one worker receipt failure during runtime restart. The isolated six-module rerun passed after the engine returned. The installed schedule demo also passed again on the current build. The comparative release gate remains open. It requires separate capped approval for the paired Orchestrator suite, frozen fixtures and five independent first-time users. No comparative latency, cost or parity claim. The discovery fix passed the full soak rerun. Installed accessibility verification passed for the recorded flows. The independent first-time user study remains part of the comparative gate.
 
 ## Independent rollback controls
 
@@ -85,3 +85,12 @@ Revision 157233b completed a new 7,202,599 ms Docker soak with the original fixt
 | Peak Core memory growth | 2,510,848 bytes | Under 67,108,864 bytes |
 
 All 20 crashed leases recovered. The run recorded zero duplicate effects, lost edits, orphan leases or secret leaks. The previous 1,128 ms result remains in the failure record. Raw rerun data is in the local TEMP folder rivytt-t14-soak-XvMxxc, in result.json. The [verified rerun verdict](phase3-soak-rerun-verdict.json) summarizes the evidence. The installed comparator's tool denial and call cap remain unqualified, and no live pilot calls were made.
+## Installed accessibility qualification
+
+Build 0.11.0-internal.31-6cf0e9e0 passed the current accessibility checks. The old smoke test expected a Try Auto button that no longer appears on a new task. Updated it to assert the default Auto mode.
+
+The six-worker controls initially clipped the composer at 200% zoom. The worker list now scrolls inside the composer. The packaged test activated Stop by keyboard at 200%, retained one verified unit, and resumed the remaining units on one offline account. The independent Docker check passed the revised validation rule.
+
+The installed workspace sweep covered keyboard navigation, focus and draft restoration, reduced motion, both themes, 96 rapid toggles per theme, and zoom through 200%. Axe reported zero violations across 13 workspace snapshots and eight focused paused-goal and recovery-draft snapshots. Chromium's accessibility tree exposed the expected critical controls. An additional computed contrast check covered the flat recovery text flagged by axe. Its lowest ratio was 6.22:1. These checks qualify the recorded workflows. The independent user study and live comparative suite remain open.
+
+The [accessibility verdict](phase3-accessibility-verdict.json) includes the installed receipts. The restricted pilot test passed again, with zero live calls. The installed Orchestrator adapter's tool denial and hard 24-call cap remain unverified.
