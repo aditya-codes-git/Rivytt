@@ -442,6 +442,17 @@ function App() {
     }
     if(workerStop||dictating||!body.trim()||sending.current||loading||conversation?.busy)return;
     if(!conversation){setNotice('');setProjectPicker('send');return;}
+    const explicitAccount=auto?autoPin:profile;
+    if(explicitAccount&&!profiles.some(item=>item.id===explicitAccount)){
+      setNotice('Selected account unavailable. Choose an account before sending.');
+      document.getElementById('account')?.focus();
+      return;
+    }
+    if(explicitAccount===profile&&model&&connected&&(auto||mode==='ask')&&!capabilities?.models.some(item=>item.id===model)){
+      setNotice('Selected model unavailable. Choose a listed model or Provider default.');
+      document.getElementById('account')?.focus();
+      return;
+    }
     if(auto&&!correction){
       if(scopeDirty.current){setNotice('Review unsaved changes in Context before sending.');openPanel('Context');return;}
       const id=conversation.id,requestId=crypto.randomUUID(),{record,painted}=beginTiming(requestId);
@@ -870,7 +881,7 @@ function App() {
                 {auto&&conversation&&<button type="button" aria-expanded={optionsVisible} onClick={()=>setOptionsTask(optionsVisible?'':conversation.id)}>{optionsVisible?'Hide task options':'Task options'}</button>}
               </Flyout>
             {localTask&&<Button className="composer-project" icon="folder" disabled={working} onClick={()=>setProjectPicker('browse')}>{conversation.name}</Button>}
-            <AccountPicker profiles={profiles} automatic={auto} value={auto?autoPin:profile} disabled={working} onManage={()=>setModal('accounts')}
+            <AccountPicker profiles={profiles} automatic={auto} value={auto?autoPin:profile} connection={capabilities} disabled={working} onManage={()=>setModal('accounts')}
               models={(auto?autoPin===profile:mode==='ask')&&connected?capabilities?.models:undefined} model={model} effort={effort} onModel={value=>{setModel(value);setEffort('');}} onEffort={value=>setEffort(value as SendCommand['effort'])}
               onChange={id=>{
                 if(conversation){

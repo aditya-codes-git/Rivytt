@@ -8,9 +8,10 @@ const effortName = (id:string) => ({xhigh:'Extra high',minimal:'Minimal'} as Rec
 const stroke={width:15,height:15,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true} as const;
 const check=<svg {...stroke}><path d="m5 12 4 4L19 6"/></svg>;
 
-export function AccountPicker({profiles,value,onChange,disabled,onManage,automatic,models=[],model='',effort='',onModel,onEffort}:{
+export function AccountPicker({profiles,value,onChange,disabled,onManage,automatic,models=[],model='',effort='',onModel,onEffort,connection}:{
   automatic?:boolean;profiles:Profile[];value:string;onChange:(id:string)=>void;disabled:boolean;onManage:()=>void;
   models?:ProviderCapabilities['models'];model?:string;effort?:string;onModel?:(id:string)=>void;onEffort?:(effort:string)=>void;
+  connection?:ProviderCapabilities|null;
 }) {
   const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[submenu,setSubmenu]=useState(false);
   const trigger=useRef<HTMLButtonElement>(null),search=useRef<HTMLInputElement>(null);
@@ -21,7 +22,7 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,automat
   const accounts=profiles.filter(item=>(item.name+' '+provider(item)+' '+(item.provider==='antigravity'?'Google':'ChatGPT')).toLowerCase().includes(term));
   const matches=models.filter(item=>(item.name+' '+item.id).toLowerCase().includes(term));
   const current=models.find(item=>item.id===model);
-  const title=selected?[provider(selected),selected.name,current?.name,effort].filter(Boolean).join(' · '):automatic?(value?'Pinned account unavailable':'Auto account'):'Choose agent';
+  const title=selected?[provider(selected),selected.name,current?.name,effort].filter(Boolean).join(' · '):value?'Account unavailable':automatic?'Auto account':'Choose agent';
   const label=current?.name||(selected?provider(selected):title);
   const dismiss=(focus=true)=>{
     setSubmenu(false);setOpen(false);setQuery('');
@@ -84,8 +85,8 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,automat
       if(submenu){setSubmenu(false);effortButton.current?.focus();}else dismiss();
     }else if(e.key==='Enter'&&e.target===search.current){
       e.preventDefault();
-      if(term&&matches.length===1)chooseModel(matches[0].id);
-      else if(accounts.length===1)chooseAccount(accounts[0].id);
+      if(term&&matches.length===1&&!accounts.length)chooseModel(matches[0].id);
+      else if(term&&accounts.length===1&&!matches.length)chooseAccount(accounts[0].id);
     }else if(e.key==='ArrowRight'&&e.target===effortButton.current){
       e.preventDefault();setSubmenu(true);
     }else if(e.key==='ArrowDown'||e.key==='ArrowUp'){
@@ -114,28 +115,27 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,automat
           <svg {...stroke}><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
           <input ref={search} id="account-search" type="search" aria-label="Search agents and models" placeholder="Search agents and models" value={query} onChange={e=>setQuery(e.target.value)}/>
         </label>
-        {!!profiles.length&&<div className="picker-agents">
-          <div className="account-picker-options" data-expanded={!!term||!selected||!models.length} role={accounts.length?'listbox':'group'} aria-label="Connected accounts">
-            {accounts.map(item=>{
+        {automatic&&!term&&<button type="button" aria-pressed={!value} onClick={()=>chooseAccount('')}>Use automatic selection{!value&&check}</button>}
+        {!!accounts.length&&<div className="account-picker-options" role="listbox" aria-label="Connected accounts">{(['Codex','Antigravity'] as const).map(groupName=>{
+          const group=accounts.filter(item=>provider(item)===groupName);
+          if(!group.length)return null;
+          return <div className="picker-account-group" role="group" aria-label={groupName} key={groupName}>
+            <div className="picker-section-label" aria-hidden="true">{groupName==='Codex'?'ChatGPT · Codex':'Google · Antigravity'}</div>
+            {group.map(item=>{
               const name=provider(item)+' · '+item.name;
-              const group=profiles.filter(p=>provider(p)===provider(item));
               return <button type="button" key={item.id} title={name} aria-label={name} role="option" aria-selected={value===item.id} data-profile={item.id} onClick={()=>chooseAccount(item.id)}>
                 {icon(item)}
-                {group.length>1&&<small aria-hidden="true">{group.indexOf(item)+1}</small>}
                 <strong>{item.name}</strong>
                 {value===item.id&&check}
               </button>;
             })}
-          </div>
-          <button type="button" title="Manage accounts" aria-label="Manage accounts" onClick={manage}>
-            <svg {...stroke}><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>
-          </button>
-        </div>}
+          </div>;
+        })}</div>}
         {!profiles.length&&<button type="button" onClick={manage}>Connect an account</button>}
-        {automatic&&<button type="button" aria-pressed={!value} onClick={()=>chooseAccount('')}>Use automatic selection{!value&&check}</button>}
-        {selected&&!term&&!models.length&&<p role="status">{selected.provider==='antigravity'?'Provider default / buffered replies':'Provider default / model list unavailable'}</p>}
+        {value&&!selected&&!term&&<p role="status">Selected account unavailable. Choose another account.</p>}
         {!accounts.length&&!matches.length&&!!profiles.length&&<p role="status">No matches</p>}
-        {!!matches.length&&<div id="provider-model" role="group" aria-label="Models">
+        {(matches.length>0||selected&&model&&!term)&&<div id="provider-model" role="group" aria-label="Models">
+          <div className="picker-section-label">Models for {selected?.name}</div>
           {!term&&<button type="button" aria-pressed={!model} onClick={()=>chooseModel('')}>Provider default{!model&&check}</button>}
           {matches.map(item=><button type="button" data-model={item.id} key={item.id} title={item.name} aria-pressed={item.id===model} onClick={()=>chooseModel(item.id)}>
             <span>{item.name}</span>{model===item.id&&check}
@@ -144,10 +144,13 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,automat
         {!term&&!!current?.efforts.length&&<div className="picker-rule"><button ref={effortButton} id="provider-effort" type="button" aria-expanded={submenu} aria-controls={submenu?'effort-menu':undefined} onClick={()=>setSubmenu(!submenu)}>
           Effort<small>{effortName(effort)}</small><svg {...stroke}><path d="m9 6 6 6-6 6"/></svg>
         </button></div>}
-        {!term&&selected&&!!models.length&&<div className="picker-rule"><button type="button" title={selected.name} onClick={manage}>
-          <svg {...stroke}><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg>
-          <span>{selected.name}</span>
-        </button></div>}
+        {!term&&selected&&<p className="picker-capability" role="status">
+          {model&&!current?'Selected model unavailable. Choose a listed model or Provider default.':
+            connection?.transport==='codex-app-server'?'Live replies · Codex':
+            selected.provider==='antigravity'?'Provider default · Buffered replies':
+            connection?.reason||'Provider default'}
+        </p>}
+        {!term&&!!profiles.length&&<div className="picker-rule"><button type="button" onClick={manage}>Manage accounts</button></div>}
       </div>
       {submenu&&current&&<div id="effort-menu" role="group" aria-label="Reasoning effort">
         {['',...current.efforts].map(id=><button key={id} type="button" data-effort={id} aria-pressed={effort===id} onClick={()=>{onEffort?.(id);dismiss();}}>

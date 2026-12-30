@@ -6,8 +6,8 @@
 #account>span:first-of-type,#account-picker-panel button :is(span,strong){white-space:nowrap;text-overflow:ellipsis;min-width:0;overflow:hidden;text-align:left}
 #account img,#account-picker-panel img{width:16px;height:16px;border-radius:5px;background:#fff;padding:1px;flex:none}
 #account-picker-panel.account-picker-panel{
-  position:fixed;inset:auto;margin:0;padding:0;width:min(256px,calc(100vw - 16px));height:auto;max-height:none;
-  overflow:visible;border:0;border-radius:14px;color:var(--ink);font-size:12px;font-weight:400;line-height:1.4;
+  position:fixed;inset:auto;margin:0;padding:0;width:min(300px,calc(100vw - 16px));height:auto;max-height:none;
+  overflow:visible;border:1px solid var(--line);border-radius:14px;color:var(--ink);font-size:12px;font-weight:400;line-height:1.4;
   --picker-bg:color-mix(in srgb,var(--raised),var(--ink) 5%);
   --picker-hover:color-mix(in srgb,var(--picker-bg),var(--ink) 9%);
   --picker-line:color-mix(in srgb,var(--picker-bg),var(--ink) 10%);
@@ -23,13 +23,9 @@
 #account-picker-panel #account-search::placeholder{color:var(--muted)}
 #account-picker-panel .picker-search:focus-within{border-color:var(--muted)}
 #account-picker-panel svg{flex:none}
-#account-picker-panel .picker-agents{display:flex;align-items:flex-start;padding:3px 0;gap:2px}
-#account-picker-panel .picker-agents>button{width:28px;flex:none;color:var(--muted);justify-content:center}
-#account-picker-panel .account-picker-options{margin:0;padding:0;display:flex;align-items:center;flex-wrap:wrap;flex:1;min-width:0;max-height:none;overflow:visible}
-#account-picker-panel .account-picker-options strong{font:inherit;display:block}
-#account-picker-panel .account-picker-options[data-expanded=false] button{width:auto;min-width:28px;padding-inline:6px;gap:3px}
-#account-picker-panel .account-picker-options[data-expanded=false] :is(strong,svg){display:none}
-#account-picker-panel .account-picker-options button small{font-size:10px}
+#account-picker-panel .picker-account-group strong{font:inherit}
+#account-picker-panel .picker-section-label{padding:9px 8px 3px;color:var(--muted);font-weight:600;overflow-wrap:anywhere}
+#account-picker-panel .picker-capability{margin:4px 0 0;border-top:1px solid var(--picker-line)}
 #account-picker-panel button>svg:last-child:not(:only-child){margin-left:auto}
 #account-picker-panel #provider-model,#account-picker-panel .picker-rule{padding-top:4px;margin-top:4px;border-top:1px solid var(--picker-line)}
 #account-picker-panel #provider-model{margin-top:0}
