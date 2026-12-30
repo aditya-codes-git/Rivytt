@@ -68,3 +68,11 @@ Local CLI help and feature discovery identified individual sandbox and tool sett
 Completed browser sign-in using the disposable CODEX_HOME. The Codex CLI reported ChatGPT sign-in. After reopening the disposable Orchestrator daemon, its readiness probe confirmed both Codex and Antigravity as signed-in subscriptions with no reported launch problem. Shut down the daemon after the probe.
 
 The installed session API still exposes no model-call cap. Antigravity's installed help advertises terminal restrictions and session settings, but the Orchestrator standalone action does not expose a complete tool-denial policy. Successful account readiness does not qualify either control. The pilot stopped before live dispatch, with zero of 24 approved calls used.
+
+### Enforcement review of the pinned Orchestrator source
+
+Reviewed the public source at the installed daemon commit efc71b570b2d. The [Antigravity Chat adapter](https://github.com/OrchestratorInc/agent-orchestrator/blob/efc71b570b2d/backend/internal/adapters/chatdriver/agyacp/driver.go) uses the internal DisableTools flag to suppress optional skill directories and standing instructions in the examined paths. That flag is not exposed on the standalone spawn or send actions, and suppressing those inputs does not prove terminal or native tool denial.
+
+The [suggestion service](https://github.com/OrchestratorInc/agent-orchestrator/blob/efc71b570b2d/backend/internal/service/chat/prompt_suggestion.go) can make a separate sampling request outside the visible conversation. The [Codex adapter](https://github.com/OrchestratorInc/agent-orchestrator/blob/efc71b570b2d/backend/internal/adapters/chatdriver/codexappserver/conversation.go) tracks provider retries. A limit on submitted turns therefore does not establish the required limit on provider calls. Even if a CLI-only run avoids the desktop suggestion surface, it would lack the frozen installed-UI evidence and would still need a verified retry boundary.
+
+A supported tooling denial mode and an enforceable pre-dispatch provider-call budget at both adapters would make this pilot eligible. Instrumenting a modified adapter can be a separate engineering experiment, but its results cannot qualify this frozen installed build. The signed-in fixture was left idle and the pilot remained at zero of 24 calls.
