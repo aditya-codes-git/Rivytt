@@ -62,3 +62,9 @@ At the time of this check the two-hour fault soak was still active. The disposab
 The initial account probe used a CODEX_HOME directory that did not exist. Created that directory inside the disposable profile and reused the installed Codex CLI 0.167.0. The Orchestrator account probe then returned a Codex subscription entry with no launch problem and signedIn false. This confirms the launcher can run with the disposable home. The profile still needs its own subscription sign-in for model dispatch.
 
 Local CLI help and feature discovery identified individual sandbox and tool settings, but did not establish complete tool denial through the installed Orchestrator adapter or a shared 24-call ceiling. The installed action schemas still have no provider-call budget field. No frozen prompt was sent. The disposable daemon was shut down.
+
+### Subscription sign-in verified
+
+Completed browser sign-in using the disposable CODEX_HOME. The Codex CLI reported ChatGPT sign-in. After reopening the disposable Orchestrator daemon, its readiness probe confirmed both Codex and Antigravity as signed-in subscriptions with no reported launch problem. Shut down the daemon after the probe.
+
+The installed session API still exposes no model-call cap. Antigravity's installed help advertises terminal restrictions and session settings, but the Orchestrator standalone action does not expose a complete tool-denial policy. Successful account readiness does not qualify either control. The pilot stopped before live dispatch, with zero of 24 approved calls used.
