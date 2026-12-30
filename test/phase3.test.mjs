@@ -5,6 +5,8 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {goal,setup} from './phase3-fixture.mjs';
+import {prepareLead,runLead} from '../desktop/lead.mjs';
+import {checkSnapshot} from '../desktop/context.mjs';
 import {ledger} from '../desktop/core.mjs';
 import {discoverGraph,assign} from '../desktop/auto-graph.mjs';
 import Conversations from '../desktop/conversations.cjs';
@@ -73,4 +75,28 @@ test('six nested workers through Core with isolated Node checks and joined integ
      assert.ok(lease(parent).finished<=lease(task.id).started);
    }
  }finally{core.close();unchanged();}
+});
+
+test('a slow stock worker cannot stall ingestion and revising validation keeps stock work',async()=>{
+ const root=temp();setup(root);
+ const {parts,selection,grant}=discoverGraph(root,goal,{id:'mock',generation:'1'});
+ const profile={account:'first'},partner={account:'second'};
+ const workers=parts.map(p=>p.path.startsWith('ingest/')?profile:partner);
+ const lead=prepareLead(goal,parts,grant,profile,partner,undefined,workers);
+ const original=checkSnapshot(root,[...selection.checks.slice(1),...selection.writePaths],selection.checks[0]);
+ const barrier=Promise.withResolvers(),events=[];
+ const signal=AbortSignal.timeout(5000);
+ signal.addEventListener('abort',()=>barrier.reject(signal.reason),{once:true});
+ await runLead({parts,original,count:selection.checks.length,base:grant.splitBase,runtime:{},guard(){},signal,
+   emit:e=>events.push(e),compile:x=>x,message:{goal,profile,partner,executionGrant:grant,workers,lead,recordStep:async()=>{}},
+   ask:async({scope})=>{
+     const [path]=scope.writePaths;
+     if(path==='stock/count.cjs')await barrier.promise;
+     if(path==='ingest/importer.cjs')barrier.resolve();
+     return {version:1,questions:[],tasks:[{readPaths:scope.readPaths,checks:scope.checks,dependsOn:[],edits:[{path,after:'verified'}]}]};
+   }},async()=>({status:'exited'}));
+ const prior=events.filter(e=>e.checkpoint).at(-1).checkpoint;
+ const revised=parts.map(p=>p.path==='ingest/validate.cjs'?{...p,request:'Reject zero'}:p);
+ const {slots}=prepareLead(goal,revised,grant,profile,partner,prior,workers).checkpoint;
+ assert.deepEqual(parts.filter((_,i)=>!slots[i]).map(p=>p.path),['ingest/importer.cjs','ingest/validate.cjs']);
 });
