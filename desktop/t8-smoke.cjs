@@ -102,6 +102,13 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
          await click('Jump to latest');
          assert.ok(await ev('(()=>{const e=document.querySelector("#main-panel-Chat");return e.scrollHeight-e.clientHeight-e.scrollTop<2})()'));
        }
+       await wait('document.querySelector(".code-toolbar")?.innerText.includes("javascript")');
+       const codeCopy='document.querySelector(".code-toolbar button[aria-label=\\"Copy code\\"]")';
+       await ev(codeCopy+'.click();true');
+       await wait('document.querySelector(".code-toolbar button")?.textContent==="Copied"');
+       assert.match(await require('electron').clipboard.readText(),/^const leap = year/);
+       await shot('chat-code-dark');
+       await ev('document.documentElement.dataset.theme="light";true');await shot('chat-code-light');
      }else{
        await wait('document.querySelector("#account-picker-panel").textContent.includes("Connect an account")');
        await shot('no-account');
@@ -204,6 +211,8 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    assert.match(await require('electron').clipboard.readText(),/\+module\.exports=.*>=min/);
    assert.equal(readFileSync(require('node:path').join(setupSmoke.project,'pricing.cjs'),'utf8'),'module.exports=(amount,min)=>amount>min;\n');
    await shot('diff-split');
+   await ev('document.documentElement.dataset.theme="light";true');await shot('diff-split-light');
+   await ev('document.documentElement.dataset.theme="dark";true');
    phases.push('unified and split show the same patch, clipboard works, browse leaves project intact');
    const railWidth=()=>ev('Number(document.querySelector(".pane-resizer.navigation")?.getAttribute("aria-valuenow"))');
    const initialWidth=await railWidth();

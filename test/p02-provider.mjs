@@ -31,7 +31,8 @@ input.on('line',line=>{
   send({method:'item/agentMessage/delta',params:{threadId:'stale-thread',turnId:id,itemId:'answer',delta:'MUST NOT APPEAR'}});
   send({method:'item/agentMessage/delta',params:{threadId,turnId:'stale-turn',itemId:'answer',delta:'MUST NOT APPEAR'}});
   send({method:'item/started',params:{threadId,turnId:id,item:{id:'answer',type:'agentMessage'}}});
-  const text=JSON.stringify({answer:turns===1?'First answer with **formatting**.':'Second related answer.',...(mode==='invalid-answer'?{extra:'forged'}:{})});
+  const code=process.argv.includes('--code-demo')?'\n\n```javascript\nconst leap = year => year % 4 === 0;\n```':'';
+  const text=JSON.stringify({answer:turns===1?'First answer with **formatting**.'+code:'Second related answer.',...(mode==='invalid-answer'?{extra:'forged'}:{})});
   const parts=[text.slice(0,19),text.slice(19,29),text.slice(29)];
   parts.forEach((delta,index)=>setTimeout(()=>send({method:'item/agentMessage/delta',params:{threadId,turnId:id,itemId:'answer',delta}}),20+index*60));
   setTimeout(()=>{send({method:'item/completed',params:{threadId,turnId:id,item:{id:'answer',type:'agentMessage',text}}});send({method:'turn/completed',params:{threadId,turn:{id,status:'completed'}}});},mode==='hold'||mode==='hold-second'&&turns>1?10000:700);
