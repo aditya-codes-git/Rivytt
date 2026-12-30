@@ -82,3 +82,20 @@ A supported tooling denial mode and an enforceable pre-dispatch provider-call bu
 The disposable test harness uses the frozen two prompts and a 24-turn schedule across the two apps and two providers. It opens an exclusive receipt file, reserves synchronously before dispatch, rejects a 25th dispatch, and stops immediately on capacity, transport error, tool activity, unexpected retry events or an incorrect answer. The synthetic peer receives an empty tool list and has no tool executor.
 
 All seven checks passed with the test files and receipts confined to one temporary directory. The Node permission model denied both subprocess launch and network access. This proves the harness behavior against synthetic peers. It does not give the harness control over additional tool actions or model requests made inside an installed subscription agent. The signed-in Orchestrator adapters still lack a verified single-call boundary in this configuration, so the live pilot was not started. Subscription calls used: zero.
+
+## Matched batch preparation
+
+The comparison matrix and paired score sheets now have a common generator.
+
+```powershell
+node test/phase3-qualification.mjs prepare
+node test/phase3-qualification.mjs score-study <path-to-study.json>
+```
+
+The generator creates an isolated temporary directory containing 144 single-provider rows, 18 separately labeled mixed rows, and ten user-study rows. Blank rows carry a pending status. The study scorer checks the assigned order, first-time eligibility, evidence, integrity and the three usability thresholds. Exit 0 means passed, 1 means failed, and 2 means unqualified. The [user-study protocol](phase3-user-study.md) provides task cards, timing rules and a moderator script.
+
+The updated Rivytt candidate includes the accessibility fix. Installed build 6cf0e9e0 has release manifest SHA-256 1c8764d2e4ed8e5da249f93145e504704b38adc8dc356a28843fdf8788f0ba62. The reference remains Orchestrator 0.16.3 at daemon commit efc71b570b2d with the same app.asar fingerprint. Keep older results attached to their original build. This preparation does not change the frozen pilot prompts or acceptance criteria.
+
+Before each pilot or later batch, freeze a manifest with hashes of the exact prompts, starting snapshots, independent graders, runtime archives and binaries. Copy each frozen workspace twice into separate temporary directories, keeping Git index and untracked state when the task needs them. Retain cold or warm classifications from the generated matrix. Hash the installed candidates, confirm provider parity and the granted workspace/tool permissions, and record expected model calls separately from submitted turns. Keep unverified fixture rows pending.
+
+The pinned Orchestrator build still has no verified enforcement of both tool denial and a hard provider-call cap. Its fingerprint is unchanged since preflight. The restricted offline harness passed again. No live pilot dispatch was made. The comparison matrix is ready for evidence collection. Tasks 02 through 12 still need both-product fixture sealing and live qualification, and the user-study sheet needs five independent participants.
