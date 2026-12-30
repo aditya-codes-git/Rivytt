@@ -1,6 +1,6 @@
 # Rivytt | Three phases to demonstrated Orchestrator parity
 
-Baseline: Rivytt 70e1997 plus the original plan at 25f8bee. See [Phase 1 evidence and limits](phase1-evidence.md). [Phase 2 evidence and limits](phase2-evidence.md) tracks installed workspace checks. Phase 3 remains open.
+Baseline: Rivytt 70e1997 plus the original plan at 25f8bee. See [Phase 1 evidence and limits](phase1-evidence.md). [Phase 2 evidence and limits](phase2-evidence.md) records the installed workspace gates, live subscriptions and private GitHub fixture. Phase 3 remains open.
 
 **Owner experience.** Open a folder or start a standalone chat. Type or dictate one goal. Rivytt chooses the next action, observes what happened, revises the plan and returns working software in chat. Users may steer or stop. No routine approval, file picking or tab switching inside an authorized scope.
 
