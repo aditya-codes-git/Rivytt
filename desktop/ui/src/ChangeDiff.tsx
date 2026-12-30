@@ -105,7 +105,7 @@ export function ChangeDiff({edit}:{edit:Edit}){
     added:count.added+Number(Boolean(row.after)),removed:count.removed+Number(Boolean(row.before))
   },{added:0,removed:0});
   async function copy(){
-    try{await navigator.clipboard.writeText(patch(edit,rows,before.length,after.length));setStatus('Patch copied');}
+    try{await window.rivyttDesktop.copyText(patch(edit,rows,before.length,after.length));setStatus('Patch copied');}
     catch{setStatus('Could not copy the patch.');}
   }
   return <div className="change-diff">

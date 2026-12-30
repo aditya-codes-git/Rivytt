@@ -92,7 +92,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
        assert.equal(row.turn.profile,'codex');
        assert.equal(row.turn.model,'fixture-model');
        if(before){
-         await wait('document.querySelector(".new-activity")?.textContent==="Jump to latest"');
+         await wait('document.querySelector(".new-activity")?.textContent.trim()==="Jump to latest"');
          assert.equal(await ev('document.querySelector("#main-panel-Chat").scrollTop'),30);
          await click('Jump to latest');
          assert.ok(await ev('(()=>{const e=document.querySelector("#main-panel-Chat");return e.scrollHeight-e.clientHeight-e.scrollTop<2})()'));

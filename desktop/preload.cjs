@@ -61,6 +61,10 @@ contextBridge.exposeInMainWorld('rivyttDesktop', {
     return () => { conversationListeners.delete(listener); };
   },
   applicationMenu: () => ipcRenderer.invoke('desktop:application-menu'),
+  copyText: text => {
+    if(!navigator.userActivation.isActive)throw new Error('Copy requires a user action');
+    return ipcRenderer.invoke('desktop:copy-text', text);
+  },
   windowTheme: theme => ipcRenderer.invoke('desktop:window-theme', theme),
   workspace: input => ipcRenderer.invoke('desktop:workspace', input),
   voice: action => ipcRenderer.invoke('desktop:voice', action),

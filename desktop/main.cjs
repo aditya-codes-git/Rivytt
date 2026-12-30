@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, nativeImage, Menu, dialog, session, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Tray, nativeImage, Menu, clipboard, dialog, session, ipcMain, shell } = require('electron');
 const { spawn, spawnSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const RunStore = require('./store.cjs');
@@ -511,6 +511,13 @@ async function start() {
   ipcMain.on('desktop:renderer-error', (event, input) => {
     if (event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame &&
         [workspacePage, startPage].includes(event.senderFrame.url)) diagnostics.renderer(input);
+  });
+  ipcMain.handle('desktop:copy-text', (event, text) => {
+    if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame ||
+        event.senderFrame?.url !== workspacePage || !smokeFile&&!window.isFocused())
+      throw new Error('Focus the workspace to copy text');
+    if(typeof text!=='string'||Buffer.byteLength(text)>1024*1024)throw new Error('Text is too large to copy');
+    clipboard.writeText(text);
   });
   window.webContents.on('did-finish-load', () => diagnostics.lifecycle('renderer-ready'));
   window.webContents.on('render-process-gone', () => diagnostics.lifecycle('renderer-gone'));
