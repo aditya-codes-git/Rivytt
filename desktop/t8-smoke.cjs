@@ -90,7 +90,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await wait('document.activeElement.id==="composer"&&!document.querySelector("#composer").disabled&&document.querySelector(".app").dataset.home==="false"');
    const row=conversations.rows.find(item=>item.project===setupSmoke.project);
    assert.ok(row);const id=row.id;
-   await click('Try Auto');
+   await wait('document.querySelector("#mode")?.value==="auto"');
    assert.equal(await ev('document.querySelector("#mode").value==="auto"&&document.querySelector("#mode").getClientRects().length===0'),true);
    assert.equal(await ev('document.querySelector("#workspace-inspector").inert'),true);
    await shot('first-run');

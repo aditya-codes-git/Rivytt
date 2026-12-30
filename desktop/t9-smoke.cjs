@@ -5,7 +5,7 @@ const {join,dirname}=require('node:path');
 const {randomUUID}=require('node:crypto');
 
 module.exports=async({window,dialog,app,smokeFile,setupSmoke,core})=>{
- const phases=[],approvals=[];
+ const phases=[],approvals=[],accessibility=[];
  const old=dialog.showMessageBox;
  dialog.showMessageBox=async(_window,options)=>{approvals.push(options.message);return {response:0};};
  const ev=code=>window.webContents.executeJavaScript(code,true);
@@ -84,6 +84,8 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,core})=>{
      await click('Inspect recovery draft');
      await wait('document.querySelector(".automation-panel pre")?.textContent.includes("module.exports=42")');
      await ev('document.querySelector(".automation-panel pre").scrollIntoView();true');
+     await require('./phase3-accessibility.cjs')({window,ev,axePath:setupSmoke.axePath,
+       name:'Recovery draft',labels:['Inspect recovery draft','Revoke tool access','Stop all automations'],records:accessibility});
      await shot('regression');
      await send('automation',{op:'revoke',schedule});
      const pid=core.process.pid;
@@ -123,10 +125,10 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,core})=>{
    await shot('stopped');
    assert.deepEqual(approvals,['Approve a local repository report?','Approve a local repository report?',...(setupSmoke.phase3?['Approve scheduled private checks?','Resume local automations?']:[])]);
    phases.push('revocation and disable fence dispatch, real local check triggers one report, global stop persists');
-   writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,phases,approvals},null,2));
+   writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,phases,approvals,accessibility},null,2));
    core.close();app.exit(0);
  }catch(error){
-   writeFileSync(smokeFile,JSON.stringify({passed:false,error:error.stack,phases},null,2));
+   writeFileSync(smokeFile,JSON.stringify({passed:false,error:error.stack,phases,accessibility},null,2));
    await shot('failure').catch(()=>{});core.close();app.exit(1);
  }finally{dialog.showMessageBox=old;}
 };

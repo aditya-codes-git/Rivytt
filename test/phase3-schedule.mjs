@@ -8,7 +8,7 @@ const installed=process.argv[2],root=mkdtempSync(join(tmpdir(),'rv-regression-')
 execFileSync(process.execPath,['test/t9-setup.mjs',root]);
 console.log(root);
 const setup=join(root,'setup.json'),result=join(root,'result.json'),source=join(root,'safe-project','app.cjs');
-writeFileSync(setup,JSON.stringify({...JSON.parse(readFileSync(setup)),phase3:true}));
+writeFileSync(setup,JSON.stringify({...JSON.parse(readFileSync(setup)),phase3:true,axePath:resolve("node_modules/axe-core/axe.min.js")}));
 writeFileSync(join(root,'safe-project','app.test.cjs'),"require('node:test')('value',()=>require('node:assert/strict').equal(require('./app.cjs'),42));\n");
 const child=spawn(installed||resolve('node_modules/electron/dist/electron.exe'),installed?[]:['desktop/main.cjs'],{
  windowsHide:true,stdio:'ignore',timeout:200000,env:{...process.env,RIVYTT_DESKTOP_SMOKE:result,RIVYTT_WORKSPACE_SMOKE:'1',RIVYTT_DESKTOP_SETUP_FIXTURE:setup}});

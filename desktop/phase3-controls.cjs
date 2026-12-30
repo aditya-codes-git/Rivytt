@@ -3,7 +3,7 @@ const {randomUUID}=require('node:crypto');
 const {writeFileSync}=require('node:fs');
 const {setTimeout:delay}=require('node:timers/promises');
 
-module.exports=async({window,ev,wait,call,dialog,goal,task,conversations,report,save,smokeFile})=>{
+module.exports=async({window,ev,wait,call,dialog,goal,task,conversations,report,save,smokeFile,axePath})=>{
  const wc=window.webContents;
  const shot=async name=>writeFileSync(smokeFile+'.'+name+'.png',(await wc.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
  const key=()=>{
@@ -62,7 +62,19 @@ module.exports=async({window,ev,wait,call,dialog,goal,task,conversations,report,
  for(let n=0;n<400&&!row().turn?.steerable;n++)await delay(50);
  assert.ok(row().turn?.steerable);
  const steer=text=>call({action:'steer',turnId,requestId:randomUUID(),text});
- await steer('Stop stock/count.cjs');
+ const workerSummary='[...document.querySelectorAll("summary")].find(x=>x.textContent==="Manage workers")';
+ await wait(workerSummary);
+ wc.setZoomFactor(2);
+ await ev('('+workerSummary+').focus();true');key();
+ const stop='[...document.querySelectorAll("button")].find(el=>el.getAttribute("aria-label")==="Stop stock/count.cjs")';
+ await wait('('+stop+')&&('+stop+').getClientRects().length');
+ await ev('('+stop+').focus();true');
+ const visible=await ev('(()=>{const button='+stop+';const box=button.getBoundingClientRect(),composer=document.querySelector("#composer").getBoundingClientRect();return document.activeElement===button&&box.top>=0&&box.bottom<=innerHeight+1&&composer.top>=0&&composer.bottom<=innerHeight+1;})()');
+ if(!visible)await shot('worker-overflow');
+ report.workerControlsVisible=visible;save();
+ assert.ok(visible,'Worker controls or composer are clipped at 200% zoom');
+ key();
+ wc.setZoomFactor(1);
  await steer('ingest/validate.cjs: Reject quantities over 1000.');
  await pending;
  const prior=row().leadCheckpoint;
@@ -71,6 +83,10 @@ module.exports=async({window,ev,wait,call,dialog,goal,task,conversations,report,
  assert.equal(report.kept,1);
  assert.ok(prior.goal.includes('Reject quantities over 1000.'));
  assert.equal(prior.parts[prior.slots.findIndex(Boolean)].path,'ingest/parse.cjs');
+ await wait('[...document.querySelectorAll("button.mode-hint")].some(button=>button.textContent.startsWith("Resume goal"))');
+ report.accessibility=[];
+ await require('./phase3-accessibility.cjs')({window,ev,axePath,name:'Paused goal',
+   labels:['Resume goal · 1/6 verified','Message Rivytt'],records:report.accessibility});
  await shot('paused');
  expected=5;
  await call({action:'goal-submit',text:prior.goal,pin:'one',requestId:randomUUID()});

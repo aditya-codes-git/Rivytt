@@ -39,7 +39,7 @@ for(const route of live?['one','two','mixed']:['mixed']){
 }
 conversations.save();
 const config=join(root,'setup.json'),result=join(root,'result.json');
-writeFileSync(config,JSON.stringify({inventory:true,latency,controls,tasks,goal,live}));
+writeFileSync(config,JSON.stringify({inventory:true,axePath:controls?resolve("node_modules/axe-core/axe.min.js"):undefined,latency,controls,tasks,goal,live}));
 const child=spawnSync(exe||resolve('node_modules/electron/dist/electron.exe'),[...(exe?[]:['desktop/main.cjs']),...(controls?['--force-prefers-reduced-motion']:[])],{
  windowsHide:true,timeout:1800000,env:{...process.env,RIVYTT_DESKTOP_SMOKE:result,RIVYTT_WORKSPACE_SMOKE:'1',RIVYTT_DESKTOP_SETUP_FIXTURE:config}});
 checks.forEach(check=>check());

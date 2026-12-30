@@ -830,12 +830,14 @@ function App() {
           {!auto&&hint&&hint.id!==mode&&!working&&<button className="mode-hint" type="button" onClick={()=>chooseMode(hint.id)}>Try {hint.name}</button>}
           {mode==='split'&&<div className="small"><label>Second worker <select value={partner} disabled={working} onChange={event=>setPartner(event.target.value)}><option value="">Same account · serial</option>{profiles.filter(p=>p.id!==profile).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label> One change per line. Use “After 1:” for a dependency.</div>}
           {auto&&<span className="sr-only" id="policy-help">Ask confirms each goal. Approve for me handles routine steps. Trusted remembers exact approved sources for five uses or one hour.</span>}
-          {canSteer&&conversation?.leadResume?.auto&&<details>
+          {canSteer&&conversation?.leadResume?.auto&&<details className="worker-controls">
             <summary>Manage workers</summary>
+            <div className="worker-controls-list">
             {conversation.leadResume.tasks?.map(task=><div className="actions" key={task.path}>
               <button type="button" disabled={!!text} onClick={()=>{setText(task.path+': ');document.getElementById('composer')?.focus();}}>Revise {task.path}</button>
               {!task.verified&&<button type="button" aria-label={'Stop '+task.path} onClick={()=>void send(false,undefined,task.path)}>Stop</button>}
             </div>)}
+            </div>
           </details>}
           <label className="sr-only" htmlFor="composer">Message Rivytt</label>
           <textarea id="composer" value={text} onChange={event=>setText(event.target.value)} placeholder={canSteer?'Refine this repair at the next checkpoint':conversation?'Message Rivytt…':'Ask anything, or choose a project to start building'} maxLength={canSteer?512:4096} disabled={working&&!canSteer} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();void send();}}}/>

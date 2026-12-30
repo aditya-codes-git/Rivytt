@@ -337,3 +337,13 @@ details[open]>summary::before{transform:translateY(-65%) rotate(135deg)}
 .automation-panel label { display: grid; gap: 4px; }
 .automation-panel article { padding: 8px 0 12px; border-bottom: 1px solid var(--line); }
 .automation-panel details { overflow-wrap: anywhere; }
+
+.worker-controls-list {
+  max-block-size: min(11rem, 24vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 4px;
+  scroll-padding-block: 4px;
+}
+.worker-controls-list .actions { margin: 4px 0; }
+.worker-controls-list button { overflow-wrap: anywhere; }

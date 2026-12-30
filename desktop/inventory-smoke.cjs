@@ -55,7 +55,7 @@ module.exports=async({window,app,smokeFile,dialog,setupSmoke,conversations})=>{
        report.passed=true;return;
      }
      if(!live&&setupSmoke.controls){
-       await require('./phase3-controls.cjs')({window,ev,wait,call,dialog,goal,task,conversations,report,save,smokeFile});
+       await require('./phase3-controls.cjs')({window,ev,wait,call,dialog,goal,task,conversations,report,save,smokeFile,axePath:setupSmoke.axePath});
        return;
      }
      const started=performance.now();
