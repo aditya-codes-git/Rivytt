@@ -1,0 +1,21 @@
+{
+  "verdict": "failed",
+  "runnerStatus": "failed",
+  "revision": "ad52a449c213f41594d10f5bd15b3c7859e54a37",
+  "sourceDigest": "a6e145a2edff2e3e0c9935b19b8a69c12b85eec60a8a7f693ebffceef0f91388",
+  "elapsedMs": 7176180,
+  "observations": 240,
+  "counters": {
+    "calls": 240,
+    "interrupted": 40,
+    "duplicateEffects": 0,
+    "lostEdits": 0,
+    "orphanLeases": 0,
+    "leakedSecrets": 0,
+    "coreCrashes": 20,
+    "recoveredLeases": 20
+  },
+  "failures": [
+    "Runner reported failure"
+  ]
+}
