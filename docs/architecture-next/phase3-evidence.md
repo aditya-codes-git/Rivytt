@@ -15,6 +15,29 @@ node --test test/phase3.test.mjs
 - New worker slots use IDs 9 and 10. IDs 5 through 8 retain historical repair semantics. Each account stays reserved through its repair.
 - Current bounds are two accounts, six selected modules, colocated Node checks and one integration check. Static discovery supports literal relative paths. Dynamic dependency discovery and competing edits to shared files remain outside this fixture.
 
-## Open gates
 
-End-to-end routing benefit, live providers, installed steering and stop, extension permissions, scheduled repair drafts, reliability, accessibility and the comparative suite remain unqualified. See [Phase 3](agentic-execution.md). No parity claim.
+## Installed inventory and live subscriptions
+
+The inventory fixture parses CSV, validates quantities, imports valid rows, and renders stock totals. Each live route ran the same six unit checks and one integration check. The fixture checked that the original project files were unchanged.
+
+| Route | Result | Requests reserved | Elapsed |
+| --- | --- | ---: | ---: |
+| ChatGPT only, first attempt | Five modules verified. The sixth hit the 190-second coordinator deadline. | 6 | 202.1 s |
+| ChatGPT only, recovery | Rechecked the five verified modules. One new request completed the dashboard. Combined checks passed. | 1 | 89.0 s |
+| Antigravity only | All six modules and combined checks passed. | 6 | 241.5 s |
+| Mixed | All six modules and combined checks passed. Dependency order preserved. | 6 | 150.2 s |
+
+Total reservation was 19 subscription calls. The recovery build scaled the deadline with graph size. The live mixed run recorded 55.979 seconds of paired adapter overlap, counting each interval once. These runs establish correctness and concurrency. The ChatGPT result includes a recovery, and provider assignments differed across routes. End-to-end latency benefit and token efficiency require matched trials.
+
+Installed steering used an offline provider fixture. It stopped the count worker, changed the validation limit to 1,000, retained the verified parser and completed five remaining modules on one account. A separate Docker probe verified 1,000 is accepted and 1,001 is rejected. The installed UI passed 96 rapid panel toggles per theme, the keyboard toggle, reduced motion, and composer bounds at five zoom levels from 100% through 200%. Local acknowledgement p95 was 33.5 ms across 50 installed sends with an offline peer. This measures first paint after send only.
+
+## Extensions and recovery
+
+- The installed regression demo ran approved Node checks in Docker, independently verified a recovery copy, and inspected the draft. Revoked access remained revoked after Core restart. The fixture source remained changed until an explicit user action.
+- Scheduler tests cover duplicate events, clock changes, revocation, restart and budget enforcement. Project skills can suggest source and test paths only. The built-in local MCP subprocess receives only counts and rejects other tools or arguments.
+- The installed rollback test opened the same disposable task in the previous, current and previous builds. The desktop lifecycle test passed export and restore. Packaging ran the release audit.
+- The first fault soak stopped after 110 minutes and 221 observations. It recorded 18 Core crashes and recovered all 18 Docker leases. It recorded zero duplicate effects, lost edits, orphan leases or secret leaks. This is partial evidence. A fresh two-hour run is active on revision ad52a44.
+
+## Release status
+
+The installed inventory, steering, schedule and rollback flows are qualified for the recorded fixtures. The comparative release gate remains open. It requires separate capped approval for the paired Orchestrator suite, frozen fixtures and five independent first-time users. No comparative latency, cost or parity claim. The two-hour soak, disk-pressure and interrupted-update evidence, broader accessibility and independent rollback of each Phase 3 capability remain open.
