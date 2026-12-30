@@ -1,6 +1,8 @@
 const assert=require('node:assert/strict');
 const {setTimeout:delay}=require('node:timers/promises');
-const {writeFileSync}=require('node:fs');
+const {writeFileSync,realpathSync}=require('node:fs');
+const {join,dirname}=require('node:path');
+const {randomUUID}=require('node:crypto');
 
 module.exports=async({window,dialog,app,smokeFile,setupSmoke,core})=>{
  const phases=[],approvals=[];
@@ -90,13 +92,36 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,core})=>{
      assert.notEqual(core.process.pid,pid);
      await assert.rejects(send('automation',{op:'draft',schedule:receipt.id}));
      assert.equal((await view()).schedules.find(r=>r.id===schedule).authorized,false);
-     phases.push('scheduled failure, verified private draft, revoked access survives Core restart');
+     const project=realpathSync(join(dirname(smokeFile),'safe-project'));
+     const active=(await view()).schedules.find(r=>r.trigger==='check'&&r.enabled&&r.authorized);
+     assert.ok(active,'Revoking the regression grant must preserve the unrelated report');
+     const event=()=>core.goal({op:'automation-event',project,event:randomUUID()});
+     const count=async()=> (await view()).receipts.filter(r=>r.automation===active.id&&r.state==='complete').length;
+     const before=await count();
+     await event();
+     await tick(Date.now());
+     assert.equal(await count(),before+1);
+     await click('Stop all automations');
+     await wait('document.querySelector(".automation-panel").innerText.includes("All automations stopped")');
+     await event();
+     await tick(Date.now());
+     assert.equal(await count(),before+1);
+     await click('Resume automations');
+     await wait('document.querySelector(".automation-panel").innerText.includes("Global stop is off")');
+     await tick(Date.now());
+     assert.equal(await count(),before+1,'No catch-up run after resume');
+     await event();
+     await tick(Date.now());
+     assert.equal(await count(),before+2);
+     assert.equal((await view()).schedules.find(r=>r.id===schedule).authorized,false);
+     await assert.rejects(send('automation',{op:'draft',schedule:receipt.id}));
+     phases.push('regression access stays revoked while reports stop and resume without catch-up');
    }
    await click('Stop all automations');
    await wait('document.querySelector(".automation-panel").innerText.includes("All automations stopped")');
    assert.equal((await view()).stopped,true);
    await shot('stopped');
-   assert.deepEqual(approvals,['Approve a local repository report?','Approve a local repository report?',...(setupSmoke.phase3?['Approve scheduled private checks?']:[])]);
+   assert.deepEqual(approvals,['Approve a local repository report?','Approve a local repository report?',...(setupSmoke.phase3?['Approve scheduled private checks?','Resume local automations?']:[])]);
    phases.push('revocation and disable fence dispatch, real local check triggers one report, global stop persists');
    writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,phases,approvals},null,2));
    core.close();app.exit(0);

@@ -40,4 +40,12 @@ Installed steering used an offline provider fixture. It stopped the count worker
 
 ## Release status
 
-The installed inventory, steering, schedule and rollback flows are qualified for the recorded fixtures. The Docker regression batch reported 23 passes and one worker receipt failure during runtime restart. The isolated six-module rerun passed after the engine returned. The installed schedule demo also passed again on the current build. The comparative release gate remains open. It requires separate capped approval for the paired Orchestrator suite, frozen fixtures and five independent first-time users. No comparative latency, cost or parity claim. The two-hour soak, broader accessibility and independent rollback of each Phase 3 capability remain open.
+The installed inventory, steering, schedule and rollback flows are qualified for the recorded fixtures. The Docker regression batch reported 23 passes and one worker receipt failure during runtime restart. The isolated six-module rerun passed after the engine returned. The installed schedule demo also passed again on the current build. The comparative release gate remains open. It requires separate capped approval for the paired Orchestrator suite, frozen fixtures and five independent first-time users. No comparative latency, cost or parity claim. The two-hour soak and broader accessibility remain open.
+
+## Independent rollback controls
+
+- Delegation rollback is per task. Stop the selected worker, preserve the unaffected checkpoint, then pin the resumed goal to one authorized account. The installed inventory demo recorded the stopped lease as interrupted and five serial requests on the pinned account. The previously verified parser was rechecked locally.
+- Extension revocation is per grant. The installed regression demo revoked the Node check grant and restarted Core. The recovery draft became inaccessible while a separately granted report still ran.
+- The same installed run stopped all schedules, delivered an event during the stop, and resumed. The stopped event never produced a report. A fresh event did, and the revoked regression grant remained revoked. The test used disposable workspace data and a deterministic clock.
+
+The [comparison preparation](phase3-comparison.md) records both installed packages, the frozen standalone pilot and the fixture readiness list. It contains no live comparison results.
