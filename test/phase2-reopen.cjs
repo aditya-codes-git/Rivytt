@@ -9,8 +9,8 @@ const profile=join(dir,'reopen-profile');
 const project=join(dir,'safe-project');
 app.setPath('userData',profile);
 app.whenReady().then(async()=>{
- const {proposal,goal}=await import('./phase2-fixture.mjs');
- const files=proposal(goal+' combined filters at 390px').tasks[0].edits;
+ const {proposal}=await import('./phase2-fixture.mjs');
+ const files=proposal('Add #export').tasks[0].edits;
  for(const file of files)assert.equal(readFileSync(join(project,file.path),'utf8'),file.after);
  const win=new BrowserWindow({show:false,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
  const wc=win.webContents,urls=new Set(files.map(f=>pathToFileURL(join(project,f.path)).href));
