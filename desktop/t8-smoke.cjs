@@ -163,6 +163,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await wait('document.activeElement.id==="account-search"');
    await wc.insertText('fixture google');
    await wait('document.querySelectorAll("#account-picker-panel [role=option]").length===1');
+   assert.ok(await ev('(()=>{const pane=document.querySelector(".picker-scroll");return pane.scrollWidth<=pane.clientWidth+1})()'));
    key('Down');await wait('document.activeElement.dataset.profile==="google"');
    await shot('model-picker');
    key('Escape');await wait('document.activeElement.id==="account"&&!document.querySelector("#account-picker-panel")');
