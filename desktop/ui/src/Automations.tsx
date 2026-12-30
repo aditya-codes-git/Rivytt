@@ -27,7 +27,10 @@ export function Automations({id}:{id:string}){
    setBusy(true);setError('');
    try{
      setDraft(undefined);
-     if(payload.op==='draft')setDraft({...await run<{source:string;check:string;baseline:string}>(payload),id:payload.schedule!});
+     if(payload.op==='skill'){
+       const skill=await run<{source:string;check:string}>(payload);
+       setSource(skill.source);setCheck(skill.check);
+     }else if(payload.op==='draft')setDraft({...await run<{source:string;check:string;baseline:string}>(payload),id:payload.schedule!});
      else if(payload.op==='preview')setNext(await run<number>(payload));
      else{const result=await run(payload);if(payload.op==='create'&&result)setShowForm(false);setView(await run<View>({op:'view'}));}
    }catch(cause){setError(String(cause instanceof Error?cause.message:cause));}
@@ -47,6 +50,7 @@ export function Automations({id}:{id:string}){
        <option value="report">Repository report</option><option value="check">Regression check</option>
      </select></label>
      {regression&&<>
+       <button type="button" onClick={()=>void action({op:'skill'})}>Load rivytt.skill.json</button>
        <label>Source file<input placeholder="src/total.cjs" value={source} maxLength={240} onChange={e=>setSource(e.target.value)}/></label>
        <label>Node test<input placeholder="src/total.test.cjs" value={check} maxLength={240} onChange={e=>setCheck(e.target.value)}/></label>
        <p>Save one local recovery copy. If the test fails, verify that copy in Docker.</p>
@@ -66,7 +70,7 @@ export function Automations({id}:{id:string}){
    </details>
    {error&&<p role="alert">{error}</p>}
    {view&&<details><summary>Tool permissions</summary><p>{view.tool.issuer} · {view.tool.id} v{view.tool.version}</p>
-     <p>Workspace metadata only. Network, microphone, publishing, and cloud models are disabled.</p></details>}
+     <p>Reports use read-only local MCP counts. Regression checks run in offline Docker with two approved files. No publishing or model calls.</p></details>}
    <h3>Schedules</h3>
    {!view?.schedules.length&&<p>No schedules for this task.</p>}
    {view?.schedules.map(schedule=><article key={schedule.id}>

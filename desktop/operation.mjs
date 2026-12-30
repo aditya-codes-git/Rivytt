@@ -80,6 +80,9 @@ process.on('message', async message => {
     }else if(message.action==='check-review'||message.action==='check-run'){
       const {isolatedCheck}=await import('./isolated-check.mjs');
       result=await isolatedCheck(message,cancellation.signal);
+    }else if(message.action==='project-skill'){
+      const {projectSkill}=await import('./regression.mjs');
+      result=projectSkill(message.repository,message.excluded);
     }else if(message.action==='regression-scope'){
       const {regressionScope}=await import('./regression.mjs');
       result=regressionScope(message.repository,message.excluded,message.check,message.source);
@@ -90,7 +93,7 @@ process.on('message', async message => {
       const {repositoryReport,reportBinding}=await import('./repository-report.mjs');
       cancellation.signal.throwIfAborted();
       result=message.action==='repository-report-scope'?reportBinding(message.repository,message.excluded):
-        repositoryReport(message.repository,message.binding,message.excluded);
+        await (await import('./metadata-mcp.mjs')).readMetadata(repositoryReport(message.repository,message.binding,message.excluded),cancellation.signal);
     }else if(message.action==='context-index'){
       const index=await browseContext(message.repository,message.excluded,cancellation.signal),query=String(message.query||'').toLowerCase();
       const matching=index.files.filter(entry=>entry.path.toLowerCase().includes(query));

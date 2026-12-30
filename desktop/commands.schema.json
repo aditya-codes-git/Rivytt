@@ -1288,7 +1288,7 @@
       "version": {"const": 1},
       "action": {"const": "automation"},
       "id": {"type": "string", "minLength": 1, "maxLength": 128},
-      "op": {"enum": ["view", "preview", "create", "disable", "revoke", "stop", "draft"]},
+      "op": {"enum": ["view", "preview", "create", "disable", "revoke", "stop", "draft", "skill"]},
       "trigger": {"enum": ["daily", "check"]},
       "source": {"type":"string","minLength":1,"maxLength":240},
       "check": {"type":"string","minLength":1,"maxLength":240},

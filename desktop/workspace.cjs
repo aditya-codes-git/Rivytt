@@ -186,6 +186,7 @@ module.exports = function workspace(services) {
       if(!row.project||row.importedScheduler||!services.core)throw Error('Choose a local project task.');
       const {op}=input;
       const task=row.id;
+      if(op==='skill')return operation({action:'project-skill',repository:row.project,excluded:row.contextExcluded||[]});
       if(['view','preview','disable','revoke','draft'].includes(op))
         return services.core.goal({op:'automation-'+op,task,id:input.schedule,clock:input.clock,zone:input.zone});
       if(op==='stop'){

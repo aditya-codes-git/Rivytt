@@ -1,9 +1,19 @@
 import {createHash} from 'node:crypto';
-import {checkSnapshot} from './context.mjs';
+import {checkSnapshot,contextIndex,workspaceSources} from './context.mjs';
 import {reportBinding} from './repository-report.mjs';
 import {diagnose,runCandidate} from './isolated-check.mjs';
 
 const digest=value=>createHash('sha256').update(value).digest('hex');
+// A skill suggests form values. It cannot approve access, choose a trigger or run commands.
+export function projectSkill(project,excluded){
+ const [file]=workspaceSources(contextIndex(project,excluded),['rivytt.skill.json'],2048);
+ const recipe=JSON.parse(file.text);
+ if(!recipe||Object.keys(recipe).sort().join(',')!=='check,source,version'||recipe.version!==1||
+    ![recipe.source,recipe.check].every(value=>typeof value==='string'&&value.length<=240&&
+      /^[a-zA-Z0-9_-][a-zA-Z0-9_./-]*$/.test(value)&&!value.includes('..')))
+   throw Error('Expected a version 1 skill with source and check paths only.');
+ return {source:recipe.source,check:recipe.check};
+}
 export function regressionScope(project,excluded,check,source){
  if(typeof check!=='string'||typeof source!=='string'||!/[.](test|spec)[.][cm]?js$/.test(check)||
     !/[.][cm]?js$/.test(source)||/[.](test|spec)[.][cm]?js$/.test(source)||/[\x00-\x1f]/.test(check+source))
