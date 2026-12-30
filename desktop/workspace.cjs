@@ -141,7 +141,8 @@ module.exports = function workspace(services) {
     if(action==='steer'){
       const turn=turns.get(row.id),text=input.text.trim();
       if(!turn?.steerable||turn.id!==input.turnId||turn.cancelled||!text||row.messages.length>=998)throw Error('No active repair to update.');
-      if(!(await import('../src/security.ts')).safeText(text)||require('./goals.cjs').classify('Update the current requirement. '+text).intent!=='change')
+      const stopWorker=turn.workerPaths?.some(path=>text==='Stop '+path);
+      if(!(await import('../src/security.ts')).safeText(text)||!stopWorker&&require('./goals.cjs').classify('Update the current requirement. '+text).intent!=='change')
         throw Error('Only a correction within the current scope can be queued.');
       if(turn.workerPaths&&!turn.workerPaths.some(path=>text==='Stop '+path||text.startsWith(path+': ')&&text.slice(path.length+2).trim()))
         throw Error('Name one worker. Use “path: new requirement” or “Stop path”.');

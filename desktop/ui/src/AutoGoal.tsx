@@ -2,11 +2,25 @@ import React,{useEffect,useState} from 'react';
 import type {WorkspaceCommand} from './turn-command.generated';
 import type {Conversation} from './types';
 type Goal={intent:string;criterion:string;account?:string;constraint?:string;reason?:string;checks?:string[];paths?:string[]};
-type Step={n:number;kind:string;started:number;finished?:number;outcome:{status:string;action?:string;files?:number;counts?:{tests:number;pass:number};requestBytes?:number;adapterMs?:number;overlapMs?:number}};
+type Step={n:number;kind:string;started:number;finished?:number;outcome:{status:string;action?:string;files?:number;counts?:{tests:number;pass:number};requestBytes?:number;adapterMs?:number;overlapMs?:number;hostCpuMs?:number;hostPeakKiB?:number}};
 const toolNames:Record<string,string>={inspect:'Inspect snapshot',apply:'Prepare private edits',provider:'Agent',search:'Search approved sources',read:'Read approved source',check:'Independent check'};
 type Receipt=Goal&{revision:number;objective:string;state:string;assignments?:string[];steps?:Step[]};
 export const goalCall=<T,>(command:Extract<WorkspaceCommand,{action:'goal-submit'|'goal-preview'|'goal-history'|'goal-revoke'|'goal-permissions'}>)=>window.rivyttDesktop.workspace(command) as Promise<T>;
 export type Submission={localPreview?:boolean;conversation?:Conversation;profile?:string;reason?:string};
+
+// Export only bounded counters. Exclude paths, prompts, profile identifiers, source and errors.
+function Resources({steps}:{steps:Step[]}){
+ const [label,setLabel]=useState('Copy redacted metrics');
+ const numbers=steps.map(({outcome:o})=>[o.adapterMs,o.overlapMs,o.requestBytes,o.hostCpuMs,o.hostPeakKiB]
+   .map(value=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0?value:null));
+ const peak=Math.max(0,...numbers.map(row=>row[4]||0));
+ if(!peak)return null;
+ const cpu=Math.max(0,...numbers.map(row=>row[3]||0));
+ const copy=()=>navigator.clipboard.writeText(JSON.stringify({version:1,
+   columns:['adapterMs','overlapMs','requestBytes','hostCpuMs','hostPeakKiB'],rows:numbers}))
+   .then(()=>setLabel('Metrics copied'),()=>setLabel('Clipboard unavailable'));
+ return <p>Coordinator through worker checks · {Math.ceil(peak/1024)} MiB peak · {cpu} ms CPU <button type="button" onClick={()=>void copy()}>{label}</button></p>;
+}
 
 export function AutoGoal({id,text,pin,refresh,disabled,showDetails=true,notify}:{id:string;text:string;pin:string;refresh:number;disabled:boolean;showDetails?:boolean;notify:(value:string)=>void}){
  const [goal,setGoal]=useState<Goal>(),[history,setHistory]=useState<Receipt[]>([]);
@@ -36,6 +50,7 @@ export function AutoGoal({id,text,pin,refresh,disabled,showDetails=true,notify}:
      {history.map(item=><article key={item.revision}><strong>#{item.revision} · {item.intent} · {item.state}</strong>
        <p>{item.objective}</p><p>{item.account} {item.reason||item.criterion}</p>
        {item.assignments?.map((line,i)=><p key={i} style={{whiteSpace:"pre-line"}}>{line}</p>)}
+       {item.steps&&<Resources steps={item.steps}/>}
        {!!item.steps?.length&&<ol aria-label="Private repair history">{item.steps.map(({n,kind,started,finished,outcome})=>
          <li key={n}>{toolNames[kind]||kind} · {outcome.counts?outcome.counts.pass+'/'+outcome.counts.tests+' passed':outcome.action||outcome.status}
            {outcome.files!==undefined&&' · '+outcome.files+(outcome.files===1?' file':' files')}

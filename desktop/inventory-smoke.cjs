@@ -36,6 +36,28 @@ module.exports=async({window,app,smokeFile,dialog,setupSmoke,conversations})=>{
      await wait(button);
      await ev('('+button+').click();true');
      await wait('document.querySelector("#composer")&&!document.querySelector("#composer").disabled');
+     if(!live&&setupSmoke.latency){
+       report.ms=[];
+       for(let i=0;i<50;i++){
+         const text='What is '+i+' plus one? Reply briefly.';
+         await ev('(()=>{const t=document.querySelector("#composer");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(t,'+JSON.stringify(text)+');t.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+         await delay(60);
+         await ev('document.querySelector("#composer").form.requestSubmit();true');
+         await wait('!document.querySelector("#composer").disabled&&!document.querySelector("#composer").value');
+         const row=conversations.get(id);
+         assert.equal(row.turn.status,'complete');
+         assert.equal(row.messages.filter(m=>m.role==='user').length,i+1);
+         const timing=await ev('JSON.parse(localStorage.getItem("rivytt-ui-timing")).find(r=>r.requestId==='+JSON.stringify(row.turn.id)+'&&r.stage==="acknowledgement-painted")');
+         report.ms.push(timing.ms);save();
+       }
+       report.p95=[...report.ms].sort((a,b)=>a-b)[47];
+       assert.ok(report.p95<=200);
+       report.passed=true;return;
+     }
+     if(!live&&setupSmoke.controls){
+       await require('./phase3-controls.cjs')({window,ev,wait,call,dialog,goal,task,conversations,report,save,smokeFile});
+       return;
+     }
      const started=performance.now();
      const reply=await call({action:'goal-submit',text:goal,requestId:randomUUID(),...(route==='mixed'?{}:{pin:route})});
      run.elapsed=Math.round(performance.now()-started);
@@ -65,6 +87,6 @@ module.exports=async({window,app,smokeFile,dialog,setupSmoke,conversations})=>{
      writeFileSync(smokeFile+'.'+route+'.png',(await wc.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
    }
    report.passed=true;
- }catch(error){report.error=error.name+' '+error.stack?.split('\n').find(line=>line.includes('inventory-smoke.cjs'));}
+ }catch(error){report.error=(!live?String(error.message).slice(0,180):error.name)+' '+error.stack?.split('\n').find(line=>line.includes('inventory-smoke.cjs'));}
  finally{save();dialog.showMessageBox=old;app.quit();}
 };

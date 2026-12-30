@@ -38,8 +38,10 @@ export function setup(root){
 export async function proposal(input){
  const [name,,code,,dep]=parts.find(([key])=>input.includes(key+'.test.cjs'));
  const path=name+'.cjs';
+ const adjusted=name==='ingest/validate'&&input.includes('Reject quantities over 1000.')
+   ?code.replace('qty>0','qty>0&&qty<=1000'):code;
  assert.doesNotMatch(input,/node:assert|integration\.test/);
  await new Promise(resolve=>setTimeout(resolve,1500));
  return {version:1,questions:[],tasks:[{id:'inventory',goal:'Repair inventory',acceptance:['Correct inventory totals'],readPaths:[path],
-   checks:[name+'.test.cjs'],dependsOn:[],edits:[{path,after:prefix(dep)+'module.exports='+code+';\n'}]}]};
+   checks:[name+'.test.cjs'],dependsOn:[],edits:[{path,after:prefix(dep)+'module.exports='+adjusted+';\n'}]}]};
 }

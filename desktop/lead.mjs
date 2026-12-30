@@ -30,6 +30,7 @@ export function prepareLead(goal,parts,grant,profile,partner,prior,workers){
 }
 
 export async function runLead({message,parts,count,original,base,runtime,ask,compile,signal,emit,guard},check=runCandidate){
+ const cpuStart=process.cpuUsage();
  const mixed=parts.some(part=>part.runtime);
  const {profile,partner,executionGrant,goal,lead,workers,recordStep}=message;
  if(!lead.checkpoint)throw Error('Missing approved checkpoint.');
@@ -103,7 +104,9 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
      status=ready.has(i)?'verified':blocked.has(worker.account)?'blocked':'failed';
    }finally{
      if(signal.aborted||paused.has(i))status='interrupted';
-     const outcome={status,...(ready.has(i)&&{artifact:slots[i].digest}),...usage.get(lease.n)};
+     const cpu=process.cpuUsage(cpuStart);
+     const hostCpuMs=Math.round((cpu.user+cpu.system)/1000),hostPeakKiB=process.resourceUsage().maxRSS;
+     const outcome={status,hostCpuMs,hostPeakKiB,...(ready.has(i)&&{artifact:slots[i].digest}),...usage.get(lease.n)};
      await recordStep({...lease,outcome});
      emit({stage:label(i)+' · '+status,internal:true,observation:{key:observationKey(worker.account,part.role),delta:status==='verified'?1:-1,
        ...(samples.has(i)&&status!=='interrupted'&&{sample:{...samples.get(i),passed:status==='verified'}})}});
