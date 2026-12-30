@@ -40,6 +40,7 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
 
    async function send(goal,kind){
     const start=Date.now(),revision=row().revision;
+    if(s.quietChat)await ev('window.fixtureComposer=document.querySelector("#composer");true');
     await compose(goal);
     await click('.send-button:enabled');
     while((row().revision===revision||row().delivery?.state==='running')&&row().turn?.status!=='error'&&Date.now()-start<(s.live?410000:155000))await delay(100);
@@ -48,6 +49,7 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     assert.equal(row().delivery.state,'complete',row().delivery.stage);
     assert.equal(row().draft.appContract.kind?.type||row().draft.appContract.kind,kind);
     if(s.quietChat){
+      assert.ok(await ev('window.fixtureComposer===document.querySelector("#composer")&&document.querySelector(".app").dataset.composerCentered==="false"'));
       await wait(`(()=>{
         const image=document.querySelector('.chat-delivery-preview');
         return image?.naturalWidth>0&&image.naturalHeight>0&&Math.abs(image.naturalWidth/image.naturalHeight-11/8)<0.02;
@@ -59,7 +61,12 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
       const file=require('node:path').join(row().project,'index.html');
       assert.ok(require('node:fs').existsSync(file),'Verified app was not saved');
       if(kind==='ledger-csv')assert.match(require('node:fs').readFileSync(file,'utf8'),/id="export"/);
-      report.chat={routineApprovals:0,remainedInChat:true,inlinePreview:true};
+      if(kind==='ledger'){
+        await delay(200);
+        const screenshot=await bounded(wc.capturePage(undefined,{stayHidden:true,stayAwake:true}),'capturing verified chat');
+        writeFileSync(smokeFile+'.verified-chat.png',screenshot.toPNG());
+      }
+      report.chat={routineApprovals:0,remainedInChat:true,inlinePreview:true,sameComposer:true};
     }
     if(s.live)assert.equal(row().turn.provider,s.live);
     const {attempts,corrected,revision:hash}=row().draft.appContract;report[kind]={attempts,corrected,hash};

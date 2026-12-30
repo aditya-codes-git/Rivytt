@@ -97,7 +97,28 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    assert.equal(await ev('document.querySelector("#composer").value'),transcript);
    assert.equal(recordings,1);assert.equal(row.messages.length,0);
    await shot('dictated-draft');
+   assert.equal(await ev('document.querySelector(".app").dataset.composerCentered'), 'true');
+   assert.ok(await ev(`(()=>{
+     const input=document.querySelector('#composer');
+     return input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true,isComposing:true}))&&
+       input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true,shiftKey:true}));
+   })()`));
+   assert.equal(row.messages.length,0);
    phases.push('focused home, 200% zoom, cancel and offline transcript handoff');
+
+   await keyTarget('#account');key('Return');
+   await wait('document.activeElement.id==="account-search"');
+   await wc.insertText('fixture google');
+   await wait('document.querySelectorAll("#account-picker-panel [role=option]").length===1');
+   key('Down');await wait('document.activeElement.dataset.profile==="google"');
+   await shot('model-picker');
+   key('Escape');await wait('document.activeElement.id==="account"&&!document.querySelector("#account-picker-panel")');
+   assert.equal(await ev('localStorage.getItem("rivytt-account:"+ '+JSON.stringify(id)+')'),null);
+   key('Return');await wait('document.activeElement.id==="account-search"');
+   await wc.insertText('fixture google');key('Return');
+   await wait('document.activeElement.id==="account"&&document.querySelector("#account").getAttribute("aria-label").includes("Fixture Google")');
+   await ev('document.querySelector("#account").click();true');await click('Use automatic selection');
+   phases.push('provider search and arrow navigation, Escape restores focus, Enter selects');
 
    await command('local-draft',{id,revision:row.revision,check:'pricing.test.cjs',
      edits:[{path:'pricing.cjs',fileHash:setupSmoke.fixtureHash,after:'module.exports=(amount,min)=>amount>=min;\n'}]});
@@ -107,6 +128,19 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    key('Tab');
    await wait('document.activeElement.matches(".change-task summary")');key('Return');
    await wait('document.querySelector(".change-task details")?.open');
+   const diffText=()=>ev('Array.from(document.querySelectorAll(".diff-row .diff-cell[data-kind]:not([data-kind=empty]) code"),n=>n.textContent)');
+   const unified=await diffText();
+   assert.equal(unified.length,2);
+   assert.ok(unified.some(line=>line.includes('>=min')));
+   await shot('diff-unified');
+   await click('Split');await wait('document.querySelector(".diff-code").dataset.layout==="split"');
+   assert.deepEqual(await diffText(),unified);
+   await click('Copy patch');
+   await wait('document.querySelector(".diff-toolbar [role=status]").textContent==="Patch copied"');
+   assert.match(require('electron').clipboard.readText(),/\+module\.exports=.*>=min/);
+   assert.equal(readFileSync(require('node:path').join(setupSmoke.project,'pricing.cjs'),'utf8'),'module.exports=(amount,min)=>amount>min;\n');
+   await shot('diff-split');
+   phases.push('unified and split show the same patch, clipboard works, browse leaves project intact');
    const railWidth=()=>ev('Number(document.querySelector(".pane-resizer.navigation")?.getAttribute("aria-valuenow"))');
    const initialWidth=await railWidth();
    await keyTarget('.pane-resizer.navigation');key('Right');
