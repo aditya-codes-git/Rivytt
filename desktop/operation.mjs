@@ -1,3 +1,4 @@
+import graphBudget from './graph-budget.cjs';
 import appAssets from './app-assets.cjs';
 import appContract from './app-contract.cjs';
 import {runtimeFor} from './runtime-adapters.mjs';
@@ -44,6 +45,7 @@ function interact(bundle){
 }
 let cancellation=new AbortController(),handling=false,currentTrace,native;
 const receiptsPending=new Map();
+let onSteer;
 function recordStep(agentStep){
   if(receiptsPending.size>=2)throw Error('Concurrent tool reservation.');
   return new Promise((resolve,reject)=>{
@@ -66,6 +68,7 @@ process.on('disconnect',()=>{cancellation.abort();void native?.close();});
 process.on('message', async message => {
   if(message?.control==='recorded'){receiptsPending.get(message.id)?.finish(message.ok);return;}
   if(message?.control==='interaction'){if(interaction&&interaction.id===message.id)interaction.finish(message.ok);return;}
+  if(message?.control==='steer'){if(message.traceId===currentTrace)onSteer?.(message.instruction);return;}
   if(message?.control==='cancel'){if(!message.traceId||message.traceId===currentTrace)cancellation.abort();interaction?.finish(false);return;}
   if(message?.control==='close'){cancellation.abort();await native?.close();if(process.connected){await new Promise(resolve=>process.send({retired:true,quarantined:native?.unresolved===true},()=>resolve()));process.disconnect();}return;}
   if(handling){emit({error:'This provider host is busy'},message.traceId);return;}
@@ -327,8 +330,8 @@ process.on('message', async message => {
       if(message.partner){
         const {delegate}=await import('./delegate.mjs');
         const receipts=[];
-        const result=await delegate({...message,recordStep},repo,ask,proposal=>compileDraft(repo,message.goal,scope,proposal,'delegated'),
-          AbortSignal.any([cancellation.signal,AbortSignal.timeout(190000)]),repair=>{const {checkpoint,...receipt}=repair;receipts.push(receipt);emit({repair});});
+        const result=await delegate({...message,recordStep,listen:callback=>{onSteer=callback;}},repo,ask,proposal=>compileDraft(repo,message.goal,scope,proposal,'delegated'),
+          AbortSignal.any([cancellation.signal,AbortSignal.timeout(graphBudget(message))]),repair=>{const {checkpoint,...receipt}=repair;receipts.push(receipt);emit({repair});});
         draft=result.draft;repairBase=result.base;
         writeNewJson(join(directory,'split-receipts.json'),receipts);
       }else if(t){

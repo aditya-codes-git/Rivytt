@@ -50,7 +50,31 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
        return total+shared;
      },0))});
  }
- const save=(stage,failedCheck)=>emit({stage,checkpoint:seal({...(workers&&{auto:true}),goal,parts,base,slots:[...slots],...(capacity.length&&{capacity:[...capacity]}),...(failedCheck&&{failedCheck})})});
+ const save=(stage,failedCheck)=>emit({stage,checkpoint:seal({...(workers&&{auto:true}),goal:resumeGoal,parts,base,slots:[...slots],...(capacity.length&&{capacity:[...capacity]}),...(failedCheck&&{failedCheck})})});
+ const paused=new Set(),controllers=parts.map(()=>new AbortController());
+ const corrections=new Map();
+ let resumeGoal=goal;
+ function steer(text){
+   const target=parts.findIndex(p=>text==='Stop '+p.path||text.startsWith(p.path+': '));
+   if(target<0)throw Error('Unknown worker correction.');
+   if(text!=='Stop '+parts[target].path){
+     corrections.set(target,text.slice(parts[target].path.length+2));
+     resumeGoal=goal;
+     for(const [index,change] of corrections){
+       const request=parts[index].request;
+       resumeGoal=request!==goal&&goal.includes(request)
+         ?resumeGoal.replace(request,()=>request+' ('+change+')')
+         :resumeGoal+'; '+parts[index].path+': '+change;
+     }
+   }
+   paused.add(target);
+   for(const i of paused){
+     controllers[i].abort();
+     ready.delete(i);slots[i]=null;
+     parts.forEach((part,j)=>{if(part.after.includes(i))paused.add(j);});
+   }
+ }
+ if(workers&&message.listen)message.listen(steer);
  const owner=i=>workers?.[i]||(i%2?partner:profile);
  const proposal=tasks=>({version:1,questions:[],tasks});
  const file=i=>({path:parts[i].path,text:slots[i].task.edits[0].after});
@@ -78,7 +102,7 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
      await execute(i);
      status=ready.has(i)?'verified':blocked.has(worker.account)?'blocked':'failed';
    }finally{
-     if(signal.aborted)status='interrupted';
+     if(signal.aborted||paused.has(i))status='interrupted';
      const outcome={status,...(ready.has(i)&&{artifact:slots[i].digest}),...usage.get(lease.n)};
      await recordStep({...lease,outcome});
      emit({stage:label(i)+' · '+status,internal:true,observation:{key:observationKey(worker.account,part.role),delta:status==='verified'?1:-1,
@@ -86,6 +110,8 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
    }
  }
  async function execute(i){
+   const scoped=AbortSignal.any([signal,controllers[i].signal]);
+   scoped.throwIfAborted();
    const {request,path,after,check:test}=parts[i],worker=owner(i);
    for(const j of after)verify(slots[j]);
    const upstream=after.map(file);
@@ -112,9 +138,11 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
      const key=workerIds[i]+(repair?4:0);
      activeCalls.add(started);
      try{
-       response=await ask(body,signal,worker);
+       response=await ask(body,scoped,worker);
+       scoped.throwIfAborted();
      }catch(error){
        guard();
+       scoped.throwIfAborted();
        blocked.add(worker.account);
        if(workers&&error?.capacityBeforeOutput===true&&!repair){
          capacityDenied=true;
@@ -147,7 +175,8 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
      hash(task.dependsOn)!==hash(after.map(id))||hash(task.readPaths)!==hash(readPaths))throw Error('Invalid checkpoint scope.');
    async function verifyCandidate(candidate){
      compile(proposal([...ready].map(j=>slots[j].task).concat(candidate.task)));
-     const result=await check([original[i],{path,text:candidate.task.edits[0].after},...upstream],test,runtime,signal,!!workers);
+     const result=await check([original[i],{path,text:candidate.task.edits[0].after},...upstream],test,runtime,scoped,!!workers);
+     scoped.throwIfAborted();
      guard();
      reported(label(i)+' · '+test,result,candidate.digest);
      return result;
@@ -178,6 +207,7 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
      failures.push(label(i)+' failed '+test);
      return;
    }
+   scoped.throwIfAborted();
    slots[i]=slot;
    ready.add(i);
    save(label(i)+' · verified');
@@ -190,18 +220,20 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
      guard();
      for(let i=0;i<parts.length&&!capacityDenied&&running.size<2;i++){
        const account=owner(i).account;
-       if(attempted.has(i)||running.has(account)||(!slots[i]&&blocked.has(account))||
+       if(paused.has(i)||attempted.has(i)||running.has(account)||(!slots[i]&&blocked.has(account))||
           parts[i].after.some(j=>!settled.has(j)))continue;
        attempted.add(i);
        running.set(account,work(i).then(()=>({i,account}),error=>({i,account,error})));
      }
      if(!running.size){
+       if(paused.size)break;
        save('Split paused · '+ready.size+'/'+parts.length+' verified');
        throw Error(failures.join('. ')+(workers?'. Revise the goal or choose an eligible account, then review the remaining assignments.':'. Review remaining work, change the second account if needed, then resume.'));
      }
      const result=await Promise.race(running.values());
      const {account,i}=result;
      running.delete(account);
+     if(paused.has(i))continue;
      if('error' in result){
        if(!mixed||signal.aborted)throw result.error;
        failures.push(label(i)+' blocked. Proposal or local verification exceeded the approved scope');
@@ -212,6 +244,16 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
    await Promise.allSettled(running.values());
  }
  guard();
+ if(workers&&message.listen){
+   emit({stage:'Coordinating final checks'});
+   const {instructions}=await recordStep({kind:'checkpoint',seal:true,revision:0});
+   for(const text of instructions)steer(text);
+   if(instructions.length)await recordStep({kind:'checkpoint',seal:true,revision:instructions.length});
+   if(paused.size){
+     save('Worker paused · '+ready.size+'/'+parts.length+' retained');
+     throw Error('Work preserved. Resume the goal to confirm the remaining assignments.');
+   }
+ }
  const integrationStart=performance.now();
  const draft=compile(proposal(slots.map(s=>s.task)));
  const files=parts.map((_,i)=>file(i)),candidate=hash(files);

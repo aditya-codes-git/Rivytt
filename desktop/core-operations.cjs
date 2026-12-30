@@ -68,6 +68,9 @@ async function operation(message,options={}) {
           }else child.kill();
         },message.action==='check-review'||message.action==='check-run'||message.repair||message.partner||message.template?8500:3000);
       };
+      if(message.workers)options.steer?.(instruction=>{
+        if(!settled&&child.connected)child.send({control:'steer',traceId:message.traceId,instruction},()=>{});
+      });
       options.signal?.addEventListener('abort',abort,{once:true});
       const finish = (error, result) => {
         if (settled) return;
@@ -82,7 +85,7 @@ async function operation(message,options={}) {
           resolve(result);
         }
       };
-      const timer = setTimeout(() => {operationQuarantined=true;finish(new Error('Desktop operation exceeded its deadline. Restart Rivytt before another operation.'));}, 240000);
+      const timer = setTimeout(() => {operationQuarantined=true;finish(new Error('Desktop operation exceeded its deadline. Restart Rivytt before another operation.'));}, require('./graph-budget.cjs')(message)+50000);
       const onError=error=>finish(error),onClose=(code,signal)=>finish(new Error('Desktop operation stopped before recording a result (exit '+code+', signal '+signal+')'));
       const onMessage=response=>{
         if(response.retired){finish(new Error(response.quarantined?'Provider shutdown could not be confirmed. Restart Rivytt.':'Provider connection was closed. No automatic retry.'));return;}

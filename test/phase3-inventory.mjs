@@ -41,7 +41,7 @@ conversations.save();
 const config=join(root,'setup.json'),result=join(root,'result.json');
 writeFileSync(config,JSON.stringify({inventory:true,tasks,goal,live}));
 const child=spawnSync(exe||resolve('node_modules/electron/dist/electron.exe'),exe?[]:['desktop/main.cjs'],{
- windowsHide:true,timeout:850000,env:{...process.env,RIVYTT_DESKTOP_SMOKE:result,RIVYTT_WORKSPACE_SMOKE:'1',RIVYTT_DESKTOP_SETUP_FIXTURE:config}});
+ windowsHide:true,timeout:1800000,env:{...process.env,RIVYTT_DESKTOP_SMOKE:result,RIVYTT_WORKSPACE_SMOKE:'1',RIVYTT_DESKTOP_SETUP_FIXTURE:config}});
 checks.forEach(check=>check());
 if(child.error)throw child.error;
 const report=JSON.parse(readFileSync(result));

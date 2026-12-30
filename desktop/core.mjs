@@ -93,14 +93,18 @@ if(process.send&&import.meta.url===pathToFileURL(process.argv[1]).href){
       controller.finish=ok=>{clearTimeout(timer);delete controller.finish;resolve(ok);};
       send({seq,bundle});
     });
+    const steer=forward=>{controller.steer=event=>{
+      if(input.message.agentTask===event.task&&input.message.traceId===event.id)forward(event.instruction);
+    };};
     const record=step=>store.agentStep(input.message.agentTask,input.message.traceId,step);
-    void (input.message.action.startsWith('term-')?terminal.command(input.message):broker.operation(input.message,{signal:controller.signal,preview,record,onProgress:progress=>send({seq,progress})}))
+    void (input.message.action.startsWith('term-')?terminal.command(input.message):broker.operation(input.message,{signal:controller.signal,preview,record,steer,onProgress:progress=>send({seq,progress})}))
       .then(value=>send({seq,value}),error=>send({seq,failure:error.message||'Operation failed',contextInvalid:error.contextInvalid===true}))
       .finally(()=>{controller.finish?.(false);running.delete(seq);});
     return;
   }
   try{
     const value=store.apply(input);
+    if(op==='agent-steer'&&value===true)for(const controller of running.values())controller.steer?.(input);
     if(op==='automation-stop'&&input.stop||op==='automation-revoke-task'&&input.task===reportLease?.job.task||['automation-disable','automation-revoke'].includes(op)&&input.id===reportLease?.job.automation)
       reportLease?.controller.abort();
     send({seq,value});

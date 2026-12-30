@@ -39,7 +39,7 @@ function journal(db){
         !/^[0-9a-f-]{36}$/.test(step.request))throw Error('Malformed repair correction.');
      const prior=rows.find(row=>row.request===step.request);
      if(prior)return prior.instruction===step.instruction;
-     const receipts=list.all(task,goal);
+     const receipts=[...list.all(task,goal),...workers.all(task,goal)].sort((a,b)=>a.started-b.started);
      if(sealed.get(task,goal)||!receipts.length||rows.length>=2||Date.now()-receipts[0].started>=deadlineMs||
         receipts.filter(row=>row.kind==='provider').length>=limits.provider)return false;
      db.prepare('INSERT INTO agent_corrections_v1 VALUES(?,?,?,?,?)').run(task,goal,rows.length+1,step.request,step.instruction);

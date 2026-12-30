@@ -143,6 +143,8 @@ module.exports = function workspace(services) {
       if(!turn?.steerable||turn.id!==input.turnId||turn.cancelled||!text||row.messages.length>=998)throw Error('No active repair to update.');
       if(!(await import('../src/security.ts')).safeText(text)||require('./goals.cjs').classify('Update the current requirement. '+text).intent!=='change')
         throw Error('Only a correction within the current scope can be queued.');
+      if(turn.workerPaths&&!turn.workerPaths.some(path=>text==='Stop '+path||text.startsWith(path+': ')&&text.slice(path.length+2).trim()))
+        throw Error('Name one worker. Use “path: new requirement” or “Stop path”.');
       const previous=row.messages.find(m=>m.requestId===input.requestId);
       if(previous){
         if(previous.text!==text||previous.steered!==turn.id)throw Error('Correction already used.');
@@ -811,6 +813,7 @@ module.exports = function workspace(services) {
       busy.add(row.id);
       const turn={id:input.requestId,controller:new AbortController(),cancelled:false};turns.set(row.id,turn);
       turn.steerable=!!auto?.agent;
+      if(auto?.graph)turn.workerPaths=lead.checkpoint.parts.map(p=>p.path);
       const dispatched=auto?.graph?.workers.filter((_,index)=>!lead.checkpoint.slots[index]);
       const routeNames=dispatched&&[...new Set(dispatched.map(worker=>worker.name))].filter(Boolean);
       const routeProviders=dispatched&&[...new Set(dispatched.map(worker=>worker.provider||'codex'))];
@@ -842,7 +845,8 @@ module.exports = function workspace(services) {
           }
           if(receipt.internal){conversations.save();return;}
           pending.repair??=[];pending.repair.push(receipt);
-          if(event.repair.stage.startsWith('Request 3 of')){turn.steerable=false;row.turn.steerable=false;}
+          if(turn.workerPaths&&event.repair.stage.includes('requesting proposal'))turn.steerable=row.turn.steerable=true;
+          if(event.repair.stage==='Coordinating final checks'||event.repair.stage.startsWith('Request 3 of')){turn.steerable=false;row.turn.steerable=false;}
           row.turn.stage=event.repair.stage;conversations.save();notify(row.id);return;
         }
         if(turn.cancelled||turns.get(row.id)!==turn)return;
