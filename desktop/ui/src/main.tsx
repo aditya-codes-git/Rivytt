@@ -185,6 +185,24 @@ function App() {
   const [reviewFocus,setReviewFocus]=useState('');
   const [optionsTask,setOptionsTask]=useState('');
   const optionsVisible=!auto||optionsTask===conversation?.id;
+  const centeredComposer=centerView==='Chat'&&!conversation?.messages.length&&!conversation?.hasRun;
+  const composer=useRef<HTMLFormElement>(null);
+  const composerLayout=useRef<{centered:boolean;top:number;animation?:Animation}|null>(null);
+  React.useLayoutEffect(()=>{
+    const node=composer.current?.querySelector('.composer-shell');
+    if(!node||centerView!=='Chat'||!node.getClientRects().length)return;
+    const previous=composerLayout.current;
+    const changed=previous&&previous.centered!==centeredComposer;
+    const running=previous?.animation?.playState==='running';
+    if(changed)previous?.animation?.cancel();
+    if(running&&!changed)return;
+    const top=node.getBoundingClientRect().top;
+    composerLayout.current={centered:centeredComposer,top};
+    if(changed&&effects&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&Math.abs(previous.top-top)>8){
+      composerLayout.current.animation=node.animate([{translate:`0 ${previous.top-top}px`},{translate:'0 0'}],
+        {duration:200,easing:'cubic-bezier(.2,.75,.25,1)'});
+    }
+  });
   function rememberView(id:string){
     const focused=document.activeElement as HTMLElement|null;
     const focus=focused?.id==='composer'?'composer':focused?.closest('.inspector')?'inspector':focused?.closest('#main-panel-Changes')?'changes':'tab';
@@ -657,7 +675,7 @@ function App() {
   function openSearch(){setPalette(true);setNavigationOpen(false);}
   function createTask(){if(localTask)void newTask(conversation.id);else openHome();}
   const selectedProfile=profiles.find(p=>p.id===profile);
-  return <div className="app" data-home={!conversation&&centerView==='Chat'} data-view={centerView} data-navigation-open={compact&&navigationOpen} style={{'--saved-nav-width':navigationWidth+'px','--saved-detail-width':detailsWidth+'px'} as React.CSSProperties} data-resizing={resizing} data-wide={wide} data-inspector={inspector} data-rail={compact?!navigationOpen:sidebarCollapsed} data-sidebar-collapsed={sidebarCollapsed} data-sidebar-view={sidebarView}>
+  return <div className="app" data-home={!conversation&&centerView==='Chat'} data-composer-centered={centeredComposer} data-view={centerView} data-navigation-open={compact&&navigationOpen} style={{'--saved-nav-width':navigationWidth+'px','--saved-detail-width':detailsWidth+'px'} as React.CSSProperties} data-resizing={resizing} data-wide={wide} data-inspector={inspector} data-rail={compact?!navigationOpen:sidebarCollapsed} data-sidebar-collapsed={sidebarCollapsed} data-sidebar-view={sidebarView}>
     <a className="skip" href="#composer">Skip to message</a>
     <header className="topbar"><div className="top-actions"><Button className="icon-only" icon="panel" aria-label={(compact?navigationOpen:!sidebarCollapsed)?'Collapse sidebar':'Expand sidebar'} aria-expanded={compact?navigationOpen:!sidebarCollapsed} aria-controls="project-sidebar" onClick={toggleNavigation}/><Button className="icon-only" icon="back" aria-label="Previous task" disabled={working||history.current.at<=0} onClick={()=>void moveHistory(-1)}/><Button className="icon-only" icon="forward" aria-label="Next task" disabled={working||history.current.at>=history.current.ids.length-1} onClick={()=>void moveHistory(1)}/></div>
       <Flyout label="View" trigger="View" align="below">
@@ -737,12 +755,6 @@ function App() {
       })}</div>
       {notice&&<div className={`notice ${/^(Context approved|Suggested context|Backup saved|Exported to)/.test(notice)?'':'error'}`} role={/^(Context approved|Suggested context|Backup saved|Exported to)/.test(notice)?'status':'alert'}><Icon name={/^(Context approved|Suggested context|Backup saved|Exported to)/.test(notice)?'check':'warning'}/>{notice}<Button className="icon-only" icon="close" aria-label="Dismiss notice" onClick={()=>setNotice('')}/></div>}
       <div className="message-scroll" id="main-panel-Chat" hidden={centerView!=='Chat'} role="tabpanel" aria-labelledby="main-tab-Chat" aria-live="polite" aria-relevant="additions" ref={scroller} onScroll={()=>{if(centerView!=='Chat')return;const node=scroller.current!;chatScroll.current=node.scrollTop;nearBottom.current=node.scrollHeight-node.scrollTop-node.clientHeight<100;if(nearBottom.current)setActivity(false);}}>
-        {conversation&&!conversation.messages.length&&<div className="empty-thread"><h2>{conversation.standalone?'What would you like to ask?':repo?.empty?'What should we build?':'What should change?'}</h2>
-          {!conversation.standalone&&!conversation.importedScheduler&&(!auto||!profiles.length)&&<div className="empty-thread-actions">
-            {!auto&&<Button onClick={()=>{chooseMode('auto');document.getElementById('composer')?.focus();}} disabled={working}>Try Auto</Button>}
-            {!profiles.length&&<Button icon="agent" onClick={()=>setModal('accounts')} disabled={working}>Connect AI account</Button>}
-          </div>}
-          {repo?.dirty&&mode!=='ask'&&<p className="warning">Uncommitted work stays untouched. The task uses your latest commit.</p>}</div>}
         {chatMessages.length>messageCount&&<Button onClick={()=>{const node=scroller.current,previous=node?.scrollHeight||0;setMessageCount(messageCount+100);requestAnimationFrame(()=>{if(node)node.scrollTop+=node.scrollHeight-previous;});}}>Load earlier messages</Button>}
         {conversation&&chatMessages.slice(-messageCount).map(message=><article key={message.id} className={`message ${message.role} ${message.status==='error'?'failed':''}`} data-message-kind={message.kind}>
           <div className="message-body">
@@ -821,8 +833,14 @@ function App() {
       <section className="center-detail" id="main-panel-Checks" role="tabpanel" aria-labelledby="main-tab-Checks" hidden={centerView!=='Checks'}>{checksPanel}</section>
       {centerView==='Board'&&<TaskBoard items={boardItems} current={conversation?.id} disabled={working} onOpen={id=>void job('Opening task…',()=>openBlocker(id))}/>}
       {activity&&centerView==='Chat'&&<Button className="new-activity" onClick={()=>{nearBottom.current=true;scroller.current?.scrollTo({top:scroller.current.scrollHeight});setActivity(false);}}>New activity</Button>}
-      <form hidden={centerView!=='Chat'} className="composer-area" onSubmit={event=>{event.preventDefault();void send();}}>
+      <form ref={composer} hidden={centerView!=='Chat'} className="composer-area" onSubmit={event=>{event.preventDefault();void send();}}>
         {!conversation&&<h1 className="prompt-title">What’s first up?</h1>}
+        {centeredComposer&&conversation&&<div className="empty-thread"><h2>{conversation.standalone?'What would you like to ask?':repo?.empty?'What should we build?':'What should change?'}</h2>
+          {!conversation.standalone&&!conversation.importedScheduler&&(!auto||!profiles.length)&&<div className="empty-thread-actions">
+            {!auto&&<Button onClick={()=>{chooseMode('auto');document.getElementById('composer')?.focus();}} disabled={working}>Try Auto</Button>}
+            {!profiles.length&&<Button icon="agent" onClick={()=>setModal('accounts')} disabled={working}>Connect AI account</Button>}
+          </div>}
+          {repo?.dirty&&mode!=='ask'&&<p className="warning">This task uses your latest commit. Uncommitted work stays in your checkout.</p>}</div>}
         {!working&&!canSteer&&auto&&conversation&&(optionsVisible||text.trim())&&<AutoGoal key={conversation.id} id={conversation.id} text={text} pin={autoPin} refresh={goalRefresh+pinVersion} disabled={working} showDetails={optionsVisible} notify={setNotice}/>}
         <div className="composer-shell">
           {conversation?.leadResume&&!conversation.hasRun&&!working&&<button type="button" className="mode-hint" disabled={!!text&&text!==conversation.leadResume.goal} onClick={()=>{if(conversation.leadResume!.auto){setAutoTask(conversation.id);localStorage.setItem('rivytt-auto:'+conversation.id,'on');}else setMode('split');setText(conversation.leadResume!.goal);document.getElementById('composer')?.focus()}}>{conversation.leadResume.auto?(conversation.plan?'Revise goal':'Resume goal'):'Resume split'} · {conversation.leadResume.verified}/{conversation.leadResume.total} verified</button>}
@@ -839,14 +857,16 @@ function App() {
             </div>
           </details>}
           <label className="sr-only" htmlFor="composer">Message Rivytt</label>
-          <textarea id="composer" value={text} onChange={event=>setText(event.target.value)} placeholder={canSteer?'Refine this repair at the next checkpoint':conversation?'Message Rivytt…':'Ask anything, or choose a project to start building'} maxLength={canSteer?512:4096} disabled={working&&!canSteer} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();void send();}}}/>
+          <textarea id="composer" value={text} onChange={event=>setText(event.target.value)} placeholder={canSteer?'Refine this repair at the next checkpoint':conversation?'Message Rivytt…':'Ask anything, or choose a project to start building'} maxLength={canSteer?512:4096} readOnly={working&&!canSteer} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing&&event.keyCode!==229){event.preventDefault();if(!event.repeat)void send();}}}/>
           <div className="composer-toolbar">
-            {localTask?<Button icon="plus" className="icon-only" aria-label="Choose project context" disabled={working} onClick={()=>openPanel('Context')}/>:
-              <Flyout label="Add" trigger={<Icon name="plus" size={16}/>} disabled={working}>
+            <Flyout label="Add" trigger={<Icon name="plus" size={16}/>} disabled={working}>
+                {localTask&&<Button icon="file" onClick={()=>openPanel('Context')}>Choose project context</Button>}
                 <Button icon="folder" onClick={()=>setProjectPicker('browse')}>Choose a project</Button>
                 <Button icon="agent" onClick={()=>setModal('accounts')}>Manage accounts</Button>
                 <Button icon="settings" onClick={()=>void dictate('settings')}>Voice setup</Button>
-              </Flyout>}
+                {auto&&conversation&&<button type="button" aria-expanded={optionsVisible} onClick={()=>setOptionsTask(optionsVisible?'':conversation.id)}>{optionsVisible?'Hide task options':'Task options'}</button>}
+              </Flyout>
+            {localTask&&<Button className="composer-project" icon="folder" disabled={working} onClick={()=>setProjectPicker('browse')}>{conversation.name}</Button>}
             <AccountPicker profiles={profiles} automatic={auto} value={auto?autoPin:profile} disabled={working} onManage={()=>setModal('accounts')}
               models={(auto?autoPin===profile:mode==='ask')&&connected?capabilities?.models:undefined} model={model} effort={effort} onModel={value=>{setModel(value);setEffort('');}} onEffort={value=>setEffort(value as SendCommand['effort'])}
               onChange={id=>{
@@ -858,11 +878,10 @@ function App() {
                 if(profile!==id){setCapabilities(null);setModel('');setEffort('');setProfile(id);}
               }}/>
             <span className="tool-spacer"/>
-            {auto&&<select className="task-options" aria-label="Approval policy" disabled={working} value={policy} onChange={event=>setPolicy(event.target.value as typeof policy)} aria-describedby="policy-help"
+            {auto&&(optionsVisible||policy!=='auto')&&<select className="task-options" aria-label="Approval policy" disabled={working} value={policy} onChange={event=>setPolicy(event.target.value as typeof policy)} aria-describedby="policy-help"
               title="Ask before each goal. Approve for me runs within existing permissions. Trusted remembers an exact approved scope for up to five uses or one hour.">
               <option value="ask">Ask</option><option value="auto">Approve for me</option><option value="trusted">Trusted scope</option>
             </select>}
-            {auto&&conversation&&<button type="button" className="task-options" aria-expanded={optionsVisible} disabled={working} onClick={()=>setOptionsTask(optionsVisible?'':conversation.id)}>{optionsVisible?'Hide options':'Auto options'}</button>}
             {!conversation?.standalone&&<div className="task-options-controls" hidden={!!conversation&&!optionsVisible}>
               <Icon name="shield" size={15}/><label className="sr-only" htmlFor="mode">Request mode</label>
               <select title="Request mode · Review before sharing" id="mode" value={auto?'auto':mode} onChange={event=>chooseMode(event.target.value as SendCommand['mode']|'auto')} disabled={working}>
