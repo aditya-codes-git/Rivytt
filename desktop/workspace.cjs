@@ -607,6 +607,36 @@ module.exports = function workspace(services) {
         return view(row);
       }finally{preparing.delete(row.id);}
     }
+    if(action==='local-draft'&&input.subset){
+      // Never transfer the original publication or check receipts to a partial revision.
+      const draft=row.draft,task=draft?.plan?.tasks[0],selection=draft?.localSelection||row.selection;
+      const base=draft?.localBase||draft?.repairBase;
+      const excluded=[...(row.contextExcluded||[])],revision=row.contextRevision;
+      const valid=()=>row.draft===draft&&row.contextRevision===revision&&row.revision===input.revision&&
+        !row.pendingSubmission&&!row.importedScheduler&&
+        !view(row).folderApplication&&row.run&&row.delivery?.state==='complete'&&digest(draft.file)===draft.hash;
+      if(!base||!task||preparing.has(row.id)||busy.has(row.id)||projectBusy.has(row.project)||draft.split||draft.browserApp||draft.plan.tasks.length!==1||!valid()||
+        !/\.(test|spec)\.[cm]?js$/.test(input.check)||selection.checks.length!==1||selection.checks[0]!==input.check||
+        task.checks.length!==1||task.checks[0]!==input.check||draft.plan.finalChecks.length!==1||draft.plan.finalChecks[0]!==input.check||
+        !input.edits.length||new Set(input.edits.map(e=>e.path)).size!==input.edits.length||
+        input.edits.some(e=>!task.edits.some(p=>p.path===e.path&&typeof p.before==='string'&&typeof p.after==='string'))||
+        input.note&&!(await import('../src/security.ts')).safeText(input.note))throw Error('Select current edits with one frozen Node check.');
+      preparing.add(row.id);
+      try{
+        const validate=()=>operation({action:'repair-validate',repository:row.project,selection,excluded,repairBase:base});
+        await validate();
+        const result=await operation({action:'local-draft',repository:row.project,projects:services.projects,edits:input.edits,check:input.check,excluded});
+        await validate();
+        if(!valid())throw Error('Review changed. Reopen the revision.');
+        const next=conversations.create(row.project,item=>{item.projectKind=row.projectKind;item.contextExcluded=excluded;});
+        next.title='Selected changes · '+row.title.slice(0,96);
+        next.draft={...result,hash:digest(result.file)};next.revision++;
+        const entry=conversations.message(next,'system','Checking selected files against '+input.check+(input.note?'\n'+input.note:''),'action');
+        entry.status='complete';
+        delivery.begin(next,randomUUID());conversations.save();notify(next.id);delivery.enqueue(next);
+        return view(next);
+      }finally{preparing.delete(row.id);}
+    }
     if(action==='local-draft'){
       if(row.importedScheduler||row.run||row.draft||row.pendingGoal||input.revision!==row.revision||!input.edits.length)
         throw Error('Use a fresh task or finish the current review first.');

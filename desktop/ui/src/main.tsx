@@ -2,6 +2,7 @@ import {Automations} from './Automations';
 import {Commands} from './Commands';
 import {suggestedMode} from './mode';
 
+import {SelectiveReview} from './SelectiveReview';
 import {LocalEditor} from './LocalEditor';
 import {taskAttention,boardState,rankAttention} from './task-view';
 import {watchTranscript} from './watch-transcript';
@@ -779,6 +780,12 @@ function App() {
             <div className="actions">
               {conversation.browserApp&&<Button className="primary" disabled={working} onClick={()=>void job('Opening preview...',async()=>{await call('preview-app',{id:conversation.id});})}>Open app</Button>}
               <Button onClick={()=>openCenter('Changes')}>View changes</Button>
+              {!conversation.browserApp&&!conversation.folderApplication&&<SelectiveReview key={conversation.id+':'+conversation.revision} conversation={conversation} disabled={working}
+                submit={async(check,edits,note)=>{
+                  const next=await contextCall<Conversation>({action:'local-draft',version:1,id:conversation.id,revision:conversation.revision,subset:true,check,edits,note});
+                  await refreshList();
+                  if(selected.current===conversation.id)await load(next.id);
+                }}/>}
               {conversation.folderMode&&conversation.folderApplication?.state!=='restored'&&<Button disabled={working||!run?.git?.published} onClick={()=>void folderAction(conversation.folderApplication?.state==='complete')}>{conversation.folderApplication?'Restore backup':'Apply to folder'}</Button>}
             </div>
           </>}

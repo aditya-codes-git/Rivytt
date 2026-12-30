@@ -812,6 +812,8 @@
       "edits"
     ],
     "properties": {
+      "subset": { "type": "boolean" },
+      "note": { "type": "string", "maxLength": 1024 },
       "version": {
         "const": 1
       },

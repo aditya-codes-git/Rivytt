@@ -151,6 +151,8 @@ export type WorkspaceCommand = {
   "action": "fork";
   "checkpoint": string;
 } | {
+  "subset"?: boolean;
+  "note"?: string;
   "version": 1;
   "id": string;
   "action": "local-draft";

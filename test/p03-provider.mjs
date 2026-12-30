@@ -13,7 +13,7 @@ else{
  const graph=process.argv.includes('--graph');
  const path=input.includes('main.ts')?'main.ts':'app.js';
  const response=process.argv.includes('--phase2-repair')?
-   {...(language?(await import('./t2b-fixture.cjs')).default(language,false).proposal:(await import('./phase2-dirty.mjs')).proposal),action:'propose',argument:''}:
+   {...(process.argv.includes('--subset')?(await import('./phase2-subset.mjs')).proposal:language?(await import('./t2b-fixture.cjs')).default(language,false).proposal:(await import('./phase2-dirty.mjs')).proposal),action:'propose',argument:''}:
    process.argv.includes('--phase2')?(await import('./phase2-fixture.mjs')).proposal(input):process.argv.includes('--phase1')?
    (input.includes('"agent":{"protocol":')?await (await import('./phase1-fixture.mjs')).peer(input,capture+'.count'):{answer:'56 cents'}):
    process.argv.includes('--stack-repair')?{version:1,questions:[],tasks:[{id:'repair',goal:'Restore expense submission',acceptance:['Save on both widths'],

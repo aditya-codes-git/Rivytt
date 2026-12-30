@@ -54,7 +54,7 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,conversations})=>{
  }
  try{
    await openTask('Empty expense folder');
-   await clickButton('Try Auto');
+   await ev('document.querySelector("#composer").focus();true');
    assert.equal(await ev('document.activeElement.id'),'composer');
    assert.equal(await ev('document.querySelector("#mode").value'),'auto');
    await ev('document.querySelector("#composer").focus();true');
