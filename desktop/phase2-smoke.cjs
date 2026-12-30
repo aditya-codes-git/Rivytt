@@ -2,7 +2,13 @@ const {writeFileSync}=require('node:fs');
 const {setTimeout:delay}=require('node:timers/promises');
 const assert=require('node:assert/strict');
 module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>{
- const wc=window.webContents,ev=code=>wc.executeJavaScript(code,true),row=()=>conversations.get(s.id);
+ const wc=window.webContents,row=()=>conversations.get(s.id);
+ async function bounded(operation,label){
+   let timer;
+   try{return await Promise.race([operation,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Timed out '+label)),5000);})]);}
+   finally{clearTimeout(timer);}
+ }
+ const ev=code=>bounded(wc.executeJavaScript(code,true),'reading chat');
  const report={packaged:app.isPackaged,dialogs:0,resume:s.resume};
  const wait=async expr=>{
    const stop=Date.now()+(s.live?420000:s.repair?315000:160000);
@@ -16,7 +22,15 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
    await wait(expr);
    await ev(expr+'.click();true');
  };
- const compose=async text=>{await click('#composer:enabled');await wc.insertText(text);};
+ const compose=async text=>{
+   await wait('document.querySelector("#composer:enabled")');
+   await ev(`(()=>{
+     const field=document.querySelector('#composer');
+     field.focus();
+     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,${JSON.stringify(text)});
+     field.dispatchEvent(new Event('input',{bubbles:true}));
+   })()`);
+ };
  try{
    dialog.showMessageBox=async(_,options)=>{
      if(s.repair==='subset'&&['Apply verified changes to your folder?','Restore folder files from backup?'].includes(options.message))return {response:0};
@@ -33,6 +47,20 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
       'document.querySelector("#composer").value===""');
     assert.equal(row().delivery.state,'complete',row().delivery.stage);
     assert.equal(row().draft.appContract.kind?.type||row().draft.appContract.kind,kind);
+    if(s.quietChat){
+      await wait(`(()=>{
+        const image=document.querySelector('.chat-delivery-preview');
+        return image?.naturalWidth>0&&image.naturalHeight>0&&Math.abs(image.naturalWidth/image.naturalHeight-11/8)<0.02;
+      })()`);
+      assert.equal(await ev('document.querySelectorAll("#main-panel-Chat article.message.system, #main-panel-Chat .message-meta, #main-panel-Chat .message-avatar, #main-panel-Chat [aria-label=Permission]").length'),0);
+      assert.ok(await ev('document.querySelector("#main-panel-Chat").getClientRects().length>0&&document.querySelector("#workspace-inspector").inert'));
+      assert.equal(await ev('[...document.querySelectorAll("#main-panel-Chat button")].filter(b=>["Start work","Finish automatically","Allow once"].includes(b.textContent.trim())).length'),0);
+      assert.equal(conversations.public(row()).hasRun,true);
+      const file=require('node:path').join(row().project,'index.html');
+      assert.ok(require('node:fs').existsSync(file),'Verified app was not saved');
+      if(kind==='ledger-csv')assert.match(require('node:fs').readFileSync(file,'utf8'),/id="export"/);
+      report.chat={routineApprovals:0,remainedInChat:true,inlinePreview:true};
+    }
     if(s.live)assert.equal(row().turn.provider,s.live);
     const {attempts,corrected,revision:hash}=row().draft.appContract;report[kind]={attempts,corrected,hash};
     await click('[aria-label=Delivery] .primary');
@@ -44,10 +72,28 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     }
     assert.ok(preview,'Missing verified preview');
     const control=kind==='behavior'?'!!document.querySelector("button")':'!!document.getElementById('+JSON.stringify(kind==='tip'?'calculate':kind==='ledger'?'save':'export')+')';
-    assert.equal(await preview.webContents.executeJavaScriptInIsolatedWorld(999,[{code:control}]),true);
+    assert.equal(await bounded(preview.webContents.executeJavaScriptInIsolatedWorld(999,[{code:control}]),'checking preview'),true);
     preview.destroy();
     if(kind==='behavior')assert.match(report.behavior.corrected,/expected result missing/);
     if(!s.live&&kind==='ledger')assert.match(report.ledger.corrected,/combined filters/);
+   }
+   if(s.outcome){
+    await compose(s.goal);
+    await click('.send-button:enabled');
+    if(s.outcome==='stop'){
+      await wait('document.querySelector(".stop-turn:enabled")');
+      await click('.stop-turn:enabled');
+    }
+    const state=s.outcome==='stop'?'interrupted':'error';
+    const end=Date.now()+20000;
+    while(row().turn?.status!==state&&Date.now()<end)await delay(80);
+    assert.equal(row().turn?.status,state);
+    assert.deepEqual(require('node:fs').readdirSync(row().project),[]);
+    assert.equal(await ev('!!document.querySelector("[aria-label=Delivery], [aria-label=Permission]")'),false);
+    assert.equal(row().messages.filter(message=>message.role==='user').length,1);
+    report.outcome=state;
+    report.passed=true;
+    writeFileSync(smokeFile,JSON.stringify(report));app.exit();return;
    }
    if(s.repair){
     await compose(s.goal);await click('.send-button:enabled');
@@ -76,8 +122,11 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
      report.subset=next.delivery.commit;
     }
    }else await send(s.goal,s.kind);
-   if(s.kind==='ledger'){await send('Add CSV export.','ledger-csv');assert.equal(row().messages.filter(m=>m.role==='user').length,2);}
+   if(s.kind==='ledger'){await send('Add an Export CSV button for the currently filtered expenses. Include date, category, and amount. Keep all existing data and behavior. Verify that the export respects the active filters.','ledger-csv');assert.equal(row().messages.filter(m=>m.role==='user').length,2);}
    report.passed=true;
- }catch(error){report.error=error.message;report.state=row().turn?.stage;if(!s.live)report.detail=await ev('document.body.innerText.slice(-800)');}
+ }catch(error){
+   report.error=error.message;report.state=row().turn?.stage;
+   if(!s.live)report.detail=await ev('document.body.innerText.slice(-800)').catch(e=>e.message);
+ }
  writeFileSync(smokeFile,JSON.stringify(report));app.exit();
 };

@@ -8,6 +8,8 @@ else if(process.argv.includes('app-server'))createInterface({input:process.stdin
 else{
  let input='';for await(const chunk of process.stdin)input+=chunk;
  writeFileSync(capture,input);
+ if(process.argv.includes('--phase2-failure'))process.exit(1);
+ if(process.argv.includes('--phase2-stop'))await new Promise(resolve=>setTimeout(resolve,30000));
  const delay=process.argv.includes('--hold-revocation')&&input.includes('Hold while revoking')?10000:0;
  const language=['python','go'].find(name=>process.argv.includes('--'+name));
  const graph=process.argv.includes('--graph');

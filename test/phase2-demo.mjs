@@ -11,20 +11,22 @@ execFileSync(process.execPath,['test/p02-setup.mjs',root]);
 const project=join(root,'safe-project');
 const file=name=>join(project,name);
 const read=path=>JSON.parse(readFileSync(path,'utf8'));
+const outcome=process.argv.includes('--stop')?'stop':process.argv.includes('--failure')?'failure':null;
 const profiles=join(root,'smoke-user-data','profiles.json');
-const {codex,google}=read(profiles);
+const {codex}=read(profiles);
 
 
-import {goal,tipGoal} from './phase2-fixture.mjs';
+import {tipGoal} from './phase2-fixture.mjs';
 const repair=['python','go','nested','subset'].find(name=>process.argv.includes('--'+name));
 const fixture=repair==='subset'?await import('./phase2-subset.mjs'):repair==='nested'?await import('./phase2-dirty.mjs'):repair?(await import('./t2b-fixture.cjs')).default(repair,false):null;
 const unchanged=fixture?.setup(project);
-codex.launcher.args=[resolve('test/p03-provider.mjs'),join(root,'capture'),...(repair?['--phase2-repair','--'+repair]:['--phase2'])];
+codex.launcher.args=[resolve('test/p03-provider.mjs'),join(root,'capture'),...(repair?['--phase2-repair','--'+repair]:['--phase2']),...(outcome?['--phase2-'+outcome]:[])];
 writeFileSync(profiles,JSON.stringify({codex}));
 const setup=join(root,'setup.json'),result=join(root,'result.json'),{id}=read(setup);
 const tip=process.argv.includes('--tip'),behavior=process.argv.includes('--behavior');
+const completeApp='Build a complete offline personal expense tracker from scratch in this empty folder using HTML, CSS, and JavaScript. Let me add, edit, and delete expenses with an amount, category, and date. Let me filter by category and date range together, and show the total for the visible expenses. Save expenses locally so they survive closing and reopening the app. Reject blank, zero, and negative amounts with a clear error. Make the app usable on desktop and at 390 px mobile width. It must work offline without any account or API key. Build it, verify the main flows, fix failures, and show me the working app and how to open it.';
 const generic='Build an offline badge maker. Enter Olive in Name, select Blue from Team, click Create, expect Olive Blue. Enter Kai in Name, select Green from Team, click Create, expect Kai Green.';
-writeFileSync(setup,JSON.stringify({phase2:true,id,repair,goal:fixture?.goal||(behavior?generic:tip?tipGoal:goal),kind:repair||(behavior?'behavior':tip?'tip':'ledger')}));
+writeFileSync(setup,JSON.stringify({phase2:true,id,repair,outcome,goal:fixture?.goal||(behavior?generic:tip?tipGoal:completeApp),quietChat:!repair&&!tip&&!behavior,kind:repair||(behavior?'behavior':tip?'tip':'ledger')}));
 execFileSync(installed||resolve('node_modules/electron/dist/electron.exe'),installed?[]:['desktop/main.cjs'],{
  windowsHide:true,timeout:600000,env:{...process.env,RIVYTT_DESKTOP_SMOKE:result,RIVYTT_WORKSPACE_SMOKE:'1',RIVYTT_DESKTOP_SETUP_FIXTURE:setup}});
 const report=read(result);
@@ -32,6 +34,6 @@ console.log(report);
 unchanged?.();assert.ok(report.passed);
 assert.equal(report.dialogs,0);
 if(installed)assert.ok(report.packaged);
-if(!tip&&!repair&&!behavior){
+if(!tip&&!repair&&!behavior&&!outcome){
  for(const phase of ['write','reopen'])execFileSync(resolve('node_modules/electron/dist/electron.exe'),['test/phase2-reopen.cjs',root,phase],{windowsHide:true,timeout:30000,stdio:'inherit'});
 }
