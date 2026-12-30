@@ -517,7 +517,7 @@ async function start() {
         event.senderFrame?.url !== workspacePage || !smokeFile&&!window.isFocused())
       throw new Error('Focus the workspace to copy text');
     if(typeof text!=='string'||Buffer.byteLength(text)>1024*1024)throw new Error('Text is too large to copy');
-    clipboard.writeText(text);
+    return clipboard.writeText(text);
   });
   window.webContents.on('did-finish-load', () => diagnostics.lifecycle('renderer-ready'));
   window.webContents.on('render-process-gone', () => diagnostics.lifecycle('renderer-gone'));

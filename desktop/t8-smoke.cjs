@@ -191,7 +191,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    assert.deepEqual(await diffText(),unified);
    await click('Copy patch');
    await wait('document.querySelector(".diff-toolbar [role=status]").textContent==="Patch copied"');
-   assert.match(require('electron').clipboard.readText(),/\+module\.exports=.*>=min/);
+   assert.match(await require('electron').clipboard.readText(),/\+module\.exports=.*>=min/);
    assert.equal(readFileSync(require('node:path').join(setupSmoke.project,'pricing.cjs'),'utf8'),'module.exports=(amount,min)=>amount>min;\n');
    await shot('diff-split');
    phases.push('unified and split show the same patch, clipboard works, browse leaves project intact');
