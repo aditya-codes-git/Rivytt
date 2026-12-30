@@ -62,7 +62,9 @@ function controller({services,runtime,view,invoke,notify}){
           if(s.state!=='passed'||s.git.verdict!=='passed')throw Error('Missing verification evidence.');
           if(s.git.published!==d.commit)throw Error('Unexpected publication. Review the saved run.');
           const applied=view(row).folderApplication;
-          if(d.starter&&!row.draft.appContract?.baseline&&!applied&&readdirSync(row.project).length===0){
+          const verifiedFollowUp=row.draft.appContract?.kind==='ledger-csv'&&Boolean(row.draft.appContract.baseline);
+          if(d.starter&&!applied&&(verifiedFollowUp||readdirSync(row.project).length===0)){
+            // Applying a follow-up revalidates the full folder snapshot and exact commit.
             stage('Saving new files');
             await command('folder-apply',{commit:d.commit});
           }

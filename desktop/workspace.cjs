@@ -1,5 +1,5 @@
 const { join, basename } = require('node:path');
-const { readFileSync, readdirSync, existsSync } = require('node:fs');
+const { readFileSync, readdirSync, existsSync, lstatSync } = require('node:fs');
 const { createHash,randomUUID } = require('node:crypto');
 const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 const historyPacket=require('./context-history.cjs');
@@ -426,7 +426,8 @@ module.exports = function workspace(services) {
         const restore = action === 'folder-restore';
         if(internal){
           checkGoal();
-          if(restore||!row.delivery.starter||readdirSync(row.project).length)throw Error('Folder changed. Private copy preserved.');
+          const verifiedFollowUp=row.draft?.appContract?.kind==='ledger-csv'&&Boolean(row.draft.appContract.baseline);
+          if(restore||!row.delivery.starter||!verifiedFollowUp&&readdirSync(row.project).length)throw Error('Folder changed. Private copy preserved.');
         }else if (!await services.confirm(restore ? 'Restore folder files from backup?' : 'Apply verified changes to your folder?',
           `Commit ${commit}. Changed files are checked against the saved snapshot. Concurrent edits are preserved; backups stay in Rivytt data.`)) return view(row);
         const result = await effect(row,action,()=>operation({ action: 'folder-apply', directory: row.folderRun, path: row.run.path,
@@ -531,6 +532,16 @@ module.exports = function workspace(services) {
       try{return await dev(row,input);}finally{preparing.delete(row.id);}
     }
     if(action==='dev')return dev(row,input);
+    if(action==='delivery-preview'){
+      if(row.delivery?.state!=='complete'||row.delivery.id!==input.deliveryId||
+         !row.draft?.appContract||view(row).folderApplication?.state==='restored')return null;
+      const path=join(row.draft.directory,'preview-1100.png');
+      const stat=lstatSync(path,{throwIfNoEntry:false});
+      if(!stat?.isFile()||stat.size>420000)return null;
+      const png=readFileSync(path);
+      return png.length<=420000&&png.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'))
+        ?'data:image/png;base64,'+png.toString('base64'):null;
+    }
     if(action==='preview-capture'||action==='preview-clear'){
       if(action==='preview-clear')await dev(row,{op:'clear'});
       return captures.get(row.id)??null;
@@ -964,6 +975,7 @@ module.exports = function workspace(services) {
         }
         if(auto?.deliver&&row.draft?.plan&&input.mode!=='ask'){
           delivery.begin(row,input.requestId);
+          pending.deliveryRunId=input.requestId;
           pending.text=row.draft.appContract?.kind==='interaction'?'Primary action changed visible content at both widths. Check feature details in Open app.':row.draft.appContract?(row.draft.appContract.corrected?'Corrected '+row.draft.appContract.corrected+'. ':'')+'Interactions passed at 390 and 1100 px. Verifying the integrated app.':'Prepared '+row.draft.plan.tasks.length+(row.draft.plan.tasks.length===1?' task':' tasks')+' for local verification.';
         }
         pending.status = 'complete';

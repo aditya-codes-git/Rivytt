@@ -6,8 +6,10 @@ function intentText(raw){
   let text=raw.toLowerCase().normalize('NFKC').replace(/[’‘]/g,"'").replace(/\s+/g,' ').trim();
   // Product requirements in app briefs. Keep refusals and file operations intact.
   if(/^(?:please )?(?:build|create|develop|make)\b/.test(text)){
-    text=text.replace(/\bwithout (?:an? )?api keys?(?: or (?:an? )?external account)?(?=[.,!]|$)/g,'')
-      .replace(/\bedit and delete expenses(?=[.!](?: |$)|$)/g,'edit expense entries');
+    text=text.replace(/\bwithout (?:any|an?) account or (?:an? )?api keys?(?=[.,!]|$)/g,'')
+      .replace(/\bwithout (?:an? )?api keys?(?: or (?:an? )?external account)?(?=[.,!]|$)/g,'')
+      .replace(/\bedit and delete expenses(?=[.!](?: |$)|$)/g,'edit expense entries')
+      .replace(/\badd, edit, and delete expenses(?= with (?:an? )?amount\b)/g,'manage expense entries');
   }
   return text;
 }
@@ -50,10 +52,11 @@ function resolveGoal(row,input,profiles,recipientFor){
   const recipient=recipientFor(profile,profiles[profile]);
   if(grant&&(grant.recipient.id!==profile||grant.recipient.generation!==recipient.generation))
     return block('Account changed. Review the project context for this recipient.');
+  const csvRequest=input.text.trim().replace(/\. Include date, category, and amount\. Keep all existing data and behavior\. Verify that the export respects the active filters\.$/i,'.');
   const follow=edit&&input.deliver&&row.run&&row.delivery?.state==='complete'&&row.delivery.starter&&
     row.draft?.appContract?.kind==='ledger'&&row.draft.appContract.generation===recipient.generation&&
     row.draft.appContract.recipient===profile&&row.draft.checkedScope===row.contextRevision&&!row.contextExcluded?.length&&
-    !grant&&!row.contextGrant&&/^(?:please )?(?:add|implement|create) (?:an? )?(?:filtered )?csv export(?: (?:to|for) (?:this|the) (?:app|tracker))?[.!]?$/i.test(input.text.trim());
+    !grant&&!row.contextGrant&&/^(?:please )?(?:add|implement|create) (?:an? )?(?:filtered )?csv export(?: (?:to|for) (?:this|the) (?:app|tracker))?[.!]?$/i.test(csvRequest);
   if(edit&&(row.run&&!follow||row.pendingGoal))return block('Finish the current run or clarification in manual mode, or start a new task.');
   if(edit&&row.selection.allowDelete)return block('Clear deletion permission before using Auto.');
   if(edit&&grant&&(!row.selection.checks.length||!(row.selection.writePaths.length||row.selection.newPaths.length)))
@@ -240,10 +243,10 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           goal.appContract='ledger-csv';
           scope=goal.scope=hash([base,'ledger-csv',goal.follow]);
           brief.checks=['Existing behavior','Filtered CSV contents at 390 and 1100 px'];
-          brief.criterion='Verify the export privately. Keep the saved app unchanged until you apply.';
+          brief.criterion='Verify the export privately and save only against the unchanged generated app.';
         }else if(info.empty){
           if(contract){goal.appContract=contract;brief.checks=['Frozen browser interactions at 390 and 1100 px','Offline syntax and structure'];brief.criterion='Verify behavior before saving. One automatic correction allowed.';}
-          const stack=requirement.replace(/\b(?:work on|on|for) mobile\b/g,'').replace(/\bdesktop and mobile\b/g,'');
+          const stack=requirement.replace(/\bat \d{2,4} ?px mobile width\b/g,'').replace(/\b(?:work on|on|for) mobile\b/g,'').replace(/\bdesktop and mobile\b/g,'');
           if(!contract&&!/\b(web|browser|html|website|landing page|portfolio|app|page|game)\b/i.test(input.text)||
              /\b(database|backend|server|api|react|vite|next\.?js|python|postgres|payment|native|mobile|full[- ]?stack|auth\w*)\b/i.test(stack))
             brief.reason='Specify a standalone browser app or choose a supported manual starter.';
