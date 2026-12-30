@@ -49,3 +49,10 @@ The installed inventory, steering, schedule and rollback flows are qualified for
 - The same installed run stopped all schedules, delivered an event during the stop, and resumed. The stopped event never produced a report. A fresh event did, and the revoked regression grant remained revoked. The test used disposable workspace data and a deterministic clock.
 
 The [comparison preparation](phase3-comparison.md) records both installed packages, the frozen standalone pilot and the fixture readiness list. It contains no live comparison results.
+## Reproducible qualification checks
+
+Run `./test/phase3-pilot-offline.ps1` from the repository root on Windows. It copies two test modules into a fresh temporary directory and runs all seven checks with filesystem permissions confined to that directory. Process launch and network denial are asserted in the restricted test process.
+
+Run `node test/phase3-soak-status.mjs <result.json>` to validate a soak receipt independently of the supervisor process. Exit 0 means the completed full run met the verifier's thresholds. Exit 2 means qualification is pending. Exit 1 means the receipt failed verification. The verifier checks duration, Docker use, fault coverage and integrity counters, then recomputes percentiles and memory growth from raw samples for a completed run.
+
+A repeat of the 50-send installed latency probe passed with a local acknowledgement p95 of 49.5 ms against the 200 ms threshold. The earlier result was 33.5 ms. Both runs used a synthetic provider, so these figures only cover local acknowledgement. The matched subscription comparison remains unqualified.
