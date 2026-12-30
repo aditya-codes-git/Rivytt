@@ -1,6 +1,7 @@
 import {runtimeFor} from './runtime-adapters.mjs';
 import {readdirSync,lstatSync,realpathSync,openSync,fstatSync,readSync,closeSync} from 'node:fs';
-import {lstat,open} from 'node:fs/promises';
+import {open} from 'node:fs/promises';
+import {setImmediate as yieldDiscovery} from 'node:timers/promises';
 import {resolve,join,relative,isAbsolute,dirname} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import ignore from 'ignore';
@@ -122,23 +123,17 @@ export function contextIndex(project,excluded=[],proposed=[]){
 
 export async function browseContext(project,excluded=[],signal,versions){
   const scan=scanContext(project,excluded,[]);
-  let done=false;
-  while(!done){
-    signal.throwIfAborted();
-    const batch=[];
-    for(let i=0;i<64;i++){
-      const next=scan.paths.next();
-      if(next.done){done=true;break;}
-      batch.push(next.value);
-    }
-    const stats=await Promise.all(batch.map(path=>lstat(join(scan.root,path))));
-    signal.throwIfAborted();
-    batch.forEach((path,i)=>{
-      const stat=stats[i];
-      scan.add(path,stat);
-      if(versions)versions.set(path,[stat.dev,stat.ino,stat.size,stat.ctimeMs,stat.mtimeMs,stat.birthtimeMs].join(':'));
-    });
+  // Discovery runs in its own host. Small synchronous batches avoid queuing
+  // thousands of metadata calls while still yielding to cancellation IPC.
+  let inspected=0;
+  signal.throwIfAborted();
+  for(const path of scan.paths){
+    const stat=lstatSync(join(scan.root,path));
+    scan.add(path,stat);
+    if(versions)versions.set(path,[stat.dev,stat.ino,stat.size,stat.ctimeMs,stat.mtimeMs,stat.birthtimeMs].join(':'));
+    if(++inspected%64===0)await yieldDiscovery(undefined,{signal});
   }
+  signal.throwIfAborted();
   return scan.finish();
 }
 

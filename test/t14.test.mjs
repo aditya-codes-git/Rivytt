@@ -135,3 +135,17 @@ test('cancellable discovery preserves filters and a later project gets only its 
  }),/interrupt|aborted/i);
  assert.deepEqual((await find(other)).files.map(file=>file.path),['second.cjs']);
 });
+
+test('metadata batches yield to cancellation and retain hard-link exclusions',async()=>{
+ const root=directory();
+ for(let i=0;i<200;i++)writeFileSync(join(root,'source-'+i+'.cjs'),'fixture');
+ const {linkSync}=await import('node:fs');
+ linkSync(join(root,'source-0.cjs'),join(root,'linked.cjs'));
+ const controller=new AbortController();
+ const scan=browseContext(root,[],controller.signal);
+ setImmediate(()=>controller.abort());
+ await assert.rejects(scan,{name:'AbortError'});
+ const completed=await browseContext(root,[],new AbortController().signal);
+ assert.equal(completed.files.length,199);
+ assert.ok(completed.files.every(({path})=>path!=='linked.cjs'&&path!=='source-0.cjs'));
+});

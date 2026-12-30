@@ -68,3 +68,8 @@ The run lasted 7,203,420 ms and recorded 240 cycles, including 60 large-reposito
 | Peak Core memory growth | 2,797,568 bytes | Under 67,108,864 bytes |
 
 All 20 crashed leases recovered. The run recorded zero duplicate effects, lost edits, orphan leases or secret leaks. The discovery threshold failed, so the soak gate remains unmet. Raw evidence is in the local TEMP folder rivytt-t14-soak-IoScPy, in result.json. The [terminal verdict](phase3-soak-verdict.json) records the failure. Work stopped at the failed gate. The frozen Orchestrator pilot used zero subscription calls.
+## Discovery fix and soak rerun
+
+Profiling the failed Windows fixture identified metadata reads as the dominant discovery cost. The dedicated index host now reads metadata in batches of 64 and yields between batches for cancellation. Each path still receives an lstat check, and ignore, hard-link and scope checks remain in force.
+
+Eighteen alternating scans per implementation against the same 10,000-file snapshot measured direct discovery p95 at 1,123 ms before and 658 ms after. These scans verify the improvement on the fixture. The full fault soak is the acceptance run. Seven targeted T14 tests and TypeScript checks passed.
