@@ -1,21 +1,39 @@
-/* Desktop surfaces. Keep the titlebar and the navigation rail on the same plane. */
+@font-face {
+  font-family: Geist;
+  src: url('/Geist.ttf') format('truetype');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('/GeistMono.ttf') format('truetype');
+  font-weight: 100 900;
+  font-display: swap;
+}
 :root {
-  font-family:"Segoe UI Variable Text","Segoe UI",sans-serif;
+  font-family:Geist,"Segoe UI",sans-serif;
   font-weight:400;font-size:14px;line-height:1.45;
-  --canvas:#1d1c1b;--chrome:var(--canvas);--sidebar:var(--canvas);
-  --panel:#161514;--raised:#262523;--field:#201f1e;--hover:#353432;
-  --line:#353432;--chrome-line:#ffffff14;--ink:#f3f2f1;--muted:#b4b2b0;
-  --chrome-ink:#f1f0ee;--chrome-muted:#b3b1ae;--focus:#a7cfff;
-  --popup:#31302f;--row-active:#ffffff12;--overlay:#12111070;
+  --canvas:#101010;--chrome:var(--canvas);--sidebar:#0d0d0d;
+  --panel:#121212;--raised:#1a1a1a;--field:#161616;--hover:#272727;
+  --line:#303030;--chrome-line:#292929;--ink:#f2f2f2;--muted:#ababab;
+  --chrome-ink:#f2f2f2;--chrome-muted:#ababab;--focus:#dfdfdf;
+  --popup:#1b1b1b;--row-active:#232323;--overlay:#0008;
+  --composer-bg:#191919;--composer-shadow:none;--code-surface:#181818;
+  --tab-accent:#dadada;--diff-added:#252525;--diff-removed:#1c1c1c;
+  --code-font:'Geist Mono',Consolas,monospace;
 }
 :root[data-theme=light] {
-  --canvas:#edf1fa;--chrome:var(--canvas);--sidebar:var(--canvas);
-  --panel:#fff;--raised:#f0f3fa;--field:#f7f9fd;--hover:#e2e8f5;--line:#dce2ef;
-  --chrome-ink:#172039;--chrome-muted:#52617d;--chrome-line:#2249a914;
-  --popup:#fff;--row-active:#2447b315;--overlay:#10204930;
+  --canvas:#edf0f5;--chrome:var(--canvas);--sidebar:var(--canvas);
+  --panel:#f6f7fa;--raised:#e9edf4;--field:#fff;--hover:#dfe5ef;--line:#d8dee9;
+  --ink:#171b25;--muted:#545e72;--accent:#354aa2;--accent-ink:#fff;
+  --chrome-ink:var(--ink);--chrome-muted:var(--muted);--chrome-line:var(--line);
+  --popup:#fff;--row-active:#e0e5ee;--overlay:#171b2533;
+  --composer-bg:#fff;--composer-shadow:0 10px 25px #202a4714;--code-surface:#eff2f8;
+  --tab-accent:#354aa2;--diff-added:#e1eee9;--diff-removed:#f7e7e8;
 }
 *{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 40%,transparent) transparent}
-::selection{color:var(--ink);background:color-mix(in srgb,#4582e6 37%,var(--raised))}
+::selection{color:var(--ink);background:var(--hover)}
+code,pre{font-family:var(--code-font)}
 button{min-height:30px;font-weight:500;border-radius:7px;padding:5px 10px}
 button svg{flex:none}
 input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
@@ -30,7 +48,7 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .topbar .menu-trigger{font-size:13px;font-weight:400;padding:4px 8px;width:auto}
 .topbar .flyout,.flyout-options{-webkit-app-region:no-drag}
 .topbar button:enabled:hover,.flyout .menu-trigger[aria-expanded=true]{background:var(--row-active);color:var(--ink)}
-.app .conversation-panel{margin-top:8px;margin-left:8px;border:0;border-radius:12px;background:var(--panel);animation:none}
+.app .conversation-panel{margin-top:4px;margin-left:8px;border:1px solid var(--chrome-line);border-radius:12px;background:var(--panel);animation:none}
 .app[data-inspector=true]:not([data-view=Board]) .conversation-panel{border-end-end-radius:0;border-start-end-radius:0}
 .app .inspector{margin-top:8px;border-radius:0 12px 12px 0}
 .app .pane-resizer{margin-top:8px}
@@ -103,32 +121,43 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .home-tools i{position:absolute;width:6px;height:6px;background:var(--tab-accent);right:6px;top:5px;border-radius:50%}
 .app .conversation-head{min-height:42px;border-bottom:none;padding:6px 14px}
 .conversation-head button,.conversation-head .board-toggle{font-size:12px;border:0;background:transparent;font-weight:500}
-.app .main-tabs{min-height:34px;padding:0 16px}
+.app .main-tabs{min-height:36px;padding:0 16px}
 .app .main-tabs button{font-size:12px;min-height:33px;font-weight:500}
 .app .message-scroll{padding-inline:clamp(15px,4vw,54px)}
-.app .message{max-width:780px}
-.message :is(.message-text,.message-markdown){font-size:14px;line-height:1.6;font-weight:400}
+.app .message,.app .chat-delivery,.app .chat-run-link{max-width:780px}
+.message :is(.message-text,.message-markdown){font-size:15px;line-height:1.67;font-weight:400}
+.message .message-markdown :is(pre,code){font-family:var(--code-font)}
+.message .message-markdown .code-block{background:var(--code-surface);border-radius:12px;border:1px solid var(--line);overflow:hidden}
+.message .message-markdown .code-block pre{background:none;border:0;border-radius:0;margin:0;padding:14px 16px;overflow-x:auto;white-space:pre}
+.code-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 10px 4px 16px;border-bottom:1px solid var(--line);color:var(--muted);font-size:12px}
+.message .code-toolbar button{position:static;min-height:28px;background:transparent}
 .message .message-body button{font-weight:500}
 .message .message-body .review-result{font-size:13px}
-.app .composer-area{margin-inline:auto;width:min(100%,812px);padding:10px 16px 12px}
-.app[data-composer-centered=true] .composer-area{width:min(100%,706px);padding:16px;margin:auto}
+.app .composer-area{margin-inline:auto;width:min(100%,812px);padding:10px 16px 14px}
+.app[data-composer-centered=true] .composer-area{width:min(100%,750px);padding:16px;margin:auto}
 .app[data-composer-centered=true] .message-scroll{flex:0 1 auto;padding-block:0}
 .app[data-composer-centered=true] .composer-area .empty-thread{padding:0;text-align:center}
 .app[data-composer-centered=true] .composer-area .empty-thread-actions{justify-content:center;margin:0 0 10px}
 .app .composer-toolbar .composer-project{max-width:min(125px,23%);min-width:0;min-height:28px;padding:3px 6px;font-size:12px}
 .composer-project .button-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.app .prompt-title,.app .empty-thread h2{font-size:29px;line-height:36px;letter-spacing:-.7px;font-weight:400;margin:0 0 20px}
+.app .prompt-title,.app .empty-thread h2{font-size:clamp(24px,3vw,34px);line-height:1.18;letter-spacing:-.028em;font-weight:650;margin:0 0 24px}
 @media(min-height:580px){
  .app[data-home=true] .composer-area{padding-top:44px}
 }
 .app[data-view=Board] .conversation-head .board-toggle{margin-left:auto}
 .app[data-view=Board] .task-board h2{margin:0;font-weight:400;color:var(--muted);font-size:13px}
 .app .conversation-panel .composer-shell{
-  display:flex;flex-direction:column;gap:4px;border-radius:18px;padding:12px 10px 10px;
-  background:var(--raised);border:0;box-shadow:none;transition:box-shadow .15s ease;
+  display:flex;flex-direction:column;gap:8px;border-radius:18px;padding:14px 12px 10px;
+  background:var(--composer-bg);border:1px solid var(--line);box-shadow:var(--composer-shadow);
+  transition:border-color 120ms var(--ease);
 }
-.app .composer-shell:has(#composer:focus-visible){box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--muted) 35%,transparent)}
-.app .composer-shell #composer{display:block;font:400 14px/21px "Segoe UI Variable Text","Segoe UI",sans-serif;padding:0 7px;min-height:58px;height:auto;field-sizing:content;max-height:min(180px,24vh);border:0;border-radius:0;outline:none;box-shadow:none;background:none}
+.app .composer-shell:has(#composer:focus-visible){border-color:color-mix(in srgb,var(--focus) 60%,var(--line))}
+.app .composer-shell #composer{display:block;font:400 15px/1.55 Geist,"Segoe UI",sans-serif;padding:0 5px;min-height:46px;height:auto;field-sizing:content;max-height:min(180px,24vh);border:0;border-radius:0;outline:none;box-shadow:none;background:none}
+.composer-suggestions{display:flex;justify-content:center;flex-wrap:wrap;gap:7px;margin-block:13px 2px}
+.composer-suggestions button{background:transparent;font-size:12px;min-height:29px}
+.composer-context-chips{display:flex;flex-wrap:wrap;gap:6px}
+.composer-context-chips button{min-height:28px;max-width:100%;font-size:12px}
+.composer-context-chips .button-label{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .app .composer-toolbar{display:flex;gap:5px;padding:0;margin:0;align-items:center;min-height:28px}
 .app .composer-toolbar .tool-spacer{flex:1}
 .app .composer-toolbar>:is(.icon-only,.voice-open,.send-button),.menu-trigger{
@@ -136,7 +165,8 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
   background:transparent;min-width:28px;width:28px;height:28px;min-height:28px;padding:4px;border:0;border-radius:8px;
 }
 .app .composer-toolbar :is(.voice-open,.icon-only,.send-button) svg{width:16px;height:16px}
-.app .composer-toolbar .send-button{background:var(--accent);color:var(--accent-ink);margin-left:4px}
+.app .composer-toolbar :is(.send-button,.stop-turn){background:var(--accent);color:var(--accent-ink);margin-left:4px;width:34px;height:34px;min-width:34px;min-height:34px;border:0;border-radius:10px;padding:6px}
+.composer-toolbar .stop-turn .button-label{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
 .app .composer-toolbar .send-button:enabled:hover{background:color-mix(in srgb,var(--accent) 88%,var(--panel))}
 .app .composer-toolbar .task-options-controls:not([hidden]){display:flex;gap:4px;color:var(--muted);align-items:center;min-width:0;padding:0;border:none;flex:0 1 auto}
 .app #mode,.app .composer-toolbar .task-options{field-sizing:content;width:auto;max-width:145px;font-size:12px;min-height:28px;color:var(--muted);font-weight:400;background:transparent;border:none;padding:2px 3px}
@@ -144,7 +174,7 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .app .composer-toolbar :is(.voice-open,.icon-only,.task-options):hover:enabled,.app #mode:hover,.menu-trigger:hover:enabled{background:var(--row-active);color:var(--ink)}
 .app .composer-foot{padding:0 12px;font-size:12px}
 .app .composer-context{margin:0;gap:8px}
-.app[data-home=true] .composer-foot{background:var(--raised);margin:0 24px;padding:5px 11px 7px;min-height:40px;border-radius:0 0 12px 12px;display:flex;align-items:center;justify-content:space-between}
+.app[data-home=true] .composer-foot{display:flex;align-items:center;justify-content:space-between}
 .app .project-origin .menu-trigger{width:auto;min-height:28px;padding:0 6px;font-size:12px;font-weight:400;border:0;display:flex;gap:8px;color:var(--muted)}
 .app .flyout-options{
  position:fixed;z-index:30;display:grid;gap:2px;min-width:184px;width:max-content;max-width:min(320px,95vw);

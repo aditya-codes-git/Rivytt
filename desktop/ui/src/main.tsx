@@ -620,6 +620,7 @@ function App() {
     return ()=>{active=false;};
   },[currentTab,conversation?.id,conversation?.viewSequence,conversation?.browserApp]);
   const contextReady=Boolean(conversation?.context?.recipient.id===profile&&!contextDirty);
+  const approvedPaths=contextReady?[...new Set(conversation?.context?.ranges.map(range=>range.path))]:[];
   const lastStatus=useRef(new Map<string,{status?:string;at:number}>());
   useEffect(()=>{
     if(!conversation)return;
@@ -657,23 +658,24 @@ function App() {
   const revisable=latest?.status==='interrupted'&&latest.delivery&&question?.role==='user'&&latest.delivery.question===question.id?question:null;
   const taskStatus=working?(sourceWorking?'Updating Source Control…':conversation?.busy?conversation.turn?.stage||'Working…':loading||'Working…'):conversation?.turn?.status==='interrupted'?'Response stopped':conversation?.turn?.status==='error'?'Needs attention':conversation?.hasRun&&run?runTitle(run):conversation?.turn?.status==='complete'?'Reply ready':'Ready';
   const terminal=Boolean(run?.git?.published||run?.git?.cancelled||run?.cancelledAt||run?.git?.verdict==='failed'||run?.git?.steps.some(step=>step.conflict)||['failed','unresolved','cancelled'].includes(run?.state||''));
-  function expandDiff(path:string,expanded:boolean){
-    setOpenDiffs(paths=>expanded===paths.includes(path)?paths:expanded?[...paths,path]:paths.filter(item=>item!==path));
-  }
   const application=conversation?.folderApplication;
   const changesPanel=<>
-    <h2 id="changes-heading" tabIndex={-1}>Changes</h2>
+    <h2 id="changes-heading" tabIndex={-1}>Review changes</h2>
     {application?.state==='complete'&&<p role="status">Applied to project · {application.files} {application.files===1?'file':'files'}</p>}
     {application?.state==='restored'&&<p role="status">Original files restored</p>}
-    {conversation?.plan?.plan?.tasks.map(task=><section className="change-task" key={task.id}>
-      <h3>{conversation.plan!.intents[task.id]?.goal||task.id}</h3>
-      {task.edits?.map(edit=><details key={edit.path} open={openDiffs.includes(edit.path)} onToggle={event=>expandDiff(edit.path,event.currentTarget.open)}>
-        <summary onKeyDown={event=>{
-          if(event.key==='Enter'||event.key===' '){event.preventDefault();expandDiff(edit.path,!openDiffs.includes(edit.path));}
-        }}>{edit.path}</summary>
-        {openDiffs.includes(edit.path)&&<ChangeDiff edit={edit}/>}
-      </details>)}
-    </section>)}
+    {conversation?.plan?.plan?.tasks.map(task=>{
+      const files=task.edits||[];
+      const edit=files.find(file=>openDiffs.includes(file.path))??files[0];
+      if(!edit)return null;
+      return <section className="change-task" key={task.id}>
+        <h3>{conversation.plan!.intents[task.id]?.goal||task.id} <span>{files.length} {files.length===1?'file':'files'}</span></h3>
+        <div className="diff-files" role="group" aria-label="Changed files">
+          {files.map(file=><button key={file.path} type="button" title={file.path} aria-pressed={file===edit}
+            onClick={()=>setOpenDiffs(paths=>[...paths.filter(path=>!files.some(candidate=>candidate.path===path)),file.path])}>{file.path}</button>)}
+        </div>
+        <ChangeDiff key={edit.path} edit={edit}/>
+      </section>;
+    })}
     {run?.git&&run.tasks.filter(task=>task.state==='passed').map(task=><Button className="review-task" key={task.id} icon="file" onClick={()=>void openReview(task.id)}>Review {task.id}</Button>)}
     {conversation?.folderMode&&run?.git?.published&&application?.state!=='restored'&&<Button disabled={working}
       onClick={()=>void folderAction(application?.state==='complete')}>{application?.state==='complete'?'Restore backup':'Apply verified changes'}</Button>}
@@ -865,7 +867,7 @@ function App() {
       {centerView==='Board'&&<TaskBoard items={boardItems} current={conversation?.id} disabled={working} onOpen={id=>void job('Opening task…',()=>openBlocker(id))}/>}
       {activity&&centerView==='Chat'&&<Button className="new-activity" onClick={()=>{nearBottom.current=true;scroller.current?.scrollTo({top:scroller.current.scrollHeight});setActivity(false);}}>Jump to latest</Button>}
       <form ref={composer} hidden={centerView!=='Chat'} className="composer-area" onSubmit={event=>{event.preventDefault();void send();}}>
-        {!conversation&&<h1 className="prompt-title">What’s first up?</h1>}
+        {!conversation&&<h1 className="prompt-title">What should we build?</h1>}
         {centeredComposer&&conversation&&<div className="empty-thread"><h2>{conversation.standalone?'What would you like to ask?':repo?.empty?'What should we build?':'What should change?'}</h2>
           {!conversation.standalone&&!conversation.importedScheduler&&(!auto||!profiles.length)&&<div className="empty-thread-actions">
             {!auto&&<Button onClick={()=>{chooseMode('auto');document.getElementById('composer')?.focus();}} disabled={working}>Try Auto</Button>}
@@ -874,6 +876,11 @@ function App() {
           {repo?.dirty&&mode!=='ask'&&<p className="warning">This task uses your latest commit. Uncommitted work stays in your checkout.</p>}</div>}
         {!working&&!canSteer&&auto&&conversation&&(optionsVisible||text.trim())&&<AutoGoal key={conversation.id} id={conversation.id} text={text} pin={autoPin} refresh={goalRefresh+pinVersion} disabled={working} showDetails={optionsVisible} notify={setNotice}/>}
         <div className="composer-shell">
+          {approvedPaths.length>0&&<div className="composer-context-chips" aria-label="Approved files">
+            {approvedPaths.slice(0,2).map(path=><Button type="button" key={path} icon="file" title={path}
+              disabled={working} onClick={()=>openPanel('Context')}>{path}</Button>)}
+            {approvedPaths.length>2&&<Button disabled={working} onClick={()=>openPanel('Context')}>+{approvedPaths.length-2} files</Button>}
+          </div>}
           {conversation?.leadResume&&!conversation.hasRun&&!working&&<button type="button" className="mode-hint" disabled={!!text&&text!==conversation.leadResume.goal} onClick={()=>{if(conversation.leadResume!.auto){setAutoTask(conversation.id);localStorage.setItem('rivytt-auto:'+conversation.id,'on');}else setMode('split');setText(conversation.leadResume!.goal);document.getElementById('composer')?.focus()}}>{conversation.leadResume.auto?(conversation.plan?'Revise goal':'Resume goal'):'Resume split'} · {conversation.leadResume.verified}/{conversation.leadResume.total} verified</button>}
           {!auto&&hint&&hint.id!==mode&&!working&&<button className="mode-hint" type="button" onClick={()=>chooseMode(hint.id)}>Try {hint.name}</button>}
           {mode==='split'&&<div className="small"><label>Second worker <select value={partner} disabled={working} onChange={event=>setPartner(event.target.value)}><option value="">Same account · serial</option>{profiles.filter(p=>p.id!==profile).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label> One change per line. Use “After 1:” for a dependency.</div>}
@@ -946,6 +953,15 @@ function App() {
           {conversation&&!auto&&mode==='ask'&&(capabilities||!connected)&&<details className="connection-note"><summary>Connection</summary><p>{connected&&capabilities?.transport==='codex-app-server'?'Connected Codex thread':capabilities?.reason||'Buffered replies'}</p>
             {conversation.turn&&!conversation.importedScheduler&&<Button disabled={working} onClick={()=>setResetFor(conversation.turn!.id)}>Reset chat thread</Button>}</details>}
         </div>{!conversation&&loading&&<span role="status">{loading}</span>}</div>
+        {centeredComposer&&!text.trim()&&!working&&!conversation?.standalone&&<div className="composer-suggestions" aria-label="Starter prompts">
+          {([
+            ['Build an app','plus','Build an app that '],
+            ['Fix a bug','fork','Fix the issue where '],
+            ...(localTask?[['Explore code','search','Explain how this project is structured.']]:[]),
+          ] as const).map(([name,icon,value])=><Button key={name} icon={icon==='fork'?'branches':icon} onClick={()=>{
+            setText(value);document.getElementById('composer')?.focus();
+          }}>{name}</Button>)}
+        </div>}
       </form>
     </main>
     <aside id="workspace-inspector" className="inspector" aria-label="Workspace inspector" aria-hidden={!inspector||centerView==='Board'} inert={!inspector||centerView==='Board'}><div className="inspector-surface"><div className="inspector-controls"><span>Workspace</span><Button className="icon-only" icon="expand" aria-label={wide?'Narrow inspector':'Widen inspector'} onClick={()=>setWide(previous=>!previous)}/><Button className="icon-only" icon="close" aria-label="Close inspector" onClick={closeDetails}/></div>

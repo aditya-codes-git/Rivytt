@@ -4,12 +4,19 @@ import remarkGfm from 'remark-gfm';
 
 function CodeBlock({children,...props}: React.HTMLAttributes<HTMLPreElement>) {
   const [status,setStatus]=useState('');
+  const language=React.isValidElement<{className?:string}>(children)?
+    children.props.className?.match(/\blanguage-([\w+#.-]{1,24})\b/)?.[1]:undefined;
   async function copy() {
     const text=React.isValidElement<{children?:React.ReactNode}>(children)?String(children.props.children??''):'';
     try { await window.rivyttDesktop.copyText(text);setStatus('Copied'); }
     catch { setStatus('Copy failed. Select the code to copy.'); }
   }
-  return <div className="code-block"><button type="button" onClick={()=>void copy()} aria-label="Copy code">Copy code</button><span role="status">{status}</span><pre {...props}>{children}</pre></div>;
+  return <div className="code-block">
+    <div className="code-toolbar"><span>{language||'Code'}</span>
+      <button type="button" onClick={()=>void copy()} aria-label="Copy code">{status==='Copied'?'Copied':'Copy'}</button>
+    </div>
+    <span className="sr-only" role="status">{status}</span><pre {...props}>{children}</pre>
+  </div>;
 }
 
 // Raw source stays unchanged. No HTML interpretation, remote media or automatic URL navigation.

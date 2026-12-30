@@ -152,8 +152,6 @@
 @media(max-width:500px){.task-breadcrumb>.project-picker .button-label{display:none}.task-breadcrumb>.project-picker{max-width:24px}.task-breadcrumb{gap:6px!important}.task-breadcrumb h1{font-size:12px}.composer-toolbar .account-picker-trigger{max-width:190px}.account-picker-trigger>span:first-of-type{max-width:115px}.board-columns{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.app,.conversation-panel,.inspector{transition:none!important;animation:none!important}}
 
-.app{--tab-accent:#70b7ff}
-:root[data-theme=light] .app{--tab-accent:var(--accent)}
 .workspace-scrim{display:none}
 .topbar{border-bottom:0;box-shadow:0 1px 0 var(--line);z-index:10}
 .topbar button[aria-expanded=true]{background:var(--chrome-line)}
