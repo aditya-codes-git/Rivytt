@@ -31,3 +31,6 @@ console.log(report);
 unchanged?.();assert.ok(report.passed);
 assert.equal(report.dialogs,0);
 if(installed)assert.ok(report.packaged);
+if(!tip&&!repair){
+ for(const phase of ['write','reopen'])execFileSync(resolve('node_modules/electron/dist/electron.exe'),['test/phase2-reopen.cjs',root,phase],{windowsHide:true,timeout:30000,stdio:'inherit'});
+}

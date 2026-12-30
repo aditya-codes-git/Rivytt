@@ -28,6 +28,16 @@ test('private editor pins two files, rejects stale previews and blocks changed c
  writeFileSync(join(project,'a.cjs'),'module.exports=1;');
  const result=await call(command);
  assert.equal(result.plan.plan.tasks[0].edits.length,2);
+ const partial={...command,subset:true,revision:row.revision,edits:edits.slice(0,1)};
+ await assert.rejects(call(partial),/current edits/);
+ row.run={kind:'state',path:'fixture'};row.delivery={state:'complete'};
+ await assert.rejects(call({...partial,check:'other.test.cjs'}),/current edits/);
+ await assert.rejects(call({...partial,edits:[edits[0],edits[0]]}),/current edits/);
+ writeFileSync(join(project,'b.cjs'),'external change in omitted file');
+ await assert.rejects(call(partial),/changed/);
+ assert.equal(conversations.rows.length,1);
+ writeFileSync(join(project,'b.cjs'),'module.exports=1;');
+ delete row.run;delete row.delivery;
  assert.equal(core.hosts.size,0);
  writeFileSync(join(project,check),'changed');
  await assert.rejects(call({action:'approve-plan',id:row.id,revision:row.revision}),/changed/);

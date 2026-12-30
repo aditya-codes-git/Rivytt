@@ -7,7 +7,7 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
  const wait=async expr=>{
    const stop=Date.now()+(s.repair?315000:160000);
    while(!await ev('Boolean('+expr+')')){
-     if(Date.now()>stop||row().turn?.status==='error'||row().delivery?.state==='attention'||report.dialogs)throw Error(expr);
+     if(Date.now()>stop||row().turn?.status==='error'||conversations.rows.some(r=>r.delivery?.state==='attention')||report.dialogs)throw Error(expr);
      await delay(60);
    }
  };
@@ -63,6 +63,7 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
      const next=conversations.rows.find(r=>r.id!==s.id&&r.draft?.localSelection);
      assert.ok(next?.delivery?.commit&&next.delivery.commit!==report.repair);
      assert.deepEqual(next.draft.localSelection.writePaths,['cost.cjs']);
+     await wait('document.querySelector("[aria-label=Delivery] .actions button:last-child:enabled")');
      await click('[aria-label=Delivery] .actions button:last-child');
      await wait('document.querySelector("[aria-label=Delivery]")?.innerText.includes("Restore backup")');
      assert.equal(require('node:fs').readFileSync(require('node:path').join(next.project,'label.cjs'),'utf8'),"module.exports='ticket';");

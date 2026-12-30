@@ -256,7 +256,7 @@ process.on('message', async message => {
       const repo=discover(info.kind==='folder'?snapshotFolder(repository,directory):repository);
       if(inputs.some(f=>repo.read(f.path).text!==f.text))throw Error('Local sources must match the reviewed base. Commit or restore changes first.');
       const localSelection={readPaths:[],writePaths:paths,checks:[check],newPaths:[],allowDelete:false};
-      const scope=parseScope(guidedScope(localSelection),repo);
+      const scope=parseScope({...guidedScope(localSelection),...(message.subset&&{quality:{requirements:['Verify selected local changes'],contractChecks:[check],frozenPaths:[],maxRepairs:1}})},repo);
       const goal='Review local edits';
       const proposal={version:1,questions:[],tasks:[{id:'local',goal,readPaths:paths,acceptance:['Independent check passes'],checks:[check],dependsOn:[],edits:edits.map(({path,after})=>({path,after}))}]};
       const draft=compileDraft(repo,goal,scope,proposal,'imported');

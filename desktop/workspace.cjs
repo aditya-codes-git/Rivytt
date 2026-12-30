@@ -625,7 +625,7 @@ module.exports = function workspace(services) {
       try{
         const validate=()=>operation({action:'repair-validate',repository:row.project,selection,excluded,repairBase:base});
         await validate();
-        const result=await operation({action:'local-draft',repository:row.project,projects:services.projects,edits:input.edits,check:input.check,excluded});
+        const result=await operation({action:'local-draft',repository:row.project,projects:services.projects,edits:input.edits,check:input.check,excluded,subset:true});
         await validate();
         if(!valid())throw Error('Review changed. Reopen the revision.');
         const next=conversations.create(row.project,item=>{item.projectKind=row.projectKind;item.contextExcluded=excluded;});
