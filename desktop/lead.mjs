@@ -1,6 +1,6 @@
 import {workerIds} from './agent-steps.cjs';
 import {createHash} from 'node:crypto';
-import {observationKey,routeIdentity,routeMatch} from './auto-graph.mjs';
+import {observationKey,routeIdentity,routeMatch,teamKey} from './auto-graph.mjs';
 import {runCandidate} from './isolated-check.mjs';
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -57,7 +57,7 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
  const label=i=>'Worker '+(i+1)+' · '+parts[i].path;
  const failures=[];
  const reported=(stage,result,candidate)=>emit({stage,status:result.status,candidate,environment:result.environment||runtime.environment});
- let repairUsed=false;
+ let repairUsed=false,capacityDenied=false;
  if(mixed){
    for(let i=0;i<parts.length;i++){
      guard();
@@ -117,6 +117,7 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
        guard();
        blocked.add(worker.account);
        if(workers&&error?.capacityBeforeOutput===true&&!repair){
+         capacityDenied=true;
          const account=identity(worker);
          const index=capacity.findIndex(row=>row.identity===account);
          if(index>=0)capacity.splice(index,1);
@@ -187,7 +188,7 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
  try{
    while(settled.size<parts.length||running.size){
      guard();
-     for(let i=0;i<parts.length&&running.size<2;i++){
+     for(let i=0;i<parts.length&&!capacityDenied&&running.size<2;i++){
        const account=owner(i).account;
        if(attempted.has(i)||running.has(account)||(!slots[i]&&blocked.has(account))||
           parts[i].after.some(j=>!settled.has(j)))continue;
@@ -211,6 +212,7 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
    await Promise.allSettled(running.values());
  }
  guard();
+ const integrationStart=performance.now();
  const draft=compile(proposal(slots.map(s=>s.task)));
  const files=parts.map((_,i)=>file(i)),candidate=hash(files);
  for(const test of original.slice(0,count)){
@@ -226,6 +228,11 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
      save(route+' · combined check failed',test.path);
      throw Error(test.path+' failed. '+route+'. Review and resume. Nothing applied.');
    }
+ }
+ if(workers&&!checkpoint.slots.some(Boolean)&&!repairUsed&&new Set(workers.map(w=>w.account)).size>1){
+   const overlapMs=Math.round([...usage.values()].reduce((sum,row)=>sum+row.overlapMs,0)/2);
+   const integrationMs=Math.ceil(performance.now()-integrationStart);
+   emit({stage:'Combined checks passed',internal:true,teamSample:{key:teamKey(parts,workers),overlapMs,integrationMs}});
  }
  return {draft,base};
 }

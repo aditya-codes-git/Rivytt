@@ -824,6 +824,12 @@ module.exports = function workspace(services) {
         if(event.repair&&pending&&!turn.cancelled){
           const {checkpoint,...receipt}=event.repair;
           if(lead&&checkpoint&&row.turn.id===turn.id)row.leadCheckpoint=checkpoint;
+          if(auto?.graph&&receipt.teamSample){
+            const {key,overlapMs,integrationMs}=receipt.teamSample;
+            if(/^[a-f0-9]{64}$/.test(key)&&[overlapMs,integrationMs].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=240000))
+              row.teamSamples=[...(row.teamSamples||[]).slice(-31),{key,overlapMs,integrationMs}];
+            delete receipt.teamSample;
+          }
           if(auto?.graph&&receipt.observation){
             const {key,delta}=receipt.observation;
             row.routeHistory??={};

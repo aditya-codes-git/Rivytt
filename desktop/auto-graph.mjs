@@ -125,16 +125,18 @@ export const capacityAccounts=(checkpoint,goal,base,now=Date.now())=>new Set(
  checkpoint?.goal===goal&&checkpoint.base===base&&Array.isArray(checkpoint.capacity)?
    checkpoint.capacity.filter(row=>row.until>now).map(row=>row.identity):[]
 );
+// Compare only the same graph, approved identities and frozen inputs.
+export const teamKey=(parts,accounts)=>hash(['team-v1',parts,accounts.map(routeIdentity)]);
 function matched(rows,profile,part){
  if(part.after.length||!Array.isArray(rows))return;
- const samples=rows.filter(row=>row.key===routeMatch(profile,part));
+ const samples=rows.filter(row=>row.key===routeMatch(profile,part)&&Number.isSafeInteger(row.ms)&&row.ms>=0&&Number.isSafeInteger(row.bytes)&&row.bytes>0&&typeof row.passed==='boolean');
  const passed=samples.filter(row=>row.passed).map(row=>row.ms).sort((a,b)=>a-b);
  if(samples.length<3)return;
- return {count:samples.length,rate:passed.length/samples.length,median:passed[Math.floor((passed.length-1)/2)]??null};
+ return {bytes:Math.ceil(samples.reduce((n,row)=>n+row.bytes,0)/samples.length),count:samples.length,rate:passed.length/samples.length,median:passed[Math.floor((passed.length-1)/2)]??null};
 }
 
 // Account IDs come from the local profile store. Never take routing hints from a proposal.
-export function assign(parts,profiles,primary,pinned,history={},reuse=[],{capacity=new Set(),observations}={}){
+export function assign(parts,profiles,primary,pinned,history={},reuse=[],{capacity=new Set(),observations,teams=[],serial=false}={}){
  const candidates=Object.entries(profiles).filter(([key,p])=>p.account&&['antigravity','codex'].includes(p.provider||'codex')&&
    (!pinned||key===primary)&&p.available!==false&&!capacity.has(routeIdentity(p)));
  const owners=[],reasons=[];
@@ -148,14 +150,14 @@ export function assign(parts,profiles,primary,pinned,history={},reuse=[],{capaci
    for(const [key,profile] of candidates){
      const cap=profile.capabilities||{},id=profile.account;
      const budget=remaining.get(id)??cap.remainingCalls;
-     if((!used.has(id)&&used.size>=2)||cap.patch===false||cap.roles&&!cap.roles.includes(p.role)||cap.runtimes&&!cap.runtimes.includes(p.runtime||'node')||
+     if((!used.has(id)&&used.size>=(serial?1:2))||cap.patch===false||cap.roles&&!cap.roles.includes(p.role)||cap.runtimes&&!cap.runtimes.includes(p.runtime||'node')||
        cap.contextBytes<bytes||budget!==undefined&&(!Number.isInteger(budget)||budget<=0))continue;
      const parallel=owners.slice(0,i).some((k,j)=>!reuse[j]&&profiles[k].account!==id&&!depends(i,j)&&!depends(j,i));
      const stats=observations?0:history[hash([id,p.role])]||0;
      const warm=!observations&&cap.warm===true;
      const sample=matched(observations,profile,p);
      // Prefer verified completion. Matched latency is only a bounded tie-breaker.
-     const measured=sample?Math.round((sample.rate-.5)*8)+(sample.median===null?0:Math.max(0,4-Math.floor(sample.median/5000))):0;
+     const measured=sample?Math.round((sample.rate-.5)*100)-Math.min(3,Math.floor(sample.bytes/8192))+(sample.median===null?0:Math.max(0,4-Math.floor(sample.median/5000))):0;
      const score=measured+(parallel?20:0)+Math.max(-4,Math.min(4,stats))*2+(warm?2:0)+(key===primary?1:0);
      eligible.push({key,id,score,budget,reason:[parallel?'parallel':null,sample?sample.count+' matched outcomes · '+(sample.median===null?'no verified completion':'median '+sample.median+' ms'):stats>0?'verified before':null,warm?'warm':null,
        budget===undefined?'quota unknown':budget+' calls left'].filter(Boolean).join(' · ')});
@@ -169,6 +171,14 @@ export function assign(parts,profiles,primary,pinned,history={},reuse=[],{capaci
    return false;
  }
  if(!choose(0,new Set(),new Map()))throw Error('No eligible assignment within account scope and budget. Review accounts or wait.');
+ if(!serial&&new Set(owners.map(key=>profiles[key].account)).size>1){
+   const key=teamKey(parts,owners.map(k=>profiles[k]));
+   const runs=teams.filter(sample=>sample.key===key);
+   if(runs.length&&runs.reduce((total,row)=>total+row.overlapMs-row.integrationMs,0)<=0){
+     const single=assign(parts,profiles,primary,pinned,history,reuse,{capacity,observations,serial:true});
+     return {...single,reasons:single.reasons.map(reason=>'Overlap did not cover integration · '+reason)};
+   }
+ }
  return {owners,reasons};
 }
 export function observationKey(account,role){return hash([account,role]);}

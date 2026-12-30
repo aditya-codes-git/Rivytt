@@ -8,7 +8,7 @@ import {goal,setup} from './phase3-fixture.mjs';
 import {prepareLead,runLead} from '../desktop/lead.mjs';
 import {checkSnapshot} from '../desktop/context.mjs';
 import {ledger} from '../desktop/core.mjs';
-import {discoverGraph,assign} from '../desktop/auto-graph.mjs';
+import {discoverGraph,assign,teamKey} from '../desktop/auto-graph.mjs';
 import Conversations from '../desktop/conversations.cjs';
 import supervise from '../desktop/core-supervisor.cjs';
 import workspace from '../desktop/workspace.cjs';
@@ -99,4 +99,14 @@ test('a slow stock worker cannot stall ingestion and revising validation keeps s
  const revised=parts.map(p=>p.path==='ingest/validate.cjs'?{...p,request:'Reject zero'}:p);
  const {slots}=prepareLead(goal,revised,grant,profile,partner,prior,workers).checkpoint;
  assert.deepEqual(parts.filter((_,i)=>!slots[i]).map(p=>p.path),['ingest/importer.cjs','ingest/validate.cjs']);
+});
+
+test('same graph steps down when measured overlap cannot pay for integration',()=>{
+ const profiles={one:{account:'a'},two:{account:'b'}};
+ const parts=['first','second'].map(request=>({request,bytes:100,role:'module',after:[]}));
+ const key=teamKey(parts,Object.values(profiles));
+ const pick=teams=>assign(parts,profiles,'one',false,{},[],{teams}).owners;
+ assert.deepEqual(pick([{key,overlapMs:100,integrationMs:100}]),['one','one']);
+ assert.deepEqual(pick([{key,overlapMs:101,integrationMs:100}]),['one','two']);
+ assert.deepEqual(pick([{key:'other',overlapMs:0,integrationMs:100}]),['one','two']);
 });

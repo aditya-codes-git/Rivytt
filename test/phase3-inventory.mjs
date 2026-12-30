@@ -1,0 +1,50 @@
+import {mkdirSync,writeFileSync,readFileSync,mkdtempSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {createHash} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+import Conversations from '../desktop/conversations.cjs';
+import assert from 'node:assert/strict';
+
+const live=process.argv.includes('--live'),exe=process.argv[2];
+if(live&&(!exe||process.env.RIVYTT_INVENTORY_BUDGET!=='18'))throw Error('Requires an installed candidate and 18 fresh calls.');
+const root=mkdtempSync(join(tmpdir(),'rv-inventory-')),dir=join(root,'smoke-user-data');
+console.log(root);
+mkdirSync(dir);
+const profiles={};
+if(live){
+ const saved=Object.values(JSON.parse(readFileSync(join(process.env.APPDATA,'Rivytt','profiles.json'),'utf8')));
+ profiles.one=saved.filter(p=>p.provider==='codex'&&p.credentials==='file').at(-1);
+ profiles.two=saved.find(p=>p.provider==='antigravity');
+ if(!profiles.one||!profiles.two)throw Error('Missing subscription profile.');
+}else for(const key of ['one','two']){
+ const home=join(dir,'login-profiles',key);
+ mkdirSync(home,{recursive:true});
+ profiles[key]={home,name:key,provider:'codex',credentials:'file',
+   account:createHash('sha256').update((key==='one'?'fixture':'second')+'@example.invalid').digest('hex'),
+   launcher:{executable:process.execPath,args:[resolve('test/p03-provider.mjs'),join(root,key),'--inventory-app',...(key==='one'?[]:['--second'])]}};
+}
+writeFileSync(join(dir,'profiles.json'),JSON.stringify(profiles));
+const conversations=new Conversations(join(dir,'conversations-v1.json'));
+const tasks=[];
+const {setup,goal}=await import('./inventory-contract.mjs');
+const checks=[];
+for(const route of live?['one','two','mixed']:['mixed']){
+ const path=join(root,route+'-project');
+ mkdirSync(path);
+ checks.push(setup(path));
+ const row=conversations.create(path);
+ row.title='Inventory '+route;
+ tasks.push({id:row.id,title:row.title,path,route});
+}
+conversations.save();
+const config=join(root,'setup.json'),result=join(root,'result.json');
+writeFileSync(config,JSON.stringify({inventory:true,tasks,goal,live}));
+const child=spawnSync(exe||resolve('node_modules/electron/dist/electron.exe'),exe?[]:['desktop/main.cjs'],{
+ windowsHide:true,timeout:850000,env:{...process.env,RIVYTT_DESKTOP_SMOKE:result,RIVYTT_WORKSPACE_SMOKE:'1',RIVYTT_DESKTOP_SETUP_FIXTURE:config}});
+checks.forEach(check=>check());
+if(child.error)throw child.error;
+const report=JSON.parse(readFileSync(result));
+console.log(report);
+assert.ok(report.passed);
+if(exe)assert.ok(report.packaged);

@@ -209,7 +209,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           const {slots}=prepareLead(input.text.trim(),parts,grant,primary,primary,prior,[]).checkpoint;
           const capacity=capacityAccounts(prior,input.text.trim(),grant.splitBase);
           let route;
-          try{route=assign(parts,all,goal.profile,pinned,row.routeHistory,slots,{capacity,observations:row.routeSamples||[]});}
+          try{route=assign(parts,all,goal.profile,pinned,row.routeHistory,slots,{capacity,observations:row.routeSamples||[],teams:row.teamSamples||[]});}
           catch(error){if(!capacity.size)throw error;return {...brief,reason:pinned?
             'The pinned account reported capacity loss. Wait for its cooldown or explicitly choose another account.':
             'No qualified alternative is available within the account and call limits. The verified work is saved.'};}
