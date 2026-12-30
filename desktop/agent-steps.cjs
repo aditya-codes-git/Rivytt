@@ -3,6 +3,10 @@ const {createHash}=require('node:crypto');
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const limits=Object.freeze({inspect:1,check:5,provider:3,apply:3,read:2,search:2});
 const maxSteps=12,deadlineMs=210000;
+// Preserve v1 IDs 5-8 for repairs of workers 1-4.
+const workerIds=Object.freeze([1,2,3,4,9,10]);
+const repairIds=workerIds.map(n=>n+4);
+const repairClause='n IN ('+repairIds.join(',')+')';
 function journal(db){
  db.exec(`CREATE TABLE IF NOT EXISTS agent_steps_v1(
    task TEXT NOT NULL,goal TEXT NOT NULL,n INTEGER NOT NULL,kind TEXT NOT NULL,input TEXT NOT NULL,
@@ -17,7 +21,7 @@ function journal(db){
    instruction TEXT NOT NULL,PRIMARY KEY(task,goal,revision),UNIQUE(task,goal,request)) STRICT`);
  const corrections=db.prepare('SELECT request,instruction FROM agent_corrections_v1 WHERE task=? AND goal=? ORDER BY revision');
  db.exec('CREATE TEMP TABLE sealed_goals(task TEXT,goal TEXT,PRIMARY KEY(task,goal))');
- const workers=db.prepare("SELECT n,CASE WHEN n>4 THEN 'repair-worker' ELSE 'worker' END AS kind,input,started,finished,outcome FROM worker_leases_v1 WHERE task=? AND goal=? ORDER BY n");
+ const workers=db.prepare("SELECT n,CASE WHEN "+repairClause+" THEN 'repair-worker' ELSE 'worker' END AS kind,input,started,finished,outcome FROM worker_leases_v1 WHERE task=? AND goal=? ORDER BY n");
  const find=db.prepare("SELECT state FROM goals_v1 WHERE task=? AND id=?");
  const list=db.prepare("SELECT n,kind,input,started,finished,outcome FROM agent_steps_v1 WHERE task=? AND goal=? ORDER BY n");
  return (task,goal,step)=>{
@@ -44,17 +48,19 @@ function journal(db){
    if(kind==='worker'||kind==='repair-worker'){
      const repair=kind==='repair-worker';
      const {account}=step;
-     if(find.get(task,goal)?.state!=='reserved'||!Number.isInteger(n)||n<(repair?5:1)||n>(repair?8:4)||
+     if(find.get(task,goal)?.state!=='reserved'||!Number.isInteger(n)||!(repair?repairIds:workerIds).includes(n)||
        ![account,input].every(v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v)))throw Error('Invalid worker lease.');
      if(outcome){
+       if(!repair&&db.prepare('SELECT 1 FROM worker_leases_v1 WHERE task=? AND goal=? AND n=? AND finished IS NULL')
+         .get(task,goal,n+4))throw Error('Repair still holds the worker lease.');
        if(!['verified','blocked','failed','interrupted'].includes(outcome.status)||JSON.stringify(outcome).length>1024||
          !db.prepare('UPDATE worker_leases_v1 SET finished=?,outcome=? WHERE task=? AND goal=? AND n=? AND account=? AND input=? AND finished IS NULL')
          .run(Date.now(),JSON.stringify(outcome),task,goal,n,account,input).changes)throw Error('Stale worker result.');
      }else{
-       const active=db.prepare("SELECT w.account FROM worker_leases_v1 w JOIN goals_v1 g ON w.task=g.task AND w.goal=g.id WHERE w.n<=4 AND w.finished IS NULL AND g.state='reserved'").all();
+       const active=db.prepare("SELECT w.account FROM worker_leases_v1 w JOIN goals_v1 g ON w.task=g.task AND w.goal=g.id WHERE w.n IN ("+workerIds.join(",")+") AND w.finished IS NULL AND g.state='reserved'").all();
        if(repair){
          const parent=db.prepare('SELECT account,finished FROM worker_leases_v1 WHERE task=? AND goal=? AND n=?').get(task,goal,n-4);
-         const prior=db.prepare('SELECT 1 FROM worker_leases_v1 WHERE task=? AND goal=? AND n>4').get(task,goal);
+         const prior=db.prepare('SELECT 1 FROM worker_leases_v1 WHERE task=? AND goal=? AND '+repairClause).get(task,goal);
          if(prior||parent?.account!==account||parent.finished!==null)throw Error('Repair lease unavailable.');
        }else if(active.length>=2||active.some(row=>row.account===account))throw Error('Account or worker slot already leased.');
        db.prepare('INSERT INTO worker_leases_v1(task,goal,n,account,input,started) VALUES (?,?,?,?,?,?)').run(task,goal,n,account,input,Date.now());
@@ -99,4 +105,4 @@ function tools(record,signal){
    return value;
  };
 }
-module.exports={journal,tools,limits};
+module.exports={journal,tools,limits,workerIds};

@@ -1,3 +1,5 @@
+import {posix} from 'node:path';
+import {workerIds} from './agent-steps.cjs';
 import {createHash} from 'node:crypto';
 import {checkSnapshot} from './context.mjs';
 import {inspectProject} from './project.mjs';
@@ -11,7 +13,7 @@ const role=name=>Object.keys(roles).find(k=>words(name).some(w=>w===k||roles[k].
 const matches=(stem,text)=>words(text).some(w=>words(stem).includes(w)||role(stem)!=='module'&&role(w)===role(stem));
 
 export function validateGraph(parts,selection){
- if(!Array.isArray(parts)||parts.length<2||parts.length>4||selection.checks.length!==parts.length+1||
+ if(!Array.isArray(parts)||parts.length<2||parts.length>workerIds.length||selection.checks.length!==parts.length+1||
    selection.writePaths.length!==parts.length||selection.allowDelete||selection.newPaths.length||selection.readPaths.length||
    new Set([...selection.writePaths,...selection.checks].map(p=>p.toLowerCase())).size!==2*parts.length+1)
    throw Error('Conflicting ownership or missing integration test.');
@@ -32,16 +34,16 @@ export function validateGraph(parts,selection){
 export function discoverGraph(repository,goal,recipient,excluded=[]){
  const info=inspectProject(repository);
  if(info.dirty||info.truncated||info.discussionOnly)return null;
- const integration=info.checks.filter(p=>/^integration\.(test|spec)\.[cm]?js$/.test(p));
+ const integration=info.checks.filter(p=>/(?:^|\/)integration\.(test|spec)\.[cm]?js$/.test(p));
  if(integration.length!==1)return null;
  const candidates=[];
  for(const check of info.checks){
    const adapter=runtimeFor(check);
    const stem=(adapter===python?check.match(/^test_([A-Za-z]\w*)\.py$/):
-     adapter===go?check.match(/^([A-Za-z]\w*)_test\.go$/):check.match(/^([a-zA-Z][\w-]*)\.(?:test|spec)\.[cm]?js$/))?.[1];
+     adapter===go?check.match(/^([A-Za-z]\w*)_test\.go$/):posix.basename(check).match(/^([a-zA-Z][\w-]*)\.(?:test|spec)\.[cm]?js$/))?.[1];
    if(!stem||check===integration[0])continue;
    const names=adapter===python?[stem+'.py']:adapter===go?[stem+'.go']:[stem+'.js',stem+'.cjs',stem+'.mjs'];
-   const files=info.files.filter(path=>names.includes(path));
+   const files=info.files.filter(path=>names.some(name=>posix.join(posix.dirname(check),name)===path));
    if(files.length===1)candidates.push({stem,check,path:files[0],adapter});
 
  }
@@ -55,12 +57,14 @@ export function discoverGraph(repository,goal,recipient,excluded=[]){
      selected=candidates;
  }
  if(selected.length<2)return null;
- if(selected.length>4)throw Error('Narrow Auto to two to four modules.');
+ if(selected.length>workerIds.length)throw Error('Narrow Auto to two to six modules.');
  selected.sort((a,b)=>a.path.localeCompare(b.path));
  const selection={writePaths:selected.map(p=>p.path),checks:[...selected.map(p=>p.check),integration[0]],readPaths:[],newPaths:[],allowDelete:false};
  const snap=checkSnapshot(repository,[...selection.checks.slice(1),...selection.writePaths],selection.checks[0],excluded);
  const imports=file=>[...file.text.matchAll(/(?:\brequire\s*\(\s*|\bfrom\s+|\bimport\s*)['"]([^'"]+)['"]/g)].map(m=>m[1]).filter(p=>!p.startsWith('node:')).map(p=>{
-   const i=selected.findIndex(s=>p==='./'+s.path||p==='./'+s.stem);
+   const target=posix.join(posix.dirname(file.path),p);
+   const i=(p.startsWith('./')||p.startsWith('../'))?selected.findIndex(s=>
+     s.path===target||(!s.adapter&&s.path===target+'.js')):-1;
    if(i<0)throw Error('Unapproved dependency. Review shared files in manual mode.');
    return i;
  });
@@ -104,6 +108,12 @@ export function discoverGraph(repository,goal,recipient,excluded=[]){
    return {path,check,request,role:role(stem),after:[...after].sort(),bytes:Buffer.byteLength(file.text),...(mixed&&{runtime:adapter===python?'python':adapter===go?'go':'node'}),input:hash([file.fileHash,test.fileHash,...(mixed?[contract.fileHash]:[])])};
  });
  validateGraph(parts,selection);
+ // Node loads the complete dependency chain even in an isolated unit check.
+ for(const part of parts){
+   const inputs=new Set(part.after);
+   for(const j of inputs)for(const parent of parts[j].after)inputs.add(parent);
+   part.after=[...inputs].sort((a,b)=>a-b);
+ }
  const pinned=pinSplit(repository,selection,recipient,excluded);
  if(hash(snap)!==pinned.grant.splitBase)throw Error('Project changed while mapping work.');
  return {...pinned,parts};
@@ -138,7 +148,7 @@ export function assign(parts,profiles,primary,pinned,history={},reuse=[],{capaci
    for(const [key,profile] of candidates){
      const cap=profile.capabilities||{},id=profile.account;
      const budget=remaining.get(id)??cap.remainingCalls;
-     if((!used.has(id)&&used.size>=2)||cap.patch===false||cap.roles&&!cap.roles.includes(p.role)||cap.runtimes&&p.runtime&&!cap.runtimes.includes(p.runtime)||
+     if((!used.has(id)&&used.size>=2)||cap.patch===false||cap.roles&&!cap.roles.includes(p.role)||cap.runtimes&&!cap.runtimes.includes(p.runtime||'node')||
        cap.contextBytes<bytes||budget!==undefined&&(!Number.isInteger(budget)||budget<=0))continue;
      const parallel=owners.slice(0,i).some((k,j)=>!reuse[j]&&profiles[k].account!==id&&!depends(i,j)&&!depends(j,i));
      const stats=observations?0:history[hash([id,p.role])]||0;

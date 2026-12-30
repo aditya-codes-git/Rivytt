@@ -197,7 +197,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           }
         }
       }
-      if(info&&!expenseGoal&&(row.leadCheckpoint?.auto||info.checks?.some(path=>/^integration\.(test|spec)\.[cm]?js$/.test(path)))){
+      if(info&&!expenseGoal&&(row.leadCheckpoint?.auto||info.checks?.some(path=>/(?:^|\/)integration\.(test|spec)\.[cm]?js$/.test(path)))){
         const mapped=await operation({action:'auto-graph',repository,goal:input.text.trim(),recipient,excluded});
         if(mapped){
           const {assign,capacityAccounts}=await import('./auto-graph.mjs');
