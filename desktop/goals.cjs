@@ -177,7 +177,8 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
       const repository=row.project,excluded=row.contextExcluded||[];
       if(!brief.reason&&brief.intent==='change'&&!row.leadCheckpoint?.auto&&row.leadCheckpoint)
         brief.reason='Resume the manual split before using Auto, or start a new task.';
-      if(input.model&&goal.flow)return {reason:'Visual repairs require provider defaults. Clear the model override.'};
+      const defaultCodex=input.model==='gpt-6.2-sol'&&input.effort==='medium'&&profiles()[goal.profile]?.provider!=='antigravity';
+      if(input.model&&!defaultCodex&&goal.flow)return {reason:'Visual repair uses the workflow model. Select the default model or start a separate chat.'};
       if(goal.flow&&!brief.reason){
         check();
         const summary={intent:brief.intent,account:brief.account,criterion:brief.criterion,checks:brief.checks,
@@ -299,7 +300,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           goal.ranges=ranges;
         }
       }
-      if(input.model&&goal.graph)brief.reason='This workflow requires provider defaults. Clear the model override.';
+      if(input.model&&!defaultCodex&&goal.graph)brief.reason='This workflow uses its own worker models. Select the default model or start a separate chat.';
       let decision='blocked';
       if(!brief.reason){
         check();

@@ -26,7 +26,7 @@ if(picker==='codex'||picker==='both'){
  const home=join(data,'login-profiles','fixture');
  mkdirSync(home,{recursive:true});
  profiles.codex={name:'Fixture ChatGPT',provider:'codex',account,home,credentials:'file',
-  launcher:{executable:process.execPath,args:[resolve('test/p02-provider.mjs'),'ok','--expect-model','--code-demo']}};
+  launcher:{executable:process.execPath,args:[resolve('test/p02-provider.mjs'),'ok','--expect-sol-default','--code-demo']}};
 }
 writeFileSync(join(data,'profiles.json'),JSON.stringify(profiles));
 const store=new Conversations(join(data,'conversations-v1.json'));

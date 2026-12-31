@@ -94,10 +94,13 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
      assert.equal(await ev('document.querySelector(".account-picker-options")'),null);
      if(expected){
        await ev('document.querySelector("[aria-label=\\"Select Codex\\"]").click();true');
-       await wait('document.querySelector("[data-model=fixture-model]")');
+       await wait('document.querySelector("[data-model=\"gpt-6.2-sol\"][aria-pressed=true]")');
        assert.equal(await ev("localStorage.getItem('rivytt-connected')"),'off');
+       await ev('document.querySelector("[aria-label=\\"Agent account\\"]").click();true');
+       await wait('document.querySelector("#agent-accounts [aria-pressed=true]")');
+       key('Escape');await wait('!document.querySelector("#agent-accounts")&&document.querySelector("#provider-model")');
        await shot('provider-model');
-       await ev('document.querySelector("[data-model=fixture-model]").click();true');
+       key('Escape');await wait('!document.querySelector("#account-picker-panel")');
        if(before){
          await ev('document.querySelector("#main-panel-Chat").scrollTop=30;true');
          await delay(100);
@@ -106,7 +109,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
        await wait('document.querySelector(".message.assistant strong")?.textContent==="formatting"');
        await wait('document.querySelector("#composer").value===""&&!document.querySelector("#composer").readOnly');
        assert.equal(row.turn.profile,'codex');
-       assert.equal(row.turn.model,'fixture-model');
+       assert.equal(row.turn.model,'gpt-6.2-sol');
        if(before){
          await wait('document.querySelector(".new-activity")?.textContent.trim()==="Jump to latest"');
          assert.equal(await ev('document.querySelector("#main-panel-Chat").scrollTop'),30);
@@ -249,7 +252,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
      const picker=document.querySelector('#account-picker-panel');
      const account=picker?.querySelector('[aria-label="Agent account"]');
      const models=picker?.querySelector('#provider-model');
-     return !!(account&&models&&(account.compareDocumentPosition(models)&Node.DOCUMENT_POSITION_FOLLOWING)&&!picker.textContent.includes('Use automatic selection'));
+     return !!(account&&models&&(account.compareDocumentPosition(models)&Node.DOCUMENT_POSITION_FOLLOWING)&&!picker.textContent.includes('Use automatic selection')&&!picker.textContent.includes('Provider default'));
    })()`),true);
    key('Escape');
    phases.push('provider search and arrow navigation, Escape restores focus, Enter selects');

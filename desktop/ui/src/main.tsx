@@ -167,9 +167,15 @@ function App() {
   useEffect(()=>{const trace=activeTiming.current;
     if(trace&&conversation?.turn?.id===trace.requestId&&conversation.busy&&conversation.turn.output==='live'&&!trace.partial){trace.partial=true;requestAnimationFrame(()=>{trace.record('partial-response-frame');requestAnimationFrame(()=>trace.record('partial-painted'));});}
   },[conversation?.viewSequence,conversation?.turn?.output,conversation?.busy]);
-  const [capabilities,setCapabilities]=useState<ProviderCapabilities|null>(null),[model,setModel]=useState(''),[effort,setEffort]=useState<SendCommand['effort']|''>('');
+  const [capabilities,setCapabilities]=useState<ProviderCapabilities|null>(null),[chosenModel,setModel]=useState(''),[chosenEffort,setEffort]=useState<SendCommand['effort']|''>('');
   const [connected,setConnected]=useState(localStorage.getItem('rivytt-connected')!=='off');
   const catalogAccount=profiles.find(item=>item.id===(auto?autoPin:profile));
+  const defaultModel=catalogAccount?.provider!=='antigravity'
+    ?capabilities?.models.find(item=>item.id==='gpt-6.2-sol'&&item.efforts.includes('medium'))
+    :undefined;
+  const model=chosenModel||defaultModel?.id||'';
+  const effort=chosenEffort||((model==='gpt-6.2-sol'&&defaultModel)?'medium':'');
+  const useNative=connected||Boolean(model);
   const catalogKey=catalogAccount?JSON.stringify([catalogAccount.id,catalogAccount.verifiedAt]):'';
   const [catalogRetry,retryCatalog]=useState(0);
   useEffect(()=>{setModel('');setEffort('');},[catalogKey]);
@@ -472,8 +478,8 @@ function App() {
       document.getElementById('account')?.focus();
       return;
     }
-    if(explicitAccount===profile&&model&&connected&&(auto||mode==='ask')&&!capabilities?.models.some(item=>item.id===model)){
-      setNotice('Selected model unavailable. Choose a listed model or Provider default.');
+    if(explicitAccount===profile&&model&&useNative&&(auto||mode==='ask')&&!capabilities?.models.some(item=>item.id===model)){
+      setNotice('Selected model unavailable. Choose a listed model.');
       document.getElementById('account')?.focus();
       return;
     }
@@ -485,7 +491,7 @@ function App() {
       try{
         await job('Reviewing goal…',async()=>{
           await painted;
-          const result=await goalCall<Submission>({action:'goal-submit',version:1,deliver:true,policy,id,text:body,requestId,...(autoPin&&autoPin===profile&&model&&connected?{model,effort:effort||undefined}:{}),...(autoPin&&{pin:autoPin})});
+          const result=await goalCall<Submission>({action:'goal-submit',version:1,deliver:true,policy,id,text:body,requestId,...(autoPin&&autoPin===profile&&model&&useNative?{model,effort:effort||undefined}:{}),...(autoPin&&{pin:autoPin})});
           record('response-received');
           if(result.conversation)acknowledgePrompt(result.conversation);
           if(selected.current!==id)return;
@@ -511,7 +517,7 @@ function App() {
     const requestId=correction?.id??crypto.randomUUID(),{record}=beginTiming(requestId);
     submitted.current=correction?null:{id,requestId,body};
     sending.current=true;setSendState(mode==='repair'?'Checking repair scope locally…':'Checking the request and selected account…');
-    try{await job(mode==='plan'?'Preparing your plan…':'Waiting for the selected account…',async()=>{const current=await turnCall<Conversation>({version:1,action:'send',id,text:body,mode,profile,requestId,correction:correction?.id,...(mode==='split'?{partner:partner||profile}:{}),...(mode==='ask'&&connected?{model:model||undefined,effort:effort||undefined}:{}),native:connected});record('response-received');acknowledgePrompt(current);
+    try{await job(mode==='plan'?'Preparing your plan…':'Waiting for the selected account…',async()=>{const current=await turnCall<Conversation>({version:1,action:'send',id,text:body,mode,profile,requestId,correction:correction?.id,...(mode==='split'?{partner:partner||profile}:{}),...(mode==='ask'&&useNative?{model:model||undefined,effort:effort||undefined}:{}),native:useNative});record('response-received');acknowledgePrompt(current);
       if(selected.current===id){setConversation(current);requestAnimationFrame(()=>record('response-frame'));if(current.contextSuggestion){setSelection(current.contextSuggestion);markContextDirty(true);openPanel('Context');setNotice(mode==='split'?'Review 2–4 files and their matching tests in order. Optionally add one integration test. Nothing was sent.':mode==='repair'?(current.contextSuggestion.checks.length?'Repair cancelled. Review the suggested files or choose others. Nothing was sent.':'Choose one independent Node test and the files to fix. No unique match was found. Nothing was sent.'):'Suggested context is ready. Review and approve it, then send your request. No source was sent to a model.');}else{if(current.plan?.plan)setTab('Plan');}}await refreshList();});}finally{sending.current=false;activeRequest.current='';setSendState('');requestAnimationFrame(()=>{
       if(selected.current===id&&(!document.activeElement||document.activeElement===document.body))document.getElementById('composer')?.focus();
     });}}

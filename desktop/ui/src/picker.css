@@ -71,5 +71,6 @@
 #account-picker-panel .picker-details>:not(p){display:none}
 #account img{background:transparent;padding:0;border-radius:4px}
 
-#account-picker-panel .picker-account-footer label{display:flex;align-items:center;gap:8px;padding:4px 8px;color:var(--muted)}
-#account-picker-panel .picker-account-footer select{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--picker-bg);border:1px solid var(--picker-line);border-radius:6px;padding:3px 6px}
+#account-picker-panel .picker-providers .picker-account-trigger{width:auto;max-width:calc(100% - 106px);padding:4px 8px;margin-left:auto;background:var(--picker-hover)}
+#account-picker-panel .picker-providers .picker-account-trigger+button{margin-left:0}
+#account-picker-panel #agent-accounts{display:grid;gap:2px;padding:5px;border:1px solid var(--picker-line);border-radius:9px;margin:3px 4px}

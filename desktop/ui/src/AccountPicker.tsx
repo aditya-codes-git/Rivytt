@@ -14,6 +14,8 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,models=
   onRetry?:()=>void;connection?:ProviderCapabilities|null;
 }) {
   const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[submenu,setSubmenu]=useState(false);
+  const [accountsOpen,setAccountsOpen]=useState(false);
+  const accountButton=useRef<HTMLButtonElement>(null);
   const trigger=useRef<HTMLButtonElement>(null),search=useRef<HTMLInputElement>(null);
   const panel=useRef<HTMLDivElement>(null),effortButton=useRef<HTMLButtonElement>(null);
   const selected=profiles.find(item=>item.id===value);
@@ -24,10 +26,12 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,models=
   const title=selected?[provider(selected),selected.name,current?.name,effort].filter(Boolean).join(' · '):value?'Account unavailable':'Choose agent';
   const label=current?.name||(selected?provider(selected):title);
   const dismiss=(focus=true)=>{
-    setSubmenu(false);setOpen(false);setQuery('');
+    setAccountsOpen(false);setSubmenu(false);setOpen(false);setQuery('');
     if(focus)trigger.current?.focus({preventScroll:true});
   };
-  function chooseAccount(id:string){onChange(id);dismiss();}
+  function chooseAccount(id:string){
+    onChange(id);setQuery('');setAccountsOpen(false);accountButton.current?.focus();
+  }
   function chooseModel(id:string){if(id!==model)onModel?.(id);dismiss();}
 
   // Use the top layer so the popup stays clear of clipped panes and resized sidebars.
@@ -77,18 +81,22 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,models=
   useLayoutEffect(()=>{
     if(submenu)panel.current?.querySelector<HTMLButtonElement>('#effort-menu [aria-pressed=true]')?.focus({preventScroll:true});
   },[submenu]);
+  useLayoutEffect(()=>{
+    if(accountsOpen)panel.current?.querySelector<HTMLButtonElement>('#agent-accounts [aria-pressed=true]')?.focus();
+  },[accountsOpen]);
   function key(e:React.KeyboardEvent){
     if(!open||e.nativeEvent.isComposing)return;
     if(e.key==='Escape'||submenu&&e.key==='ArrowLeft'){
       e.preventDefault();e.stopPropagation();
-      if(submenu){setSubmenu(false);effortButton.current?.focus();}else dismiss();
+      if(accountsOpen){setAccountsOpen(false);accountButton.current?.focus();}
+      else if(submenu){setSubmenu(false);effortButton.current?.focus();}else dismiss();
     }else if(e.key==='Enter'&&e.target===search.current){
       e.preventDefault();
       if(term&&matches.length===1)chooseModel(matches[0].id);
     }else if(e.key==='ArrowRight'&&e.target===effortButton.current){
       e.preventDefault();setSubmenu(true);
-    }else if((e.key==='ArrowDown'||e.key==='ArrowUp')&&!(e.target instanceof HTMLSelectElement)){
-      const selector=submenu?'#effort-menu button':'.picker-scroll button:not(.picker-providers button)';
+    }else if((e.key==='ArrowDown'||e.key==='ArrowUp')){
+      const selector=accountsOpen?'#agent-accounts button':submenu?'#effort-menu button':'.picker-scroll button:not(.picker-providers button)';
       const buttons=Array.from(panel.current!.querySelectorAll<HTMLButtonElement>(selector));
       if(!buttons.length)return;
       e.preventDefault();
@@ -115,14 +123,21 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,models=
         </label>
         <div className="picker-providers" role="group" aria-label="Agents">{(['codex','antigravity'] as const).map(kind=>{
           const account=selected&&(selected.provider||'codex')===kind?selected:profiles.find(item=>(item.provider||'codex')===kind);
-          return <button key={kind} type="button" title={kind==='codex'?'Codex':'Antigravity'} aria-label={kind==='codex'?'Select Codex':'Select Antigravity'} aria-pressed={!!selected&&(selected.provider||'codex')===kind} disabled={!account} onClick={()=>{if(account){onChange(account.id);setQuery('');}}}>
+          return <button key={kind} type="button" title={kind==='codex'?'Codex':'Antigravity'} aria-label={kind==='codex'?'Select Codex':'Select Antigravity'} aria-pressed={!!selected&&(selected.provider||'codex')===kind} disabled={!account} onClick={()=>{if(account){onChange(account.id);setQuery('');setAccountsOpen(false);}}}>
             <img src={'./providers/'+kind+'.png'} alt=""/>
           </button>;
-        })}<button type="button" aria-label="Manage accounts" onClick={manage}><svg {...stroke}><path d="M4 7h16M4 17h16M9 4v6m6 4v6"/></svg></button></div>
-        {selected&&<div className="picker-account-footer">
-          <label>Account <select aria-label="Agent account" value={value} onChange={event=>{onChange(event.target.value);setQuery('');}}>
-            {peers.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
-          </select></label>
+        })}
+          {selected&&<button ref={accountButton} type="button" className="picker-account-trigger" aria-label="Agent account"
+            aria-expanded={accountsOpen} aria-controls={accountsOpen?'agent-accounts':undefined} title={selected.name}
+            onClick={()=>setAccountsOpen(!accountsOpen)}>
+            <span>{selected.name}</span><svg {...stroke}><path d="m6 9 6 6 6-6"/></svg>
+          </button>}
+          <button type="button" aria-label="Manage accounts" onClick={manage}><svg {...stroke}><path d="M4 7h16M4 17h16M9 4v6m6 4v6"/></svg></button>
+        </div>
+        {accountsOpen&&<div id="agent-accounts" role="group" aria-label="Connected accounts">
+          {peers.map(item=><button key={item.id} type="button" aria-pressed={item.id===value} onClick={()=>chooseAccount(item.id)}>
+            {icon(item)}<span>{item.name}</span>{item.id===value&&check}
+          </button>)}
         </div>}
         {selected&&!models.length&&!term&&<div className="picker-catalog-state" role="status">
           <p>{connection?.reason||'Loading available models…'}</p>
@@ -133,16 +148,15 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,models=
         {term&&!matches.length&&<p role="status">No matching models</p>}
         {(matches.length>0||selected&&model&&!term)&&<div id="provider-model" role="group" aria-label="Models">
           <div className="picker-section-label">Models for {selected?.name}</div>
-          {!term&&<button type="button" aria-pressed={!model} onClick={()=>chooseModel('')}>Provider default{!model&&check}</button>}
           {matches.map(item=><button type="button" data-model={item.id} key={item.id} title={item.name} aria-pressed={item.id===model}
             onClick={()=>chooseModel(item.id)}>
             <span>{item.name}</span>{model===item.id&&check}
           </button>)}
         </div>}
-        {!term&&!!current?.efforts.length&&<div className="picker-rule"><button ref={effortButton} id="provider-effort" type="button" aria-expanded={submenu} aria-controls={submenu?'effort-menu':undefined} onClick={()=>setSubmenu(!submenu)}>
+        {!term&&!!current?.efforts.length&&<div className="picker-rule"><button ref={effortButton} id="provider-effort" type="button" aria-expanded={submenu} aria-controls={submenu?'effort-menu':undefined} onClick={()=>{setAccountsOpen(false);setSubmenu(!submenu);}}>
           Effort<small>{effortName(effort)}</small><svg {...stroke}><path d="m9 6 6 6-6 6"/></svg>
         </button></div>}
-        {!term&&selected&&model&&!current&&<p className="picker-capability" role="status">Selected model unavailable. Choose a listed model or Provider default.</p>}
+        {!term&&selected&&model&&!current&&<p className="picker-capability" role="status">Selected model unavailable. Choose a listed model.</p>}
       </div>
       {submenu&&current&&<div id="effort-menu" role="group" aria-label="Reasoning effort">
         {['',...current.efforts].map(id=><button key={id} type="button" data-effort={id} aria-pressed={effort===id} onClick={()=>{onEffort?.(id);dismiss();}}>

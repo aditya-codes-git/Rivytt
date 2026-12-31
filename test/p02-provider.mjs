@@ -3,6 +3,8 @@ import {createInterface} from 'node:readline';
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 const mode=process.argv[2]||'ok';
+const solDefault=process.argv.includes('--expect-sol-default');
+const fixtureModel=solDefault?'gpt-6.2-sol':'fixture-model';
 if(process.argv.includes('--version')){console.log('codex-cli '+(mode==='old'?'0.1.0':'0.167.0'));process.exit(0);}
 if(process.env.OPENAI_API_KEY||process.env.GEMINI_API_KEY)throw Error('Unexpected API key');
 if(mode==='hold-second')writeFileSync(join(process.env.CODEX_HOME,'fixture-pid.json'),JSON.stringify({pid:process.pid}));
@@ -14,12 +16,13 @@ input.on('line',line=>{
  const m=JSON.parse(line),p=m.params||{};
  if(m.method==='initialize'){response(m.id,{});send({method:'account/updated',params:{authMode:'chatgpt',planType:'plus'}});}
  if(m.method==='account/read'){reads++;const value={account:mode==='expired'?null:{type:'chatgpt',email:(mode==='wrong'||mode==='changed'&&reads>=3)?'wrong@example.invalid':'fixture@example.invalid'}};if((mode==='slow-auth'||process.argv.includes('--slow-auth'))&&reads>1)setTimeout(()=>response(m.id,value),500);else response(m.id,value);}
- if(m.method==='model/list')setTimeout(()=>response(m.id,{data:[{id:'fixture-model',model:'fixture-model',displayName:'Fixture model',isDefault:true,supportedReasoningEfforts:[{reasoningEffort:'low'},{reasoningEffort:'high'}]}],nextCursor:null}),process.argv.includes('--slow-catalog')?500:0);
+ if(m.method==='model/list')setTimeout(()=>response(m.id,{data:[{id:fixtureModel,model:fixtureModel,displayName:solDefault?'GPT-6.2 Sol':'Fixture model',isDefault:true,supportedReasoningEfforts:(solDefault?['low','medium','high']:['low','high']).map(reasoningEffort=>({reasoningEffort}))}],nextCursor:null}),process.argv.includes('--slow-catalog')?500:0);
  if(m.method==='thread/start'){
-  if(process.argv.includes('--expect-model')&&p.model!=='fixture-model')throw Error('Selected model did not reach the worker');
-  response(m.id,{thread:{id:'thread-'+(++threads)},model:'fixture-model',approvalPolicy:'never',sandbox:{type:mode==='bad-policy'?'dangerFullAccess':'readOnly',networkAccess:mode==='network-policy'}});
+  if((solDefault||process.argv.includes('--expect-model'))&&p.model!==fixtureModel)throw Error('Selected model did not reach the worker');
+  response(m.id,{thread:{id:'thread-'+(++threads)},model:fixtureModel,approvalPolicy:'never',sandbox:{type:mode==='bad-policy'?'dangerFullAccess':'readOnly',networkAccess:mode==='network-policy'}});
  }
  if(m.method==='turn/start'){
+  if(solDefault&&p.effort!=='medium')throw Error('Default effort did not reach the worker');
   if(mode==='slow-auth')throw Error('Turn dispatched despite cancellation');
   const id='turn-'+(++turns),threadId=p.threadId;
   response(m.id,{turn:{id,status:'inProgress'}});send({method:'turn/started',params:{threadId,turn:{id,status:'inProgress'}}});
