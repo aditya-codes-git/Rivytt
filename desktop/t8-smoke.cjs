@@ -14,6 +14,13 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
  ipcMain.removeHandler('desktop:voice');
  ipcMain.handle('desktop:voice',(_event,action)=>{if(action==='open'){recordings++;return transcript;}return null;});
  const ev=code=>wc.executeJavaScript(code,true);
+ async function actionShape(selector){
+   return ev(`(()=>{
+     const button=document.querySelector(${JSON.stringify(selector)});
+     const bounds=button.getBoundingClientRect(),style=getComputedStyle(button);
+     return {width:bounds.width,height:bounds.height,radius:style.borderRadius};
+   })()`);
+ }
  async function type(selector,value){
    await ev(`(()=>{
      const input=document.querySelector(${JSON.stringify(selector)});
@@ -123,6 +130,8 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
      assert.deepEqual(audit.violations,[]);
    }
    await ev('document.documentElement.dataset.theme="dark";true');await shot('home-dark');
+   const sendShape=await actionShape('.send-button');
+   assert.deepEqual(sendShape,{width:40,height:40,radius:'50%'});
    assert.ok(await ev(`['--canvas','--sidebar','--panel','--composer-bg','--popup','--tab-accent'].every(property=>{
      const hex=getComputedStyle(document.documentElement).getPropertyValue(property).trim();
      return hex.length===7&&hex.slice(1,3)===hex.slice(3,5)&&hex.slice(1,3)===hex.slice(5,7);
@@ -139,6 +148,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await ev('document.querySelector(".settings-back").click();true');await wait('!document.querySelector("dialog[open]")');
    phases.push('settings navigation, agents, dictation, shortcuts and theme');
    await ev('document.documentElement.dataset.theme="light";true');await shot('home-light');
+   assert.deepEqual(await actionShape('.send-button'),sendShape);
    wc.setZoomFactor(2);await delay(250);
    assert.ok(await ev('["#composer",".send-button",".project-origin button"].every(selector=>{const r=document.querySelector(selector).getBoundingClientRect();return r.width>0&&r.top>=0&&r.bottom<=innerHeight&&r.right<=innerWidth})'));
    await shot('home-zoom');wc.setZoomFactor(1);await delay(250);
@@ -312,6 +322,8 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await wait('document.body.innerText.includes("Google fixture answer.")');
    await keyTarget('#composer');await wc.insertText('What should the cutoff include next?');key('Return');
    await wait('document.querySelector(".stop-turn:enabled")&&document.querySelector(".working-note")?.textContent.includes("Provider")');
+   assert.deepEqual(await actionShape('.stop-turn'),sendShape);
+   await shot('composer-stop');
    await ev('document.querySelector(".stop-turn").click();true');
    await wait('document.body.innerText.includes("Interrupted · incomplete")&&!document.querySelector("#composer").readOnly');
    const timings=await ev('JSON.parse(localStorage.getItem("rivytt-ui-timing")||"[]")');
