@@ -7,6 +7,7 @@ const icon = (account: Profile) => <img src={'./providers/'+(account.provider===
 const effortName = (id:string) => ({xhigh:'Extra high',minimal:'Minimal'} as Record<string,string>)[id]||id.charAt(0).toUpperCase()+id.slice(1)||'Default';
 const stroke={width:15,height:15,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true} as const;
 const check=<svg {...stroke}><path d="m5 12 4 4L19 6"/></svg>;
+const effortOrder=['none','minimal','low','medium','high','xhigh','max'];
 
 export function AccountPicker({profiles,value,onChange,disabled,onManage,models=[],model='',effort='',onModel,onEffort,connection,onRetry}:{
   profiles:Profile[];value:string;onChange:(id:string)=>void;disabled:boolean;onManage:()=>void;
@@ -23,6 +24,16 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,models=
   const term=query.trim().toLowerCase();
   const matches=models.filter(item=>(item.name+' '+item.id).toLowerCase().includes(term));
   const current=models.find(item=>item.id===model);
+  // Antigravity leaves the worker model unpinned until the user picks a model or effort.
+  const effortModel=current||(!model&&selected?.provider==='antigravity'?models.find(item=>item.efforts.length):undefined);
+  const levels=[...(effortModel?.efforts||[])].sort((a,b)=>effortOrder.indexOf(a)-effortOrder.indexOf(b));
+  const shownEffort=effort||(selected?.provider==='antigravity'?effortModel?.efforts[0]||'':'');
+  const effortIndex=Math.max(0,levels.indexOf(shownEffort));
+  function chooseEffort(next:string){
+    if(!effortModel)return;
+    if(!current&&next)onModel?.(effortModel.id);
+    onEffort?.(next);
+  }
   const title=selected?[provider(selected),selected.name,current?.name,effort].filter(Boolean).join(' · '):value?'Account unavailable':'Choose agent';
   const label=current?.name||(selected?provider(selected):title);
   const dismiss=(focus=true)=>{
@@ -48,7 +59,6 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,models=
       menu.style.bottom=up?innerHeight-rect.top+6+'px':'auto';
       menu.style.top=up?'auto':rect.bottom+6+'px';
       menu.style.setProperty('--available',Math.max(80,up?above:below)+'px');
-      menu.dataset.flyout=left+menu.offsetWidth+210<innerWidth?'right':left>=210?'left':'inside';
     };
     menu.showPopover();position();search.current?.focus({preventScroll:true});
     const observer=new ResizeObserver(position);
@@ -79,14 +89,14 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,models=
   },[]);
   useEffect(()=>{if(disabled)dismiss(false);},[disabled]);
   useLayoutEffect(()=>{
-    if(submenu)panel.current?.querySelector<HTMLButtonElement>('#effort-menu [aria-pressed=true]')?.focus({preventScroll:true});
+    if(submenu)panel.current?.querySelector<HTMLInputElement>('#effort-menu input')?.focus({preventScroll:true});
   },[submenu]);
   useLayoutEffect(()=>{
     if(accountsOpen)panel.current?.querySelector<HTMLButtonElement>('#agent-accounts [aria-pressed=true]')?.focus();
   },[accountsOpen]);
   function key(e:React.KeyboardEvent){
     if(!open||e.nativeEvent.isComposing)return;
-    if(e.key==='Escape'||submenu&&e.key==='ArrowLeft'){
+    if(e.key==='Escape'){
       e.preventDefault();e.stopPropagation();
       if(accountsOpen){setAccountsOpen(false);accountButton.current?.focus();}
       else if(submenu){setSubmenu(false);effortButton.current?.focus();}else dismiss();
@@ -95,8 +105,8 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,models=
       if(term&&matches.length===1)chooseModel(matches[0].id);
     }else if(e.key==='ArrowRight'&&e.target===effortButton.current){
       e.preventDefault();setSubmenu(true);
-    }else if((e.key==='ArrowDown'||e.key==='ArrowUp')){
-      const selector=accountsOpen?'#agent-accounts button':submenu?'#effort-menu button':'.picker-scroll button:not(.picker-providers button)';
+    }else if(!submenu&&(e.key==='ArrowDown'||e.key==='ArrowUp')){
+      const selector=accountsOpen?'#agent-accounts button':'.picker-scroll button:not(.picker-providers button)';
       const buttons=Array.from(panel.current!.querySelectorAll<HTMLButtonElement>(selector));
       if(!buttons.length)return;
       e.preventDefault();
@@ -111,11 +121,11 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,models=
       className="account-picker-trigger" aria-haspopup="dialog" aria-expanded={open} aria-keyshortcuts="Control+Shift+M"
       aria-controls={open?'account-picker-panel':undefined} disabled={disabled} onClick={()=>open?dismiss():setOpen(true)}>
       {selected?icon(selected):<svg {...stroke}><path d="M12 3v4M8 12v2m8-2v2M3 12H1m22 0h-2"/><rect x="3" y="7" width="18" height="13" rx="4"/></svg>}
-      <span>{label}</span>{current&&effort&&<small>{effortName(effort)}</small>}
+      <span>{label}</span>{current&&shownEffort&&<small>{effortName(shownEffort)}</small>}
       {selected&&<span className="sr-only">{selected.name}</span>}
     </button>
     {open&&<div ref={panel} popover="manual" className="account-picker-panel" id="account-picker-panel" role="dialog" aria-label="Account and model">
-      <div className="picker-scroll" onFocus={()=>setSubmenu(false)}>
+      <div className="picker-scroll" onFocus={event=>{if(event.target!==effortButton.current)setSubmenu(false);}}>
         <label className="picker-search">
           <svg {...stroke}><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
           <input ref={search} id="account-search" type="search" aria-label="Search agents and models" placeholder="Search agents and models" value={query} onChange={e=>setQuery(e.target.value)}/>
@@ -152,15 +162,29 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,models=
             <span>{item.name}</span>{model===item.id&&check}
           </button>)}
         </div>}
-        {!term&&!!current?.efforts.length&&<div className="picker-rule"><button ref={effortButton} id="provider-effort" type="button" aria-expanded={submenu} aria-controls={submenu?'effort-menu':undefined} onClick={()=>{setAccountsOpen(false);setSubmenu(!submenu);}}>
-          Effort<small>{effortName(effort)}</small><svg {...stroke}><path d="m9 6 6 6-6 6"/></svg>
+        {!term&&!!levels.length&&<div className="picker-rule"><button ref={effortButton} id="provider-effort" type="button" aria-expanded={submenu} aria-controls={submenu?'effort-menu':undefined} onClick={()=>{setAccountsOpen(false);setSubmenu(!submenu);}}>
+          Effort<small>{current?effortName(shownEffort):'Choose effort'}</small><svg {...stroke}><path d="m9 6 6 6-6 6"/></svg>
         </button></div>}
         {!term&&selected&&model&&!current&&<p className="picker-capability" role="status">Selected model unavailable. Choose a listed model.</p>}
       </div>
-      {submenu&&current&&<div id="effort-menu" role="group" aria-label="Reasoning effort">
-        {['',...current.efforts].map(id=><button key={id} type="button" data-effort={id} aria-pressed={effort===id} onClick={()=>{onEffort?.(id);dismiss();}}>
-          {effortName(id)}{effort===id&&check}
-        </button>)}
+      {submenu&&effortModel&&levels.length>0&&<div id="effort-menu" role="group" aria-label="Reasoning effort">
+        <div className="effort-heading">
+          <div><strong>{effortName(shownEffort)}</strong><span>{effortModel.name}</span></div>
+          <button type="button" aria-label="Reset effort" title="Reset effort" onClick={()=>chooseEffort('')}>
+            <svg {...stroke}><path d="M4 11a8 8 0 1 1 2 6m-2-11v5h5"/></svg>
+          </button>
+        </div>
+        <div className="effort-slider">
+          <div className="effort-track" aria-hidden="true">
+            {levels.map((level,index)=><i key={level} style={{left:(levels.length===1?0:index/(levels.length-1)*100)+'%'}}/>)}
+            <i className="effort-thumb" style={{left:(levels.length===1?0:effortIndex/(levels.length-1)*100)+'%'}}/>
+          </div>
+          <input type="range" min={0} max={Math.max(1,levels.length-1)} value={effortIndex}
+            aria-label={`Reasoning effort for ${effortModel.name}`} aria-valuetext={effortName(shownEffort)}
+            onChange={event=>chooseEffort(levels[event.currentTarget.valueAsNumber]||levels[0])}
+            onClick={()=>{if(!current||!shownEffort)chooseEffort(levels[effortIndex]);}}
+            onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();chooseEffort(levels[effortIndex]);}}}/>
+        </div>
       </div>}
     </div>}
   </div>;

@@ -62,7 +62,8 @@
           "low",
           "medium",
           "high",
-          "xhigh"
+          "xhigh",
+          "max"
         ]
       },
       "proposal": {
@@ -1348,7 +1349,7 @@
       "deliver": { "const": true },
       "policy": {"enum":["ask","auto","trusted"]},
       "model": {"type":"string","pattern":"^[\\w.-]{1,100}$"},
-      "effort": {"enum":["none","minimal","low","medium","high","xhigh"]},
+      "effort": {"enum":["none","minimal","low","medium","high","xhigh","max"]},
       "requestId": {
         "type": "string",
         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"

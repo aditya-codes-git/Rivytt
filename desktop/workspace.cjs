@@ -736,7 +736,7 @@ module.exports = function workspace(services) {
     }
     if (action === 'send') {
       if(input.model!==undefined&&(typeof input.model!=='string'||!/^[\w.-]{1,100}$/.test(input.model)))throw new Error('Invalid model selection');
-      if(input.effort!==undefined&&(typeof input.effort!=='string'||!/^(none|minimal|low|medium|high|xhigh)$/.test(input.effort)))throw new Error('Invalid effort selection');
+      if(input.effort!==undefined&&(typeof input.effort!=='string'||!/^(none|minimal|low|medium|high|xhigh|max)$/.test(input.effort)))throw new Error('Invalid effort selection');
       if (!['ask','plan','build','repair','node','vite','http','split'].includes(input.mode) || typeof input.text !== 'string' || !input.text.trim() || input.text.length > 4096
         || !/^[0-9a-f-]{36}$/.test(input.requestId)) throw new Error('Enter a request up to 4096 characters');
       const commandDigest = createHash('sha256').update(JSON.stringify([input.mode,input.text.trim(),input.profile,input.model,input.effort,input.native,...(input.correction?[input.correction]:[]),...(input.mode==='split'?[input.partner]:[])])).digest('hex');

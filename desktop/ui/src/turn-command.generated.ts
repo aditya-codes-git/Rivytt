@@ -9,7 +9,7 @@ export type WorkspaceCommand = {
   "text": string;
   "native"?: boolean;
   "model"?: string;
-  "effort"?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh";
+  "effort"?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
   "proposal"?: Record<string, unknown>;
   "partner"?: string;
   "correction"?: string;
@@ -286,7 +286,7 @@ export type WorkspaceCommand = {
   "deliver"?: true;
   "policy"?: "ask" | "auto" | "trusted";
   "model"?: string;
-  "effort"?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh";
+  "effort"?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
   "requestId": string;
   "text": string;
   "pin"?: string;

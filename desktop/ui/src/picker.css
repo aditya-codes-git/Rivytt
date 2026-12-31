@@ -39,9 +39,21 @@
 #account-picker-panel #provider-model{margin-top:0}
 #account-picker-panel #provider-effort small{margin-left:auto}
 #account-picker-panel #provider-effort svg{margin-left:0;color:var(--muted)}
-#account-picker-panel #effort-menu{position:absolute;bottom:0;left:calc(100% + 6px);width:190px;max-height:var(--available);overflow:auto;scrollbar-width:thin;padding:4px;background:var(--picker-bg);box-shadow:0 6px 22px #0004;border-radius:14px}
-#account-picker-panel[data-flyout=left] #effort-menu{left:auto;right:calc(100% + 6px)}
-#account-picker-panel[data-flyout=inside] #effort-menu{left:auto;right:0;max-width:90%}
+#account-picker-panel #effort-menu{position:absolute;inset:auto 4px 4px;z-index:1;padding:10px 12px 12px;background:var(--picker-bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 22px #0004;animation:picker-rise 160ms var(--ease)}
+.effort-heading{position:relative;display:grid;min-height:32px;place-items:center;text-align:center;padding-inline:28px}
+.effort-heading strong,.effort-heading span{display:block;overflow-wrap:anywhere}
+.effort-heading strong{font-size:14px;color:var(--ink)}
+.effort-heading span{color:var(--muted);font-size:11px}
+#account-picker-panel .effort-heading button{position:absolute;inset:0 0 auto auto;width:26px;justify-content:center;padding:4px}
+.effort-slider{position:relative;margin-top:10px;height:30px;border-radius:999px;background:var(--picker-hover);border:1px solid var(--picker-line)}
+.effort-slider:focus-within{outline:2px solid var(--focus);outline-offset:2px}
+.effort-track{position:absolute;inset:0 13px;pointer-events:none}
+.effort-track i{position:absolute;top:50%;width:5px;height:5px;border-radius:50%;background:var(--muted);opacity:.55;transform:translate(-50%,-50%);}
+.effort-track .effort-thumb{width:23px;height:23px;background:var(--ink);opacity:1;box-shadow:0 2px 4px #0003;transition:left 180ms var(--ease)}
+#account-picker-panel .effort-slider input{appearance:none;position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;cursor:pointer}
+#account-picker-panel .effort-slider input::-webkit-slider-thumb{appearance:none;width:24px;height:24px}
+@media(prefers-reduced-motion:reduce){#account-picker-panel #effort-menu,.effort-track .effort-thumb{animation:none;transition:none}}
+:root[data-effects=off] #account-picker-panel #effort-menu,:root[data-effects=off] .effort-track .effort-thumb{animation:none;transition:none}
 #account-picker-panel p{font:inherit;color:var(--muted);padding:4px 8px}
 @media(max-width:680px){.composer-toolbar .account-picker{max-width:40%}#account small{display:none}}
 @media(max-width:620px){

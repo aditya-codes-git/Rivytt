@@ -238,6 +238,14 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await wait('document.activeElement.id==="account-search"');
    await ev('document.querySelector("[aria-label=\\"Select Antigravity\\"]").click();true');
    await wait('document.querySelector("[data-model=gemini-fixture]")');
+   await wait('document.querySelector("#provider-effort")');
+   await ev('document.querySelector("#provider-effort").click();true');
+   await wait('document.activeElement.matches("#effort-menu input[type=range]")');
+   key('Right');
+   await wait('document.activeElement.getAttribute("aria-valuetext")==="High"');
+   await shot('antigravity-effort');
+   key('Escape');
+   await wait('!document.querySelector("#effort-menu")&&document.querySelector("#provider-effort").innerText.includes("High")');
    await keyTarget('#account-search');
    await wc.insertText('fixture gemini');
    key('Down');await wait('document.activeElement.dataset.model==="gemini-fixture"');
