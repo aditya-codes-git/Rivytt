@@ -13,14 +13,18 @@
 :root {
   font-family:Geist,"Segoe UI",sans-serif;
   font-weight:400;font-size:14px;line-height:1.45;
-  --canvas:#101010;--chrome:var(--canvas);--sidebar:#0d0d0d;
-  --panel:#121212;--raised:#1a1a1a;--field:#161616;--hover:#272727;
-  --line:#303030;--chrome-line:#292929;--ink:#f2f2f2;--muted:#ababab;
-  --chrome-ink:#f2f2f2;--chrome-muted:#ababab;--focus:#dfdfdf;
-  --popup:#1b1b1b;--row-active:#232323;--overlay:#0008;
-  --composer-bg:#191919;--composer-shadow:none;--code-surface:#181818;
-  --tab-accent:#dadada;--diff-added:#252525;--diff-removed:#1c1c1c;
   --code-font:'Geist Mono',Consolas,monospace;
+}
+:root:not([data-theme=light]) {
+  --canvas:#0d0e10;--chrome:var(--canvas);--sidebar:var(--canvas);
+  --panel:#141517;--raised:#202228;--field:#191b1f;--hover:#2c3038;
+  --line:#353842;--chrome-line:#292c33;--ink:#eff0f4;--muted:#a4a9b6;
+  --chrome-ink:var(--ink);--chrome-muted:var(--muted);
+  --accent:#8da7f5;--accent-ink:#11182b;--focus:#a7bcff;
+  --popup:#22252b;--row-active:#252b38;--overlay:#000a;
+  --composer-bg:#1e2025;--composer-shadow:0 12px 28px #0004,inset 0 1px #ffffff08;
+  --code-surface:#101115;--tab-accent:var(--accent);
+  --diff-added:#182b24;--diff-removed:#302024;
 }
 :root[data-theme=light] {
   --canvas:#edf0f5;--chrome:var(--canvas);--sidebar:var(--canvas);
