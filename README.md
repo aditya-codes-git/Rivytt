@@ -1,22 +1,132 @@
-# Rivytt
+<p align="center"><img src="docs/images/rivytt-mark.png" width="72" alt="Rivytt logo" /></p>
 
-Internal.19 supports [local dictation and Auto](docs/architecture-next/t15-evidence.md) plus [private Node repairs](docs/architecture-next/t2-evidence.md) and [bounded Python and Go repairs](docs/architecture-next/t2b-evidence.md). Select Auto and describe the failing behavior. [Dynamic delegation](docs/architecture-next/t3-evidence.md) can split a Node goal across two accounts when independent tests and an integration check are present. Review the proposed scope before sharing. Docker Desktop with the pinned Linux image is required for repair.
+<h1 align="center">Rivytt</h1>
 
-Rivytt is a Windows desktop workspace for scoped coding plans, isolated execution, and verified results. Its approved conversation layout combines searchable project tasks, central Chat/Changes/Checks views, and a Summary/Files/Browser inspector. A task board, back/forward navigation, local file previews and recorded work summaries keep progress inspectable. Before discussing an existing project without approved context, Rivytt offers local file suggestions or an explicit conversation without files. Source previews, recipient-bound approval, citations, revocation and stale-source rejection remain enforced. Qualified Codex discussion threads support provisional live replies, connection reuse and discovered model controls. Both Codex and Google responses can be interrupted. Build an offline browser app in an empty folder, or work on an existing project. A repository is optional. Source Control supports staging, commits, branches, push, fetch, and fast-forward pull. Cloud work uses your Google login through Antigravity or your ChatGPT login through Codex, without an API key. Antigravity works without a Codex account or executable.
+<p align="center"><strong>Your prompt. Your agents. A verified result.</strong></p>
 
-Open the Rivytt desktop shortcut, or `dist/Rivytt/Rivytt.exe`. Build with `npm.cmd run desktop:build`; install with `dist/Install-Rivytt.ps1`.
+<p align="center">A local-first Windows desktop workspace for building and repairing software<br />with ChatGPT through Codex and Google through Antigravity.</p>
 
-- [Workspace guide](docs/conversation-workspace.md)
-- [Empty-folder apps and account selection](docs/empty-folder-apps.md)
-- [Account setup](docs/accounts.md)
-- [Antigravity and Google login](docs/antigravity.md)
-- [Folder projects and Source Control](docs/folders-and-source-control.md)
-- [Verification and limitations](docs/conversation-verification.md)
-- [P01 demo and verification](docs/p01-verification.md)
-- [P02 connections, interruption and verification](docs/p02-verification.md)
-- [P03 source approval, citations and verification](docs/p03-verification.md)
-- [Workspace usability changes and verification](docs/workspace-ux-verification.md)
-- [Approved mockup implementation and verification](docs/mockup-ui-verification.md)
-- [AI orchestrator visual reference with images](docs/design/orchestrator-visual-reference.md)
-- [Project specification](ORCHESTRATOR_PROJECT_SPEC.md)
+<p align="center"><a href="#get-started">Get started</a> · <a href="docs/README.md">Documentation</a> · <a href="CONTRIBUTING.md">Contribute</a> · <a href="docs/architecture-next/agentic-execution.md">Architecture</a></p>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/workspace-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/workspace-light.png" />
+  <img src="docs/images/workspace-dark.png" alt="Rivytt desktop home with project navigation, a prompt composer, model picker, and starter prompts" />
+</picture>
+
+<p align="center"><sub>Installed Windows app, captured with disposable local fixtures.</sub></p>
+
+## Build from a goal
+
+Open a folder, choose Auto, and describe the outcome. Rivytt prepares work in a private workspace, runs checks, and shows the result in chat. Supported offline browser-app builds can verify interactions, correct a failed check, and save the result without routine approval clicks. Existing-project work follows its configured scope and verification requirements.
+
+- **Use your accounts.** Connect ChatGPT or Google through their CLI sign-in flows. Either provider can work alone. These integrations require no API key.
+- **Start from an empty folder.** Generate a bounded offline HTML, CSS, and JavaScript app, open its preview, and continue with supported follow-ups.
+- **Repair existing projects.** Use repository discovery, approved source context, private workspaces, and independent checks. Git is optional for opening a project.
+- **Inspect the result.** Read formatted replies and code, switch between unified and split diffs, copy patches, and inspect checks and activity.
+- **Control the work.** Stop responses, queue corrections where supported, inspect recovery, and use verified apply and backup/restore controls.
+- **Manage Git explicitly.** Stage, commit, create branches, fetch, push, and pull through Source Control.
+- **Choose your workspace.** Light and neutral dark themes, searchable accounts and models, local dictation, terminals, and browser previews.
+
+## Get started
+
+Rivytt is an **internal preview** (`0.11.0-internal.31`). The Windows package is unsigned. Workflow evidence is recorded in this repository. Broader compatibility and public-release qualification remain ongoing.
+
+### Requirements
+
+| Requirement | Used for |
+| --- | --- |
+| Windows | Current desktop packaging and installed-app verification |
+| Node.js 26.x and npm | Development and packaging |
+| Git | Internal isolation and integration, plus project Source Control |
+| Codex CLI or Antigravity CLI | The selected provider's subscription sign-in and model access |
+| Docker Desktop with Linux containers | Repair workflows requiring pinned execution images |
+
+Local dictation requires its separate Whisper model setup. Runtime and image requirements depend on the task. Providers control subscription entitlement, model availability, and quota.
+
+### Run from source
+
+```powershell
+npm ci
+npm run desktop
+```
+
+The desktop command builds the React interface and starts Electron. Open **Accounts** to connect a provider, then choose a project.
+
+### Build and install
+
+```powershell
+npm run desktop:build
+& .\dist\Install-Rivytt.ps1
+```
+
+The installer verifies the manifest and file hashes, creates a versioned installation, and adds shortcuts. If `dist/Rivytt` already exists, create a candidate build.
+
+```powershell
+npm run ui:build
+node desktop/build.mjs --candidate
+```
+
+The candidate command prints its output directory. Run the `Install-Rivytt.ps1` beside that candidate's `Rivytt` folder.
+
+### Try a first task
+
+Choose an empty disposable folder, select Auto, and send the following.
+
+> Build an offline expense tracker using HTML, CSS, and JavaScript. Let me add, edit, and delete expenses with an amount, category, and date. Filter by category and date range together. Show the visible total, validate amounts, and save data locally. Verify the main flows on desktop and at 390 px width, fix failures, and show me the working app.
+
+A successful supported run shows its verified result and **Open app**. Use **Changes** and **Checks** to inspect the evidence. Read the [workspace guide](docs/conversation-workspace.md) for other task modes.
+
+## How it fits together
+
+```text
+React desktop UI
+       │
+Electron desktop services
+       │
+Node Core · scheduler · SQLite journals
+       ├── Codex / ChatGPT
+       ├── Antigravity / Google
+       └── Private workspaces · tools · checks · recovery
+```
+
+Account identity, task scope, checks, and saved state determine which operations may run. The [architecture index](docs/architecture-next/README.md) links implementation plans and evidence.
+
+## Repository map
+
+| Path | Contents |
+| --- | --- |
+| `desktop/ui/src/` | React interface and styles |
+| `desktop/` | Electron shell, workspace services, provider integration, packaging |
+| `src/` | Core scheduler, planning, Git, operations, CLI, dashboard |
+| `test/` | Automated checks and disposable demo harnesses |
+| `fixtures/` | Synthetic inputs for repeatable verification |
+| `docs/` | Guides, decisions, design references, plans, evidence |
+| `m0/`, `m9/` | Historical feasibility and benchmark harnesses |
+| `ORCHESTRATOR_PROJECT_SPEC.md` | Original specification |
+
+Builds, local verification output, and dependencies are ignored by Git. The [documentation index](docs/README.md) provides current entry points and explains historical records.
+
+## Development
+
+```powershell
+npm run typecheck
+npm run ui:build
+npm test
+```
+
+Run `npm run test:host` for host changes. Some suites need Docker or Windows facilities. Live-provider benchmarks require a capped call budget and disposable fixtures. See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and component guidance.
+
+## Scope and trust
+
+- Autonomous behavior is qualified per workflow. A passing demo does not establish support for every app or repository.
+- Cloud providers receive the prompt and authorized context. Local-first operation still uses those providers for cloud model work.
+- Rivytt-created ChatGPT sign-ins use managed login directories. Provider-wide revocation, expiry, and quota still apply.
+- Antigravity uses one active Google identity per Windows user session. Some replies arrive buffered. Model controls depend on adapter capabilities.
+- File application checks the saved candidate and project state. Disclosure, destructive, and external actions can require a decision.
+
+Read [account setup](docs/accounts.md), [Google integration](docs/antigravity.md), and [verification records](docs/conversation-verification.md) before using private source or long-running tasks.
+
+## Licensing
+
+This repository has no project-wide license yet. Maintainers must select one before broad public redistribution. Bundled fonts, icons, and dependencies retain their own notices under `desktop/ui/public/` and `desktop/renderer/`.

@@ -1,5 +1,7 @@
 # Rivytt · next architecture
 
+For current setup, screenshots, and supported workflows, start with the [project README](../../README.md) and [documentation index](../README.md). The baseline and plans below are historical records. Later [agentic execution work](agentic-execution.md) and desktop delivery changes supersede earlier descriptions of routine approvals and manual application.
+
 **Say or type the outcome once. Rivytt manages the work and shows the proof.** One account is sufficient. A second worker earns its place only when a safe split improves delivery.
 
 **Start here** for the [U1–U11 delivery plan](u1-u11.md), [goal-driven architecture](target-architecture.md), [T1–T15 implementation sequence](t1-t9.md) and [interview demo](goal-demo.md). Keep the existing safety and release gates.
