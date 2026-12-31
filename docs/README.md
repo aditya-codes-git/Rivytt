@@ -6,6 +6,7 @@ Start with the guides for setup and everyday work. Phase documents record behavi
 
 - [Account setup](accounts.md)
 - [Conversation workspace](conversation-workspace.md)
+- [Project permission modes](permissions.md)
 - [Empty-folder apps and supported boundaries](empty-folder-apps.md)
 - [Folder projects and manual Source Control](folders-and-source-control.md)
 - [Antigravity and Google login](antigravity.md)

@@ -80,6 +80,17 @@ test('Full allows local confirmation, asks for external actions, and Bypass skip
  assert.equal(prompts.length,2);
 });
 
+test('a local Ask approval cannot suppress a later expanded-scope confirmation',async()=>{
+ const gate=permissions.enforcement(async()=>false);
+ assert.equal(await gate.run({mode:'ask',approved:true,input:{action:'term-open'}},
+  ()=>gate.confirm('Start an isolated terminal?','fixture')),true);
+ assert.equal(await gate.run({mode:'ask',approved:true,input:{action:'goal-submit'}},
+  ()=>gate.confirm('Download dependencies?','fixture')),false);
+ assert.equal(await gate.run({mode:'ask',approved:true,input:{action:'source-control',command:'push'}},
+  ()=>gate.confirm('Push this branch?','fixture')),false);
+ for(const op of ['fix','stage','checkpoint','install','discard'])assert.ok(permissions.mutates({action:'dev',op}));
+});
+
 test('concurrent confirmation contexts keep their own policy',async()=>{
  const gate=permissions.enforcement(async()=>false);
  const results=await Promise.all([

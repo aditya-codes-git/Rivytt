@@ -134,7 +134,7 @@ module.exports = function workspace(services) {
     }
     const mode=permissions.projectMode(conversations,row);
     return permissionContext.run({mode,input},async()=>{
-      const tracked=permissions.mutates(input)||['send','goal-submit'].includes(input.action);
+      const tracked=permissions.mutates(input)||['send','goal-submit','github','automation'].includes(input.action);
       if(tracked)permissionOperations.set(row.id,(permissionOperations.get(row.id)||0)+1);
       try{
       if(mode==='ask'&&permissions.mutates(input)){
