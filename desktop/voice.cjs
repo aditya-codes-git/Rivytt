@@ -1,9 +1,9 @@
-const {BrowserWindow,session,ipcMain,dialog,app}=require('electron');
+const {BrowserWindow,session,ipcMain,app}=require('electron');
 const {join}=require('node:path');
 const {readFile}=require('node:fs/promises');
 const {modelStore}=require('./voice-model.cjs');
 const base='rivytt-voice://local/';
-function voiceService(parent,store=modelStore(app.getPath('userData'))){
+function voiceService(parent,store=modelStore(app.getPath('userData')),showPrompt){
   let active,pending=false,generation=0;
   const isolated=session.fromPartition('rivytt-voice-memory',{cache:false});
   const runtime=app.isPackaged?join(__dirname,'whisper-runtime.js'):join(__dirname,'../node_modules/@remotion/whisper-web/main.js');
@@ -49,7 +49,7 @@ function voiceService(parent,store=modelStore(app.getPath('userData'))){
       if(input==='settings'){
         let installed;
         try{installed=!!await store.load();}catch{installed=true;}
-        const result=await dialog.showMessageBox(parent,{type:'question',
+        const result=await showPrompt({type:'question',danger:installed,
           message:installed?'Remove the local speech model?':'Install English dictation?',
           detail:'Whisper tiny.en · 77.7 MB · ggerganov/whisper.cpp on Hugging Face. Verified by SHA-256. Speech stays in memory on this computer. Remove the model here at any time.',
           buttons:[installed?'Remove model':'Download model','Cancel'],defaultId:1,cancelId:1});

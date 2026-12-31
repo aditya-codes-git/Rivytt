@@ -33,9 +33,7 @@ function keepRunning(){
     tray.on('click',showWindow);
     tray.setContextMenu(Menu.buildFromTemplate([
       {label:'Open Rivytt',click:showWindow},
-      {label:'Quit Rivytt…',click:()=>{
-        if(dialog.showMessageBoxSync({type:'question',message:'Quit Rivytt and interrupt active tools?',buttons:['Quit','Cancel'],defaultId:1,cancelId:1})===0)app.quit();
-      }}
+      {label:'Quit Rivytt…',click:()=>void requestClose()}
     ]));
   }
   window.hide();
@@ -44,9 +42,40 @@ let core,window, runtime, origin, quitting = false, switching = false;
 let selectedRepository, selectedPolicy, selectedDraft, operationBusy = 0;
 let runStore, login, activeSelection, conversations;
 let rivyttSync;
+let workspaceActive, stopWorkspace, closeRequest, quitApproved=false, testActiveWork=false;
 const selections = new Map();
 function retireChatHosts(){core?.retire();}
 const smokeFile = process.env.RIVYTT_DESKTOP_SMOKE;
+const nativeMessageBox = dialog.showMessageBox;
+const dialogPage = url => url === startPage || url === workspacePage || Boolean(origin && url === origin + '/');
+const dialogs = require('./dialogs.cjs')({
+  accepts: () => window && !window.isDestroyed() && dialogPage(window.webContents.getURL()),
+  send: prompt => {
+    if(window&&!window.isDestroyed()&&dialogPage(window.webContents.getURL()))window.webContents.send('desktop:dialog',prompt);
+  }
+});
+function showPrompt(options) {
+  // Existing smoke fixtures can answer scripted prompts without opening a native dialog.
+  if (smokeFile && dialog.showMessageBox !== nativeMessageBox) return dialog.showMessageBox(window, options);
+  return dialogs.request(options);
+}
+function needsClosePrompt() {
+  return Boolean(testActiveWork||runtime||switching||operationBusy||workspaceActive?.()||core?.active||dialogs.pending||
+    ['waiting','verifying'].includes(login?.state));
+}
+async function requestClose(){
+  if(quitting||closeRequest)return;
+  if(!needsClosePrompt()){app.quit();return;}
+  showWindow();
+  closeRequest=dialogs.request({message:'Keep Rivytt running?',
+    detail:'Work can continue in the background. Reopen Rivytt from the tray or shortcut. Quitting interrupts active tools.',
+    buttons:['Keep running in background','Stop work and quit','Cancel'],cancelId:2,danger:1,priority:true});
+  try{
+    const {response}=await closeRequest;
+    if(response===0)keepRunning();
+    else if(response===1){quitApproved=true;app.quit();}
+  }finally{closeRequest=undefined;}
+}
 const fixtureDb = process.env.RIVYTT_DESKTOP_FIXTURE_DB;
 const setupSmoke = smokeFile && process.env.RIVYTT_DESKTOP_SETUP_FIXTURE
   ? JSON.parse(readFileSync(process.env.RIVYTT_DESKTOP_SETUP_FIXTURE, 'utf8')) : undefined;
@@ -119,8 +148,9 @@ async function open(kind, path, title, embedded = false) {
       if (runtime !== child || quitting) return;
       runtime = undefined;
       origin = undefined;
-      void window.loadFile(join(__dirname, smokeFile && !workspaceSmoke ? 'welcome.html' : 'renderer/index.html'));
-      dialog.showErrorBox('Runtime stopped', 'Reopen the database or Git run from the File menu. Active workers retain their durable state.');
+      void window.loadFile(join(__dirname, smokeFile && !workspaceSmoke ? 'welcome.html' : 'renderer/index.html'))
+        .then(()=>showPrompt({message:'Runtime stopped',detail:'Reopen the database or Git run from the File menu. Active workers retain their durable state.'}))
+        .catch(()=>{});
     });
     if (!embedded) await window.loadURL(address);
     activeSelection = { kind, path };
@@ -141,7 +171,7 @@ async function choose(kind) {
     }) : await dialog.showOpenDialog(window, { title: 'Open Rivytt Git run directory', properties: ['openDirectory'] });
     if (!result.canceled) await open(kind, result.filePaths[0]);
     return !result.canceled;
-  } catch (error) { dialog.showErrorBox('Could not open run', error.message); return false; }
+  } catch (error) { await showPrompt({message:'Could not open run',detail:error.message}); return false; }
 }
 
 async function operation(message,options={}){
@@ -200,7 +230,7 @@ function registerDesktopActions() {
   handle('profiles', showProfiles);
   rivyttSync = require('./account-sync.cjs').accountSync({
     directory: app.getPath('userData'), storage: safeStorage, openBrowser: url => shell.openExternal(url), conversations,
-    confirmBackup: async (count, email) => (await dialog.showMessageBox(window, {
+    confirmBackup: async (count, email) => (await showPrompt({
       type: 'question', message: `Back up ${count} chats to Rivytt?`,
       detail: `This replaces the cloud backup for ${email || 'your signed-in account'}. Chat text can include code and other material you pasted. Project files, provider sign-ins and permissions stay local.`,
       buttons: ['Back up chats', 'Cancel'], defaultId: 1, cancelId: 1,
@@ -234,7 +264,7 @@ function registerDesktopActions() {
     onGithubChange:()=>{if(!window.isDestroyed())window.webContents.send('desktop:conversation-changed','!github-change');},
     approveGoal:async (brief,detail,canRemember=true)=>{
       const buttons=canRemember?['Allow once','Save discussion preset · 5 requests or 1 hour','Cancel']:['Allow once','Cancel'];
-      const result=await dialog.showMessageBox(window,{type:'question',message:brief,detail,buttons,defaultId:buttons.length-1,cancelId:buttons.length-1});
+      const result=await showPrompt({type:'question',message:brief,detail,buttons,defaultId:buttons.length-1,cancelId:buttons.length-1});
       return result.response===0?'once':canRemember&&result.response===1?'remember':'cancel';
     },
     retireContext:id=>core.retire(id),
@@ -252,8 +282,8 @@ function registerDesktopActions() {
       const result = await dialog.showOpenDialog(window, { title: kind==='git'?'Open a Git repository':'Open a local folder', properties: ['openDirectory'] });
       return result.canceled ? null : result.filePaths[0];
     },
-    confirm: async (message, detail) => (await dialog.showMessageBox(window, { type: 'question', message, detail,
-      buttons: ['Confirm', 'Cancel'], defaultId: 1, cancelId: 1 })).response === 0,
+    confirm: async (message, detail, {label='Confirm',danger=false}={}) => (await showPrompt({ type: 'question', message, detail,
+      buttons: [label, 'Cancel'], danger, defaultId: 1, cancelId: 1 })).response === 0,
     request: async (path, payload) => {
       if (!origin || !/^\/api\/(?:session|runs(?:\/[a-zA-Z0-9_?=/-]+)?)$/.test(path)) throw new Error('Invalid local runtime request');
       const address = origin;
@@ -265,9 +295,10 @@ function registerDesktopActions() {
         ...(payload !== undefined && { body: JSON.stringify(payload) }) });
       const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Local runtime request failed'); return result;
     } });
-  app.once('before-quit',workspace.closeGithub);
+  stopWorkspace=workspace.closeGithub;
+  workspaceActive=workspace.hasActiveWork;
   let voice;
-  withInput('voice',input=>(voice??=require('./voice.cjs').voiceService(window)).command(input));
+  withInput('voice',input=>(voice??=require('./voice.cjs').voiceService(window,undefined,showPrompt)).command(input));
   withInput('workspace', input => {
     if(input?.action==='attention-summary'){
       if(input.version!==1||![input.needs,input.working].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=200))throw Error('Invalid board summary');
@@ -304,7 +335,7 @@ function registerDesktopActions() {
   });
   withInput('forget-profile', async input => {
     if (!profiles[input.id]) throw new Error('Choose an existing account');
-    const answer = await dialog.showMessageBox(window, { type: 'question', message: 'Remove this account from Rivytt?',
+    const answer = await showPrompt({ type: 'question', message: 'Remove this account from Rivytt?', danger:true,
       detail: 'This removes its saved selection. Existing run policies and provider sign-ins remain available.',
       buttons: ['Remove account', 'Keep account'], defaultId: 1, cancelId: 1 });
     if (answer.response === 0) { delete profiles[input.id]; saveProfiles(); }
@@ -377,7 +408,7 @@ function registerDesktopActions() {
     const path = chosen.filePaths[0];
     const verified = await operation({ action: 'verify-backup', path });
     if(verified.kind==='scheduler'){
-      const choice=await dialog.showMessageBox(window,{type:'question',message:'Where should this scheduler backup be restored?',
+      const choice=await showPrompt({type:'question',message:'Where should this scheduler backup be restored?',
         detail:'Only completed, passing schedules may be restored separately. Active work and Git publication stay bound to the original location.',
         buttons:['Choose a new folder','Original location','Cancel'],defaultId:2,cancelId:2});
       if(choice.response===2)return null;
@@ -391,7 +422,7 @@ function registerDesktopActions() {
       }
     }
     if (existsSync(verified.original)) throw new Error('The original run still exists. Restore only replaces missing state; no files were changed.');
-    const approval = await dialog.showMessageBox(window, { type: 'question', message: 'Restore this verified backup?',
+    const approval = await showPrompt({ type: 'question', message: 'Restore this verified backup?',
       detail: verified.files + ' files will return to ' + verified.original + '. Git publication will require fresh approval.',
       buttons: ['Restore backup', 'Cancel'], defaultId: 1, cancelId: 1 });
     if (approval.response !== 0) return null;
@@ -419,7 +450,7 @@ function registerDesktopActions() {
     const result = await dialog.showOpenDialog(window, { title: 'Select a signed-in Codex home directory', properties: ['openDirectory'],
       defaultPath: process.env.CODEX_HOME || join(app.getPath('home'), '.codex') });
     if (result.canceled) return null;
-    const choice = await dialog.showMessageBox(window, { type: 'question', title: 'Codex credential storage',
+    const choice = await showPrompt({ type: 'question', title: 'Codex credential storage',
       message: 'Which credential store does this signed-in profile use?', buttons: ['File', 'Automatic / OS credential store', 'Cancel'], cancelId: 2 });
     if (choice.response === 2) return null;
     const verified = await operation({ action: 'profile', home: result.filePaths[0], credentials: choice.response === 0 ? 'file' : 'auto' });
@@ -442,7 +473,7 @@ function registerDesktopActions() {
   });
   handle('submit-draft', async () => {
     if (!selectedDraft) throw new Error('Create and review a valid draft first');
-    const confirmation = await dialog.showMessageBox(window, { type: 'question', title: 'Create isolated run',
+    const confirmation = await showPrompt({ type: 'question', title: 'Create isolated run',
       message: 'Approve this draft and create its private Git run?', detail: 'Creation runs the approved baseline checks in a private copy. Choose Start work afterward to execute the plan.',
       buttons: ['Create run', 'Cancel'], cancelId: 1, defaultId: 1 });
     if (confirmation.response !== 0) return null;
@@ -464,7 +495,7 @@ function registerDesktopActions() {
       filters: [{ name: 'SQLite database', extensions: ['sqlite'] }] });
     if (result.canceled) return null;
     if (existsSync(result.filePath)) throw new Error('Choose a new database path');
-    const confirmation = await dialog.showMessageBox(window, { type: 'question', title: 'Approve scheduler plan',
+    const confirmation = await showPrompt({ type: 'question', title: 'Approve scheduler plan',
       message: 'Create a run with ' + input.plan.tasks.length + ' tasks using the selected policy?',
       detail: 'Review the exact tasks, checks, profile assignments and trusted commands before continuing.',
       buttons: ['Create run', 'Cancel'], cancelId: 1, defaultId: 1 });
@@ -524,7 +555,7 @@ async function start() {
     autoHideMenuBar: true,
     backgroundColor: darkWindowColor, show: !smokeFile, webPreferences: {
       nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, webviewTag: false,
-      backgroundThrottling: !smokeFile,
+      backgroundThrottling: !smokeFile, disableDialogs: true,
       offscreen: workspaceSmoke,
       preload: join(__dirname, 'preload.cjs'),
     } });
@@ -542,7 +573,14 @@ async function start() {
     return clipboard.writeText(text);
   });
   window.webContents.on('did-finish-load', () => diagnostics.lifecycle('renderer-ready'));
-  window.webContents.on('render-process-gone', () => diagnostics.lifecycle('renderer-gone'));
+  const dialogCaller = event => event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame &&
+    dialogPage(event.senderFrame?.url);
+  ipcMain.on('desktop:dialog-ready', event => { if(dialogCaller(event))dialogs.publish(); });
+  ipcMain.on('desktop:dialog-answer', (event, answer) => { if(dialogCaller(event))dialogs.respond(answer); });
+  window.webContents.on('did-start-navigation', (details, _url, isInPlace, isMainFrame) => {
+    if((details.isMainFrame??isMainFrame)&&!(details.isSameDocument??isInPlace))dialogs.cancel();
+  });
+  window.webContents.on('render-process-gone', () => { dialogs.cancel(); diagnostics.lifecycle('renderer-gone'); });
   window.on('unresponsive', () => diagnostics.lifecycle('renderer-unresponsive'));
   window.webContents.setWindowOpenHandler(({url}) => {
     if (window.webContents.getURL() === workspacePage && /^https?:\/\//i.test(url)) {
@@ -562,13 +600,13 @@ async function start() {
         try{
           const summary={...diagnostics.summary(),rivytt:app.getVersion(),electron:process.versions.electron,platform:process.platform,arch:process.arch};
           writeFileSync(result.filePath,JSON.stringify(summary,null,2),{flag:'wx',mode:0o600});
-        }catch{dialog.showErrorBox('Export unavailable','Choose a new filename in a writable folder. Existing files are preserved.');}
+        }catch{await showPrompt({message:'Export unavailable',detail:'Choose a new filename in a writable folder. Existing files are preserved.'});}
       }},
       { label: 'Show local diagnostics', click: () => shell.showItemInFolder(join(app.getPath('userData'), 'desktop-lifecycle.jsonl')) },
       { label: 'Open scheduler database…', accelerator: 'CmdOrCtrl+O', click: () => void choose('db') },
       { label: 'Open Git run…', accelerator: 'CmdOrCtrl+Shift+O', click: () => void choose('state') },
       { type: 'separator' },
-      { label: 'Quit Rivytt', accelerator: 'CmdOrCtrl+Q', click: () => app.quit() },
+      { label: 'Quit Rivytt', accelerator: 'CmdOrCtrl+Q', click: () => void requestClose() },
     ] },
     { role: 'editMenu' },
     { label: 'View', submenu: [{ role: 'reload' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }] },
@@ -576,13 +614,11 @@ async function start() {
   window.setMenuBarVisibility(false);
   window.on('show',()=>{tray?.destroy();tray=undefined;});
   window.on('close',event=>{
-    if(quitting||smokeFile||(!operationBusy&&!runtime))return;
-    const index=dialog.showMessageBoxSync(window,{type:'question',message:'Keep Rivytt running?',
-      detail:'Keep work running in the background and reopen from the Rivytt shortcut. Quitting interrupts active tools. Uncertain operations need inspection.',
-      buttons:['Keep running','Quit Rivytt','Cancel'],defaultId:0,cancelId:2});
-    if(index!==1){event.preventDefault();if(index===0)keepRunning();}
+    if(quitting||quitApproved||smokeFile&&!testActiveWork||!needsClosePrompt())return;
+    event.preventDefault();
+    void requestClose();
   });
-  window.on('closed', () => app.quit());
+  window.on('closed', () => { dialogs.cancel(); app.quit(); });
   await window.loadFile(join(__dirname, smokeFile && !workspaceSmoke ? 'welcome.html' : 'renderer/index.html'));
   if(smokeFile&&workspaceSmoke&&setupSmoke?.ux){await require('./ux-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app,dialog});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.repairDemo){await require('./repair-smoke.cjs')({window,smokeFile,app,dialog,kind:setupSmoke.kind,id:setupSmoke.id});return;}
@@ -600,7 +636,8 @@ async function start() {
   if(smokeFile&&workspaceSmoke&&setupSmoke?.chatReview){await require('./chat-review-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,conversations});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.u2){await require('./u2-smoke.cjs')({window,app,smokeFile,setupSmoke,conversations});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.u1){await require('./u1-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,conversations});return;}
-  if(smokeFile&&workspaceSmoke&&setupSmoke?.t8){await require('./t8-smoke.cjs')({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversations});return;}
+  if(smokeFile&&workspaceSmoke&&setupSmoke?.t8){await require('./t8-smoke.cjs')({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversations,
+    testClose:()=>{testActiveWork=true;window.close();}, reopen:showWindow});return;}
   if(githubFixture){await require('./t7-fixture.cjs').demo({window,dialog,app,smokeFile,setupSmoke,conversations,fixture:githubFixture});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.p03){await require('./p03-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.p02){await require('./p02-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app,chatHosts:core.hosts});return;}
@@ -753,9 +790,16 @@ function stopLogin() {
 
 app.on('before-quit', event => {
   if (quitting) return;
+  if(!quitApproved&&!smokeFile&&window&&!window.isDestroyed()&&needsClosePrompt()){
+    event.preventDefault();
+    void requestClose();
+    return;
+  }
   diagnostics.lifecycle('shell-quit');
   event.preventDefault();
   quitting = true;
+  dialogs.cancel();
+  stopWorkspace?.();
   tray?.destroy();tray=undefined;
   core?.close();
   stopLogin();

@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync, existsSync, readd
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 const folder = 'desktop/ui/public'; mkdirSync(folder, { recursive: true });
+for (const name of ['in-app-dialog.js', 'in-app-dialog.css']) copyFileSync(join('src/dashboard/public', name), join(folder, name));
 copyFileSync('node_modules/@fontsource-variable/urbanist/files/urbanist-latin-wght-normal.woff2', folder + '/urbanist.woff2');
 copyFileSync('node_modules/@fontsource-variable/urbanist/LICENSE', folder + '/Urbanist-OFL.txt');
 copyFileSync('docs/design/assets/rivytt-glass-mark-concept.png', folder + '/rivytt-glass.png');

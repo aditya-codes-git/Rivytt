@@ -119,7 +119,7 @@ async function previewApp(BrowserWindow,bundle,probe=false,attach,log=()=>{},api
     });
     contents.on('render-process-gone',()=>{if(!preview.isDestroyed())preview.destroy();});
     if(!probe&&attach)contents.on('context-menu',(_event,{x,y})=>{
-      const {Menu,dialog}=require('electron'),opened=generation;
+      const {Menu}=require('electron'),opened=generation;
       Menu.buildFromTemplate([{label:'Attach element to this task locally',click:async()=>{
         try{
           if(!access.allowed(contents.getURL()))throw Error('Preview expired.');
@@ -131,7 +131,7 @@ async function previewApp(BrowserWindow,bundle,probe=false,attach,log=()=>{},api
             '(()=>{const el=document.elementFromPoint('+x+','+y+')?.closest("button,input,a,select,[role=button]");return el?{tag:el.localName,index:[...document.querySelectorAll(el.localName)].indexOf(el)}:null})()'}]);
           if(generation!==captured||!access.allowed(contents.getURL()))return;
           attached=true;attach(png,target);preview.setTitle('Attached locally · Open Browser in Rivytt');
-        }catch{if(!preview.isDestroyed())void dialog.showMessageBox(preview,{message:'Could not capture this element. Select a smaller visible element.'});}
+        }catch{if(!preview.isDestroyed())preview.setTitle('Could not attach element · Select a smaller visible element');}
       }}]).popup({window:preview});
     });
     contents.on('will-prevent-unload',event=>event.preventDefault());

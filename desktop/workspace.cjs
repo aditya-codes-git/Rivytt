@@ -134,7 +134,8 @@ module.exports = function workspace(services) {
       const name=chat?.title||project?.path;
       const detail=(name?name+'\n\n':'')+
         `${rows.length} ${rows.length===1?'chat':'chats'} will be deleted from this device. Project files, saved runs and cloud backups are kept.`;
-      if(!await confirmPermission(message,detail))return null;
+      const label=chat?'Delete chat':project?'Delete project':'Delete all chats';
+      if(!await confirmPermission(message,detail,{label,danger:true}))return null;
       check();
       const deleted=conversations.remove(rows,project?.path);
       for(const id of deleted){
@@ -1178,5 +1179,7 @@ module.exports = function workspace(services) {
     for(const row of conversations.rows)if(row.delivery?.state==='running')delivery.enqueue(row);
   };
   handle.closeGithub=watcher.close;
+  handle.hasActiveWork=()=>Boolean(busy.size||preparing.size||projectBusy.size||checks.size||turns.size||
+    decisions.size||conversations.rows.some(row=>row.delivery?.state==='running'));
   return handle;
 };

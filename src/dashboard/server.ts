@@ -21,7 +21,8 @@ const loopback = '127.0.0.1';
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const taskPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const files = new Map([['/', ['index.html', 'text/html']], ['/app.js', ['app.js', 'text/javascript']],
-  ['/theme.css', ['theme.css', 'text/css']]]);
+  ['/theme.css', ['theme.css', 'text/css']], ['/in-app-dialog.css', ['in-app-dialog.css', 'text/css']],
+  ['/in-app-dialog.js', ['in-app-dialog.js', 'text/javascript']]]);
 const cli = fileURLToPath(new URL('../cli.ts', import.meta.url));
 const send = (res: ServerResponse, value: unknown, status = 200) => {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });

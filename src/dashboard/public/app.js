@@ -456,11 +456,11 @@ function openRun(id) {
 
 async function control(action, data) {
   if (controlBusy) return;
-  if (action === 'cancel' && !window.confirm('Cancel this run and fence unfinished work?')) return;
   const expected = generation;
   controlBusy = true;
   render();
   try {
+    if (action === 'cancel' && (!await window.rivyttConfirm('Cancel this run and fence unfinished work?') || expected !== generation)) return;
     const result = await mutate('/control/' + action, data);
     const messages = { start: 'Run requested.', pause: 'New tasks paused.', resume: 'Resume requested.',
       cancel: 'Cancellation requested.', approve: 'Publication approval recorded.', reject: 'Publication rejected.' };

@@ -45,6 +45,11 @@ ipcRenderer.on('desktop:conversation-changed', (_event, id) => {
 });
 
 contextBridge.exposeInMainWorld('rivyttDesktop', {
+  onDialog: callback => {
+    ipcRenderer.on('desktop:dialog', (_event, prompt) => callback(prompt));
+    ipcRenderer.send('desktop:dialog-ready');
+  },
+  answerDialog: answer => ipcRenderer.send('desktop:dialog-answer', answer),
   reportError: input => ipcRenderer.send('desktop:renderer-error', input),
   onConversationChanged: callback => {
     if (typeof callback !== 'function') throw new TypeError('Expected a conversation change callback');
