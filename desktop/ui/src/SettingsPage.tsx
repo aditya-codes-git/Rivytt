@@ -6,7 +6,7 @@ import './settings-page.css';
 
 type Setter = (value:boolean)=>void;
 export type SettingsPageProps = React.ComponentProps<typeof Accounts> & {
-  initial:'settings'|'accounts';
+  initial:'settings'|'accounts'|'sync';
   theme:'dark'|'light';
   setTheme:(theme:'dark'|'light')=>void;
   effects:boolean; setEffects:Setter;
@@ -107,7 +107,7 @@ const shortcuts=[
 export function SettingsPage(props:SettingsPageProps){
   const {initial,projectId,goalRefresh,onClose,job,working}=props;
   const dialog=useRef<HTMLDialogElement>(null), content=useRef<HTMLDivElement>(null);
-  const [section,setSection]=useState<Section>(initial==='accounts'?'Agents':'General');
+  const [section,setSection]=useState<Section>(initial==='accounts'?'Agents':initial==='sync'?'Account & Sync':'General');
   const [search,setSearch]=useState('');
   const [readiness,setReadiness]=useState<Awaited<ReturnType<Desktop['readiness']>>>();
   const terms=search.toLowerCase().trim().split(/\s+/);

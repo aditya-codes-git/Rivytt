@@ -119,7 +119,7 @@ function App() {
     overlayInspector.addEventListener('change',closeOverlay);
     return ()=>{compactNavigation.removeEventListener('change',update);overlayInspector.removeEventListener('change',closeOverlay);};
   },[]);
-  const [modal,setModal] = useState<'accounts'|'settings'|'history'|'automations'|null>(null), [query,setQuery] = useState(''), [packet,setPacket] = useState<Packet|null>(null), [gate,setGate] = useState<unknown>();
+  const [modal,setModal] = useState<'accounts'|'settings'|'sync'|'history'|'automations'|null>(null), [query,setQuery] = useState(''), [packet,setPacket] = useState<Packet|null>(null), [gate,setGate] = useState<unknown>();
   const [messageCount,setMessageCount] = useState(100), [activity,setActivity] = useState(false), [effects,setEffects] = useState(localStorage.getItem('rivytt-effects') !== 'off');
   const [theme,setTheme] = useState<'dark'|'light'>(localStorage.getItem('rivytt-theme')==='light'?'light':'dark');
   const [formatted,setFormatted]=useState(localStorage.getItem('rivytt-formatted')!=='off');
@@ -733,7 +733,16 @@ function App() {
   function openSource(){setSidebarView('source');setSidebarCollapsed(false);setNavigationOpen(false);if(compact)setInspector(false);}
   function openSearch(){setPalette(true);setNavigationOpen(false);}
   function createTask(){if(localTask)void newTask(conversation.id);else openHome();}
-  const selectedProfile=profiles.find(p=>p.id===profile);
+  const [rivyttEmail,setRivyttEmail]=useState('');
+  useEffect(()=>{
+    let current=true;
+    const refresh=()=>void api.accountSync('status').then(status=>{
+      if(current)setRivyttEmail(status.signedIn?status.email||'':'');
+    },()=>{});
+    refresh();
+    const timer=modal==='sync'||modal==='settings'?setInterval(refresh,1000):undefined;
+    return()=>{current=false;clearInterval(timer);};
+  },[modal]);
   return <div className="app" data-home={!conversation&&centerView==='Chat'} data-composer-centered={centeredComposer} data-view={centerView} data-navigation-open={compact&&navigationOpen} style={{'--saved-nav-width':navigationWidth+'px','--saved-detail-width':detailsWidth+'px'} as React.CSSProperties} data-resizing={resizing} data-wide={wide} data-inspector={inspector} data-rail={compact?!navigationOpen:sidebarCollapsed} data-sidebar-collapsed={sidebarCollapsed} data-sidebar-view={sidebarView}>
     <a className="skip" href="#composer">Skip to message</a>
     <header className="topbar"><div className="top-actions"><Button className="icon-only" icon="panel" aria-label={(compact?navigationOpen:!sidebarCollapsed)?'Collapse sidebar':'Expand sidebar'} aria-expanded={compact?navigationOpen:!sidebarCollapsed} aria-controls="project-sidebar" onClick={toggleNavigation}/><Button className="icon-only" icon="back" aria-label="Previous task" disabled={working||history.current.at<=0} onClick={()=>void moveHistory(-1)}/><Button className="icon-only" icon="forward" aria-label="Next task" disabled={working||history.current.at>=history.current.ids.length-1} onClick={()=>void moveHistory(1)}/></div>
@@ -776,8 +785,8 @@ function App() {
         onNew={createTask} onProject={()=>setProjectPicker('browse')}
         items={boardItems} current={conversation?.id} disabled={working} onOpen={id=>void job('Opening task…',()=>load(id))}/>}
       <div className="rail-footer">
-        <button className="profile-avatar" aria-label="Accounts" title={selectedProfile?.name||'Accounts'} onClick={()=>setModal('accounts')}>
-          {selectedProfile?selectedProfile.name.trim().slice(0,1).toUpperCase():<Icon name="agent" size={14}/>}
+        <button className="profile-avatar" aria-label="Rivytt account and sync" title={rivyttEmail||'Sign in to Rivytt'} onClick={()=>setModal('sync')}>
+          {rivyttEmail?Array.from(rivyttEmail.trim())[0]?.toUpperCase():<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg>}
         </button>
         <Button className="icon-only" icon="history" onClick={()=>setModal('history')} aria-label="Existing runs"/>
         <Button className="icon-only" icon="gear" onClick={()=>setModal('settings')} aria-label="Settings"/>
@@ -1103,7 +1112,7 @@ function App() {
         {!conversation&&<Button icon="chat" disabled={working} onClick={()=>void newTask(undefined,'standalone',projectPicker==='send')}>{projectPicker==='send'?'Send as standalone chat':'Start standalone chat'}</Button>}
       </div>
     </Modal>}
-    {(modal==='accounts'||modal==='settings')&&<SettingsPage initial={modal} profiles={profiles} setProfiles={setProfiles}
+    {(modal==='accounts'||modal==='settings'||modal==='sync')&&<SettingsPage initial={modal} profiles={profiles} setProfiles={setProfiles}
       job={job} working={working} theme={theme} setTheme={setTheme} effects={effects} setEffects={setEffects}
       formatted={formatted} setFormatted={setFormatted} connected={connected}
       setConnected={value=>{setConnected(value);localStorage.setItem('rivytt-connected',value?'on':'off');setModel('');setEffort('');}}
