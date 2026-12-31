@@ -45,6 +45,8 @@ test('project settings persist, propagate, require elevated consent and reject a
  assert.equal(f.other.permissionPolicy.mode,'full');
  const restored=new Conversations(f.conversations.file);
  assert.equal(permissions.projectMode(restored,restored.get(f.row.id)),'full');
+ const newTask=f.conversations.create(f.row.project);
+ assert.equal((await f.command('get',{id:newTask.id})).permissionMode,'full');
  f.other.delivery={state:'running'};
  await assert.rejects(f.command('permissions-set',{mode:'bypass'}),/Stop active/);
  assert.equal(f.row.permissionPolicy.mode,'full');

@@ -85,6 +85,7 @@ function App() {
   const [pinVersion,refreshPin]=useState(0);
   const policy='auto' as const;
   const [homePermission,setHomePermission]=useState<PermissionMode>('auto');
+  const homePermissionChosen=useRef(false);
   const steering=useRef(false);
   const canSteer=conversation?.busy&&conversation.turn?.status==='waiting'&&conversation.turn.steerable;
   const autoPin=auto?(conversation?localStorage.getItem('rivytt-account:'+conversation.id)||'':profile):'';
@@ -374,9 +375,10 @@ function App() {
     const draft=!conversation||conversation.standalone&&kind!=='standalone'?text:'';
     await job('Opening task…',async()=>{const result=await call<{conversation:Conversation;repository:Repository|null}|null>('new',{from,kind});if(!result)return;
     if(conversation&&selected.current===conversation.id)rememberView(conversation.id);
-    if(!conversation){
+    if(!conversation&&(homePermissionChosen.current||result.conversation.permissionMode==='auto')){
       result.conversation=await call<Conversation>('permissions-set',{version:1,id:result.conversation.id,mode:homePermission});
     }
+    if(!conversation){homePermissionChosen.current=false;setHomePermission('auto');}
     const id=result.conversation.id;
     const version=++taskLoad.current;
     selected.current=id;
@@ -886,7 +888,7 @@ function App() {
           {conversation?.leadResume&&!conversation.hasRun&&!working&&<button type="button" className="mode-hint" disabled={!!text&&text!==conversation.leadResume.goal} onClick={()=>{if(conversation.leadResume!.auto){setAutoTask(conversation.id);localStorage.setItem('rivytt-auto:'+conversation.id,'on');}else setMode('split');setText(conversation.leadResume!.goal);document.getElementById('composer')?.focus()}}>{conversation.leadResume.auto?(conversation.plan?'Revise goal':'Resume goal'):'Resume split'} · {conversation.leadResume.verified}/{conversation.leadResume.total} verified</button>}
           {!auto&&hint&&hint.id!==mode&&!working&&<button className="mode-hint" type="button" onClick={()=>chooseMode(hint.id)}>Try {hint.name}</button>}
           {mode==='split'&&<div className="small"><label>Second worker <select value={partner} disabled={working} onChange={event=>setPartner(event.target.value)}><option value="">Same account · serial</option>{profiles.filter(p=>p.id!==profile).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label> One change per line. Use “After 1:” for a dependency.</div>}
-          {auto&&<span className="sr-only" id="policy-help">Ask confirms each goal. Approve for me handles routine steps. Trusted remembers exact approved sources for five uses or one hour.</span>}
+          {auto&&<span className="sr-only" id="policy-help">Project permissions control approvals. Full access allows local work. Ask confirms changes. Approve for me uses scoped approvals. Bypass skips action confirmations.</span>}
           {canSteer&&conversation?.leadResume?.auto&&<details className="worker-controls">
             <summary>Manage workers</summary>
             <div className="worker-controls-list">
@@ -927,7 +929,7 @@ function App() {
                 if(profile!==id){setCapabilities(null);setModel('');setEffort('');setProfile(id);}
               }}/>
             <PermissionPicker value={conversation?.permissionMode||homePermission} disabled={working} onChange={next=>{
-              if(!conversation){setHomePermission(next);return;}
+              if(!conversation){homePermissionChosen.current=true;setHomePermission(next);return;}
               const id=conversation.id;
               void job('Updating permissions…',async()=>{
                 const value=await call<Conversation>('permissions-set',{version:1,id,mode:next});
