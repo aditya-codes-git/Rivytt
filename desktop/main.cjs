@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, nativeImage, Menu, clipboard, dialog, session, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Tray, nativeImage, Menu, clipboard, dialog, session, ipcMain, shell, safeStorage } = require('electron');
 const { spawn, spawnSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const RunStore = require('./store.cjs');
@@ -42,6 +42,7 @@ function keepRunning(){
 let core,window, runtime, origin, quitting = false, switching = false;
 let selectedRepository, selectedPolicy, selectedDraft, operationBusy = 0;
 let runStore, login, activeSelection, conversations;
+let rivyttSync;
 const selections = new Map();
 function retireChatHosts(){core?.retire();}
 const smokeFile = process.env.RIVYTT_DESKTOP_SMOKE;
@@ -58,7 +59,13 @@ const node = app.isPackaged ? join(root, 'runtime', 'node.exe') : process.env.RI
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => { if (window) { if (window.isMinimized()) window.restore(); window.show(); window.focus(); } });
+  if (app.isPackaged && !smokeFile) app.setAsDefaultProtocolClient('rivytt');
+  app.on('second-instance', (_event, argv) => {
+    if (window) { if (window.isMinimized()) window.restore(); window.show(); window.focus(); }
+    const redirect = argv.find(value => value.startsWith('rivytt://'));
+    if (redirect) void rivyttSync?.receive(redirect);
+  });
+  app.on('open-url', (event, url) => { event.preventDefault(); void rivyttSync?.receive(url); });
   app.whenReady().then(start).catch(error => { dialog.showErrorBox('Rivytt could not start', error.message); app.quit(); });
 }
 
@@ -190,6 +197,19 @@ function registerDesktopActions() {
     return selectedRepository;
   });
   handle('profiles', showProfiles);
+  rivyttSync = require('./account-sync.cjs').accountSync({
+    directory: app.getPath('userData'), storage: safeStorage, openBrowser: url => shell.openExternal(url), conversations,
+    confirmBackup: async (count, email) => (await dialog.showMessageBox(window, {
+      type: 'question', message: `Back up ${count} chats to Rivytt?`,
+      detail: `This replaces the cloud backup for ${email || 'your signed-in account'}. Chat text can include code and other material you pasted. Project files, provider sign-ins and permissions stay local.`,
+      buttons: ['Back up chats', 'Cancel'], defaultId: 1, cancelId: 1,
+    })).response === 0,
+    onRestore: () => window?.webContents.send('desktop:conversation-changed', '!chat-restore'),
+  });
+  withInput('account-sync', action => {
+    if (!['status','sign-in','cancel','sign-out','backup','restore'].includes(action)) throw new Error('Unknown Rivytt account action.');
+    return rivyttSync.command(action);
+  });
   handle('connect-antigravity',async()=>rememberProfile(await operation({action:'antigravity-account'})));
   handle('begin-google-login',async()=>{
     if(['waiting','verifying'].includes(login?.state))throw new Error('Finish or cancel the current sign-in');

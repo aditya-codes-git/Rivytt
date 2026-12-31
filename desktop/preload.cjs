@@ -67,6 +67,7 @@ contextBridge.exposeInMainWorld('rivyttDesktop', {
   },
   windowTheme: theme => ipcRenderer.invoke('desktop:window-theme', theme),
   workspace: input => ipcRenderer.invoke('desktop:workspace', input),
+  accountSync: action => ipcRenderer.invoke('desktop:account-sync', action),
   voice: action => ipcRenderer.invoke('desktop:voice', action),
   advanced: () => ipcRenderer.invoke('desktop:advanced'),
   home: () => ipcRenderer.invoke('desktop:home'),

@@ -335,7 +335,7 @@ function App() {
     const unsubscribe=api.onConversationChanged?.(id=>{
       if(id==='!core-paused')setNotice('Recovery paused after repeated Core exits. Restart Rivytt.');
       else if(id==='!core-restarting')setNotice('Core reconnecting. Inspect Recovery in Checks before retrying.');
-      else if(id==='!github-change')refreshAttention();
+      else if(id==='!github-change'||id==='!chat-restore')refreshAttention();
       else if(!id.startsWith('!')){watcher.changed(id);refreshAttention();}
     });
     return()=>{clearTimeout(listTimer);watcher.stop();unsubscribe?.();};

@@ -39,6 +39,28 @@ module.exports = class Conversations {
     try{this.save();}catch(error){this.rows.shift();throw error;}
     return row;
   }
+  restoreChats(chats, account) {
+    const { chatSnapshot } = require('./account-sync.cjs');
+    const fingerprint = row => createHash('sha256').update(JSON.stringify([row.title, row.messages])).digest('hex');
+    const current = new Map(chatSnapshot(this.rows).map(row => [row.id, fingerprint(row)]));
+    const restored = new Set(this.rows.map(row => row.syncOrigin).filter(Boolean));
+    const copies = [];
+    for (const chat of chats) {
+      const hash = fingerprint(chat);
+      const origin = `${account}:${chat.id}:${hash}`;
+      if (restored.has(origin) || current.get(chat.id) === hash) continue;
+      restored.add(origin);
+      copies.push({ id: randomUUID(), project: '', name: 'Standalone', title: chat.title, standalone: true,
+        updatedAt: Date.now(), syncOrigin: origin, revision: 0,
+        selection: { readPaths: [], writePaths: [], newPaths: [], checks: [] },
+        messages: chat.messages.map(({ role, text, at }) => ({ id: randomUUID(), role, text, at, kind: 'text' })) });
+    }
+    if (this.rows.length + copies.length > 200) throw new Error('Restoring this backup would exceed the local conversation limit.');
+    if (!copies.length) return 0;
+    this.rows.unshift(...copies);
+    try { this.save(); } catch (error) { this.rows.splice(0, copies.length); throw error; }
+    return copies.length;
+  }
   get(id) { const row = this.rows.find(row => row.id === id); if (!row) throw new Error('Conversation not found'); return row; }
   message(row, role, text, kind = 'text', requestId) {
     if (row.messages.length >= 1000) throw new Error('Start a new conversation to continue this project');
@@ -46,7 +68,7 @@ module.exports = class Conversations {
     row.messages.push(message); row.updatedAt = Date.now(); this.save(); return message;
   }
   public(row) {
-    const { project, draft, run, pendingSubmission, folderRun, providerBinding,contextGrant,executionGrant,leadCheckpoint,routeHistory,routeSamples,teamSamples,graphNames,privateCopy,githubWatch, ...view } = row;
+    const { project, draft, run, pendingSubmission, folderRun, providerBinding,contextGrant,executionGrant,leadCheckpoint,routeHistory,routeSamples,teamSamples,graphNames,privateCopy,githubWatch,syncOrigin, ...view } = row;
     const messages=row.messages.map(({contextReceipt,recipientId,recipientGeneration,contextKey,commandDigest,...message})=>({...message,...(contextReceipt?{sources:contextReceipt.ranges.map(({id,path,startLine,endLine})=>({id,path,startLine,endLine}))}:{})}));
     return { ...view,...(githubWatch&&{githubWatch:{enabled:githubWatch.enabled,owner:githubWatch.owner,goal:githubWatch.goal,criterion:githubWatch.criterion,latest:githubWatch.latest,reason:githubWatch.reason}}),...(leadCheckpoint&&{leadResume:{auto:leadCheckpoint.auto,...(leadCheckpoint.auto&&{tasks:leadCheckpoint.parts.map((part,i)=>({
       path:part.path,check:part.check,after:part.after.map(j=>leadCheckpoint.parts[j].path),

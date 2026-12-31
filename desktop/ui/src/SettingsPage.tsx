@@ -1,7 +1,7 @@
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {Accounts} from './Accounts';
 import {ProjectPermission} from './AutoGoal';
-import type {Desktop} from './types';
+import type {AccountSyncAction, AccountSyncStatus, Desktop} from './types';
 import './settings-page.css';
 
 type Setter = (value:boolean)=>void;
@@ -21,6 +21,7 @@ export type SettingsPageProps = React.ComponentProps<typeof Accounts> & {
 const api=window.rivyttDesktop;
 const categories=[
   ['General','appearance theme dark light animations motion messages markdown format assistant replies sessions'],
+  ['Account & Sync','rivytt google login chat backup restore cloud'],
   ['Agents','accounts chatgpt google codex antigravity sign in login profiles connect rename'],
   ['Permissions','project automations approval context sharing source files ranges privacy execution'],
   ['Dictation','microphone offline whisper audio speech voice setup'],
@@ -30,6 +31,7 @@ const categories=[
 ] as const;
 type Section=typeof categories[number][0];
 const icons={
+  'Account & Sync':'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
   General:'M3 6h4m4 0h10M3 18h10m4 0h4M3 12h12m4 0h2 M7 4h4v4H7z M15 10h4v4h-4z M13 16h4v4h-4z',
   Agents:'M12 7V3H9M5 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM8 12v3m8-3v3M1 12v3m22-3v3',
   Permissions:'M12 2 4 5v6c0 5 3 9 8 11 5-2 8-6 8-11V5zM8 12l3 3 5-6',
@@ -52,6 +54,44 @@ type RowProps={title:string;hint?:string};
 function Row({title,hint,children}:RowProps&{children?:React.ReactNode}){
   return <div className="setting-row"><div>{title}{hint&&<small>{hint}</small>}</div>{children}</div>;
 }
+function AccountSync(){
+  const [status,setStatus]=useState<AccountSyncStatus>();
+  const [active,setActive]=useState(false),[error,setError]=useState('');
+  useEffect(()=>{
+    let current=true;
+    const refresh=()=>void api.accountSync('status').then(value=>{if(current)setStatus(value);},()=>{if(current)setError('Could not open Rivytt account settings.');});
+    refresh();
+    const timer=setInterval(refresh,1000);
+    return()=>{current=false;clearInterval(timer);};
+  },[]);
+  async function act(action:AccountSyncAction){
+    setActive(true);setError('');
+    try{setStatus(await api.accountSync(action));}
+    catch{setError('Could not complete the Rivytt account action. Try again.');}
+    finally{setActive(false);}
+  }
+  const disabled=active||!status||status.busy;
+  return <>
+    <Group title="Rivytt account">
+      <Row title={status?.signedIn ? status.email || 'Signed in' : 'Sign in to Rivytt'}
+        hint={status?.pending ? 'Finish signing in in your browser.' : 'Use a Rivytt account to back up and restore chats.'}>
+        <button type="button" disabled={disabled} onClick={()=>void act(status?.signedIn?'sign-out':status?.pending?'cancel':'sign-in')}>
+          {status?.signedIn?'Sign out':status?.pending?'Cancel sign-in':'Continue with Google'}
+        </button>
+      </Row>
+    </Group>
+    {status?.signedIn&&<Group title="Chat backup">
+      <Row title="Back up chats" hint="Replace this account’s cloud backup with chats from this device.">
+        <button type="button" disabled={disabled} onClick={()=>void act('backup')}>Back up now</button>
+      </Row>
+      <Row title="Restore chats" hint="Add standalone copies from your backup. Local chats are kept.">
+        <button type="button" disabled={disabled} onClick={()=>void act('restore')}>Restore chats</button>
+      </Row>
+    </Group>}
+    {(error||status?.notice)&&<p role="status">{error||status?.notice}</p>}
+  </>;
+}
+
 function Toggle({title,hint,value,onChange,disabled}:RowProps&{value:boolean;onChange:Setter;disabled?:boolean}){
   return <label className="setting-row">
     <span>{title}{hint&&<small>{hint}</small>}</span>
@@ -118,6 +158,7 @@ export function SettingsPage(props:SettingsPageProps){
               <Toggle title="Use connected Codex threads" hint="Supported versions stream replies and keep the thread open." value={props.connected} onChange={props.setConnected} disabled={working}/>
             </Group>
           </>}
+          {current==='Account & Sync'&&<AccountSync/>}
           {current==='Agents'&&<Accounts profiles={props.profiles} setProfiles={props.setProfiles} job={job} working={working}/>}
           {current==='Permissions'&&<>
             <Group title="Source sharing">
