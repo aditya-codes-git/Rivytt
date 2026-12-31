@@ -138,7 +138,7 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .app[data-composer-centered=true] .message-scroll{flex:0 1 auto;padding-block:0}
 .app[data-composer-centered=true] .composer-area .empty-thread{padding:0;text-align:center}
 .app[data-composer-centered=true] .composer-area .empty-thread-actions{justify-content:center;margin:0 0 10px}
-.app .composer-project-row{display:flex;align-items:center;gap:8px;padding:5px 10px 12px;margin:0 10px -9px;min-width:0;background:var(--raised);border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0}
+.app .composer-project-row{display:flex;width:fit-content;max-width:calc(100% - 20px);align-items:center;gap:8px;padding:5px 10px 12px;margin:0 10px -9px;min-width:0;background:var(--raised);border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0}
 .app .composer-project-row .composer-project,.app .composer-project-row .project-origin .menu-trigger{max-width:100%;min-width:0;min-height:28px;padding:3px 7px;font-size:12px;border:0;border-radius:7px;background:transparent}
 .composer-project .button-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .app .prompt-title,.app .empty-thread h2{font-size:clamp(24px,3vw,34px);line-height:1.18;letter-spacing:-.028em;font-weight:650;margin:0 0 24px}
