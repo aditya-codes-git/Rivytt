@@ -1,0 +1,45 @@
+dialog.rivytt-confirmation {
+  box-sizing: border-box;
+  width: min(456px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  margin: auto;
+  padding: 22px;
+  overflow: auto;
+  border: 1px solid var(--line, #d8dee9);
+  border-radius: 16px;
+  background: var(--popup, #fff);
+  color: var(--ink, #171b25);
+  font: inherit;
+  box-shadow: 0 20px 60px #0005;
+}
+dialog.rivytt-confirmation::backdrop { background: var(--overlay, #151a284f); }
+dialog.rivytt-confirmation:has(.rivytt-confirmation-actions > button:nth-child(3)) { width: min(520px, calc(100% - 32px)); }
+.rivytt-confirmation h2 { margin: 0; font-size: 18px; font-weight: 650; }
+.rivytt-confirmation p {
+  margin: 8px 0 0;
+  color: var(--muted, #545e72);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rivytt-confirmation-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+.rivytt-confirmation-actions button {
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--line, #d8dee9);
+  border-radius: 8px;
+  background: var(--field, #fff);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.rivytt-confirmation-actions button[data-emphasis=primary] { background: var(--accent, #354aa2); color: var(--accent-ink, #fff); }
+.rivytt-confirmation-actions button[data-emphasis=danger] { background: var(--danger-bg, #fff0f2); color: var(--danger, #922c42); }
+.rivytt-confirmation-actions button:hover { filter: brightness(.9); }
+.rivytt-confirmation-actions button:focus-visible { outline: 2px solid var(--focus, #3565d8); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-effects=off]) .rivytt-confirmation[open] { animation: rivytt-confirmation-in 140ms ease-out; }
+}
+@keyframes rivytt-confirmation-in { from { opacity: 0; transform: translateY(4px); } }
