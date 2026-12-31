@@ -1,6 +1,47 @@
 import {browserProposal} from '../desktop/bootstrap.mjs';
 export const goal='Build an offline expense tracker with editable expenses, date and category filters, totals and persistent data. Make it work on mobile.';
 export const tipGoal='Build an offline tip calculator. Split a bill between people. Put the calculation in src/split.js and layout in styles/grid.css.';
+export const todoGoal=`Build a complete, offline to-do list app from scratch in this folder. Use plain HTML, CSS, and JavaScript. It should open directly from index.html without installing anything.
+
+- Add tasks with Enter or an Add button. Trim whitespace and reject empty tasks.
+- Edit, delete, complete, and reopen tasks.
+- Filter by All, Active, and Completed. Show the remaining task count.
+- Save tasks and their completion status in localStorage so they survive a page reload.
+- Make it clean and responsive, with readable typography, visible keyboard focus, and useful empty states.
+
+Create the files, run the app, and verify the main flows. Fix any failures you find. In chat, give me a short summary, how to open the app, and which checks actually passed.`;
+function todo(){
+ const $=id=>document.getElementById(id);
+ const tasks=JSON.parse(localStorage.getItem('tasks')||'[]');
+ let filter='all',editing;
+ function render(){
+  localStorage.setItem('tasks',JSON.stringify(tasks));
+  $('task-count').textContent=tasks.filter(task=>!task.done).length+' remaining';
+  const rows=tasks.filter(task=>filter==='all'||task.done===(filter==='completed')).map(task=>{
+   const row=document.createElement('li');
+   row.textContent=task.title;
+   for(const [action,label,run] of [
+    ['toggle',task.done?'Reopen':'Complete',()=>{task.done=!task.done;}],
+    ['edit','Edit',()=>{editing=task;$('task-input').value=task.title;}],
+    ['remove','Delete',()=>{tasks.splice(tasks.indexOf(task),1);if(editing===task)editing=undefined;}]
+   ]){
+    const button=document.createElement('button');button.dataset[action]='';button.textContent=label;
+    button.onclick=()=>{run();render();};row.append(button);
+   }
+   return row;
+  });
+  $('task-list').replaceChildren(...rows);
+  $('empty').hidden=rows.length>0;
+ }
+ $('task-form').onsubmit=event=>{
+  event.preventDefault();
+  const title=$('task-input').value.trim();if(!title)return;
+  if(editing)editing.title=title;else tasks.push({title,done:false});
+  editing=undefined;$('task-input').value='';render();
+ };
+ for(const name of ['all','active','completed'])$('filter-'+name).onclick=()=>{filter=name;render();};
+ render();
+}
 function calculator(){
  const $=id=>document.getElementById(id);
  $('calculate').onclick=()=>{
@@ -48,6 +89,13 @@ function ledger(){
  render();
 }
 export function proposal(input){
+ if(input.includes('Build a complete, offline to-do list app')){
+  if(!input.includes('#task-input'))throw Error('Missing to-do behavior contract');
+  return browserProposal({
+   html:'<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Tasks</title><link rel="stylesheet" href="styles.css"><script src="app.js" defer></script><body><h1>Tasks</h1><form id="task-form"><label for="task-input">Task</label> <input id="task-input"> <button id="task-save">Add</button></form><p><button id="filter-all">All</button> <button id="filter-active">Active</button> <button id="filter-completed">Completed</button></p><output id="task-count"></output><ul id="task-list"></ul><p id="empty">No tasks</p></body></html>',
+   css:'body{margin:1rem;font:16px system-ui}input{max-width:45%}li{overflow-wrap:anywhere}button{margin:.2rem}',
+   js:'('+todo.toString()+')();',readme:'Open index.html. Add a task, filter it, and reload to verify saving.'});
+ }
  if(input.includes('offline badge maker')){
   const fixed=input.includes('expected result missing');
   return browserProposal({

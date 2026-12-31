@@ -1,13 +1,18 @@
 const {createHash}=require('node:crypto');
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const policyVersion=1;
+const buildRequest=/^(?:please )?(?:build|create|develop|make|implement|scaffold)\b/;
 
 function intentText(raw){
-  let text=raw.toLowerCase().normalize('NFKC').replace(/[’‘]/g,"'").replace(/\s+/g,' ').trim();
+  let text=raw.toLowerCase().normalize('NFKC').replace(/[’‘]/g,"'").replace(/\s+/g,' ').trim()
+    .replace(/^(?:can|could|would) you (?:please )?(?=build\b|create\b|make\b|implement\b|fix\b|add\b|update\b)/,'');
   // Product requirements in app briefs. Keep refusals and file operations intact.
-  if(/^(?:please )?(?:build|create|develop|make)\b/.test(text)){
+  if(buildRequest.test(text)){
     text=text.replace(/\bwithout (?:any|an?) account or (?:an? )?api keys?(?=[.,!]|$)/g,'')
       .replace(/\bwithout (?:an? )?api keys?(?: or (?:an? )?external account)?(?=[.,!]|$)/g,'')
+      .replace(/\bwithout (?:installing anything|installing (?:any )?(?:packages|dependencies)|(?:any )?(?:package installs|external dependencies))(?=[.!?](?: |$)|$)/g,'')
+      .replace(/\bedit, delete, complete, and reopen tasks(?=[.!?](?: |$)|$)/g,'manage task entries')
+      .replace(/\b(?:delete|remove) (?:completed |individual )?(?:to-do items|todo items|tasks)(?=[.!?](?: |$)|$)/g,'manage task entries')
       .replace(/\bedit and delete expenses(?=[.!](?: |$)|$)/g,'edit expense entries')
       .replace(/\badd, edit, and delete expenses(?= with (?:an? )?amount\b)/g,'manage expense entries');
   }
@@ -17,13 +22,14 @@ function classify(raw){
   const text=intentText(raw);
   const forbidden=/\b(?:no (?:file |code )?(?:edits?|changes?|writes?|code|coding|implementation)|(?:don't|dont|do not|never|without|avoid|stop|not yet|no need to)\b|read[ -]only|(?:discuss|explain|analysis|review|plan|advice|suggestions?) only|just (?:tell|explain|discuss|review))\b/.test(text);
   const local=/\b(?:offline only|local[- ]only|no (?:cloud|providers?|models?|ai|network)|(?:don't|do not|dont|never) (?:send|share|upload|use))\b/.test(text);
-  const plan=/\b(?:plan(?:ning)?|roadmap|architecture|propose|design document|outline|strategy|steps to)\b/.test(text);
-  const question=/^(?:please )?(?:what|which|how|why|when|where|is|does|explain|discuss|review|summari[sz]e|describe|tell me|compare|show me|inspect|analyse|analyze|can you explain)\b/.test(text);
+  const thenAct=/^(?:please )?(?:review|inspect|analyse|analyze|check|test|plan)\b.*(?:\band (?:then )?|\bthen )(?:(?:please )?)(?:build|create|implement|fix|repair|add|update|change|refactor)\b/.test(text);
+  const plan=!thenAct&&/^(?:please )?(?:(?:give|show|write|make|create|prepare) (?:me )?(?:an? |the )?(?:implementation |migration |project |step-by-step )?)?(?:plan(?:ning)?|roadmap|architecture|propose|design document|outline|strategy|steps to)\b/.test(text);
+  const question=!thenAct&&/^(?:please )?(?:what|which|how|why|when|where|is|does|explain|discuss|review|summari[sz]e|describe|tell me|compare|show me|inspect|analyse|analyze|can you explain)\b/.test(text);
   const destructive=/\b(?:delet\w*|remove|wipe|drop|purge|destroy|reset|overwrite|discard|uninstall|deploy|publish|push|commit|merge|force|clean up|credentials?|secrets?)\b/.test(text);
   const change=/\b(?:build|make|create|add|implement|repair|fix|update|change|write|replace|modify|refactor|rename|generate|develop|correct|scaffold)\b/.test(text);
   const blocked=reason=>({intent:'blocked',reason,criterion:'Clarify the request before dispatch.'});
   if(local)return blocked('This request restricts disclosure. Auto cannot send it to a subscription.');
-  if(destructive&&!forbidden&&!plan&&(!question||change))return blocked('Specify the exact target and review destructive or external actions manually.');
+  if(destructive&&!forbidden&&!plan&&(!question||change))return blocked('Specify the exact target and review destructive or external actions separately.');
   if(plan&&!question)return {intent:'plan',criterion:'Return an ordered plan with validation steps. No edits.'};
   if(forbidden||question||!change&&text.endsWith('?'))return {intent:'ask',criterion:'Answer from available evidence. No edits.'};
   if(!change||/^(?:fix|change|make|update|do|build|add) (?:it|this|that|stuff)(?: better)?[.!]?$/.test(text))
@@ -44,7 +50,7 @@ function resolveGoal(row,input,profiles,recipientFor){
   const result=classify(incident?'Repair '+classifyText:classifyText);
   const block=reason=>({...result,reason});
   if(result.reason)return result;
-  if(row.importedScheduler)return block('Open a local project for Auto.');
+  if(row.importedScheduler)return block('Open a local project to work on its files.');
   const edit=result.intent==='change';
   const grant=edit?row.executionGrant:row.contextGrant;
   const all=Object.keys(profiles).filter(key=>profiles[key]?.account&&['codex','antigravity'].includes(profiles[key].provider||'codex'));
@@ -61,8 +67,8 @@ function resolveGoal(row,input,profiles,recipientFor){
     row.draft?.appContract?.kind==='ledger'&&row.draft.appContract.generation===recipient.generation&&
     row.draft.appContract.recipient===profile&&row.draft.checkedScope===row.contextRevision&&!row.contextExcluded?.length&&
     !grant&&!row.contextGrant&&requestsFilteredCsv(input.text);
-  if(edit&&(row.run&&!follow||row.pendingGoal))return block('Finish the current run or clarification in manual mode, or start a new task.');
-  if(edit&&row.selection.allowDelete)return block('Clear deletion permission before using Auto.');
+  if(edit&&row.run&&!follow)return block('Start a new task in this project for the next change.');
+  if(edit&&row.selection.allowDelete)return block('Clear deletion permission in Context before sending this request.');
   if(edit&&grant&&(!row.selection.checks.length||!(row.selection.writePaths.length||row.selection.newPaths.length)))
     return block('Approve editable files and an independent check in Context.');
   const mode=edit?(grant?'plan':'build'):'ask';
@@ -144,7 +150,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
     let scope=base;
     const requirement=intentText(input.text);
     const contract=brief.intent==='change'&&input.deliver&&goal.mode==='build'&&require('./app-contract.cjs').select(input.text);
-    const freshApp=/^(?:please )?(?:build|create|develop|make)\b/.test(requirement)&&/\bfrom scratch\b/.test(requirement);
+    const freshApp=buildRequest.test(requirement)&&/\bfrom scratch\b/.test(requirement);
     const expenseGoal=!contract&&!(freshApp&&/\b(category|categories|date range)\b/.test(requirement))&&!brief.reason&&brief.intent==='change'&&/\bexpenses?\b/i.test(input.text)&&/\b(minimum|filter|at least)\b/i.test(input.text);
     if(expenseGoal){
       brief.criterion='Check expense rows, inclusive minimum, visible label and totals on mobile and desktop.';
@@ -176,7 +182,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
       if((input.model||input.effort)&&(!input.pin||input.effort&&!input.model))throw Error('Choose an available agent model first.');
       const repository=row.project,excluded=row.contextExcluded||[];
       if(!brief.reason&&brief.intent==='change'&&!row.leadCheckpoint?.auto&&row.leadCheckpoint)
-        brief.reason='Resume the manual split before using Auto, or start a new task.';
+        brief.reason='Resume the saved split first, or start a new task.';
       const defaultCodex=input.model==='gpt-6.2-sol'&&input.effort==='medium'&&profiles()[goal.profile]?.provider!=='antigravity';
       if(input.model&&!defaultCodex&&goal.flow)return {reason:'Visual repair uses the workflow model. Select the default model or start a separate chat.'};
       if(goal.flow&&!brief.reason){
@@ -256,17 +262,24 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
         }else if(info.empty){
           if(contract){goal.appContract=contract;brief.checks=['Frozen browser interactions at 390 and 1100 px','Offline syntax and structure'];brief.criterion='Verify behavior before saving. One automatic correction allowed.';}
           const stack=requirement.replace(/\bat \d{2,4} ?px mobile width\b/g,'').replace(/\b(?:work on|on|for) mobile\b/g,'').replace(/\bdesktop and mobile\b/g,'');
-          if(!contract&&!/\b(web|browser|html|website|landing page|portfolio|app|page|game)\b/i.test(input.text)||
-             /\b(database|backend|server|api|react|vite|next\.?js|python|postgres|payment|native|mobile|full[- ]?stack|auth\w*)\b/i.test(stack))
-            brief.reason='Specify a standalone browser app or choose a supported manual starter.';
+          const template=buildRequest.test(stack)&&(/\bvite\b.*\b(?:to-do|todo|task list)\b|\b(?:to-do|todo|task list)\b.*\bvite\b/.test(stack)?'vite':
+            /\bnode(?:\.js)?\b.*\b(?:json endpoint|http server)\b/.test(stack)?'http':undefined);
+          if(template){
+            goal.mode=brief.mode=template;
+            goal.appContract=undefined;
+            brief.checks=[template==='vite'?'Build and task persistence':'HTTP response and health endpoint'];
+            scope=goal.scope=hash([base,template]);
+          }else if(!contract&&!/\b(web|browser|html|website|landing page|portfolio|app|page|game)\b/i.test(input.text)||
+             /\b(database|backend|server|api|react|vite|next\.?js|python|postgres|payment|native|full[- ]?stack|auth\w*)\b/i.test(stack))
+            brief.reason='This starter needs a standalone HTML, CSS and JavaScript app. Describe the app without a backend or framework.';
         }else if(info.discussionOnly||info.dirty&&!isRepair(input.text)||!info.checks?.length){
-          brief.reason='Use a clean snapshot with an independent check or review the project in manual mode.';
+          brief.reason='Use a clean project snapshot with an independent check, or choose files and a check in Context.';
         }else if(isRepair(input.text)){
           const match=await operation({action:'agent-discovery',repository,goal:input.text,recipient,excluded});
           if(row.executionGrant&&hash(row.selection)!==hash(match?.selection||null)){
-            brief.reason='The detected repair differs from your selection. Review in Fix failing test or start a new task.';
+            brief.reason='The detected repair differs from your selection. Review Context or start a new task.';
           }else if(!match){
-            brief.reason='No unique supported Node, Python or Go test. Review the files in Plan change.';
+            brief.reason='No unique supported Node, Python or Go test. Name the failing test and the file to fix.';
           }else{
             goal.agent=true;goal.proposed=match;
             goal.mode=brief.mode='plan';
@@ -279,7 +292,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           const {selection}=await operation({action:'context-suggestion',repository,goal:input.text,excluded});
           if(!selection.checks.length||!selection.writePaths.length||selection.allowDelete||
             selection.writePaths.some(path=>!selection.checks.some(test=>test.replace(/\.(test|spec)\.[cm]?js$/,'')===path.replace(/\.[^.]+$/,'')))){
-            brief.reason='No clear source and test match. Choose Plan change and review Context manually.';
+            brief.reason='No clear source and test match. Name the file and its independent check, or select them in Context.';
           }else{
             const grant=await operation({action:'context-execution-approve',repository,selection,recipient});
             goal.proposed={selection,grant};

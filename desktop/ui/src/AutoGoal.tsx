@@ -22,31 +22,17 @@ function Resources({steps}:{steps:Step[]}){
  return <p>Coordinator through worker checks · {Math.ceil(peak/1024)} MiB peak · {cpu} ms CPU <button type="button" onClick={()=>void copy()}>{label}</button></p>;
 }
 
-export function AutoGoal({id,text,pin,refresh,disabled,showDetails=true,notify}:{id:string;text:string;pin:string;refresh:number;disabled:boolean;showDetails?:boolean;notify:(value:string)=>void}){
- const [goal,setGoal]=useState<Goal>(),[history,setHistory]=useState<Receipt[]>([]);
+export function GoalHistory({id,refresh,disabled}:{id:string;refresh:number;disabled:boolean}){
+ const [history,setHistory]=useState<Receipt[]>([]),[failed,setFailed]=useState(false);
  useEffect(()=>{
    let current=true;
-   setGoal(undefined);
-   const timer=setTimeout(()=>{
-     if(text.trim())void goalCall<Goal>({version:1,action:'goal-preview',id,text,...(pin&&{pin})})
-       .then(v=>{if(current)setGoal(v);},()=>{if(current)notify('Goal preview unavailable.');});
-   },180);
-   return ()=>{current=false;clearTimeout(timer);};
- },[id,text,pin,refresh]);
- useEffect(()=>{
-   let current=true;
-   void goalCall<Receipt[]>({version:1,action:'goal-history',id}).then(v=>{if(current)setHistory(v);},()=>{if(current)notify('Goal history unavailable.');});
+   setFailed(false);
+   void goalCall<Receipt[]>({version:1,action:'goal-history',id}).then(v=>{if(current)setHistory(v);},()=>{if(current)setFailed(true);});
    return ()=>{current=false;};
  },[id,refresh]);
- return <div className="auto-goal">
-   <div role="status">{goal?<><strong>{goal.intent==='ask'?'Question':goal.intent==='plan'?'Plan':goal.intent==='change'?'Change':'Needs you'}</strong>
-     {showDetails&&goal.account&&' · '+goal.account}{' · '+(goal.reason||(goal.intent==='change'&&goal.checks?.includes('Browser starter structure and syntax')?'Checks privately. Saves new apps in empty folders.':goal.criterion))}
-     {showDetails&&!!goal.checks?.length&&' '+goal.checks.slice(0,2).join(', ')}</>:null}</div>
-   {!/^\s*(?:build|create|make|develop)\b/i.test(text)&&/\b(fix|repair)\b.*\b(button|checkout|form|mobile)\b/i.test(text)&&!goal?.criterion?.startsWith('Replay ')&&!goal?.criterion?.startsWith('Discover ')&&<small>Try “Fix mobile checkout” or specify the action and expected result.</small>}
-   {showDetails&&<details><summary>History & permissions</summary>
-     <p>For repairs, Auto looks for a Node test, a Python test_*.py suite or a Go *_test.go file. Python and Go support small, single-folder projects. Tests run offline in Docker.</p>
+ return <details className="request-history"><summary>Request history</summary>
      <ProjectPermission id={id} refresh={refresh} disabled={disabled}/>
-     {!history.length&&<p>No goals submitted yet.</p>}
+     {failed?<p role="status">Request history unavailable.</p>:!history.length&&<p>No requests submitted yet.</p>}
      {history.map(item=><article key={item.revision}><strong>#{item.revision} · {item.intent} · {item.state}</strong>
        <p>{item.objective}</p><p>{item.account} {item.reason||item.criterion}</p>
        {item.assignments?.map((line,i)=><p key={i} style={{whiteSpace:"pre-line"}}>{line}</p>)}
@@ -57,8 +43,7 @@ export function AutoGoal({id,text,pin,refresh,disabled,showDetails=true,notify}:
            {finished!=null&&' · '+(finished-started)+' ms'}
            {outcome.requestBytes!==undefined&&' · '+outcome.requestBytes+' context bytes · '+outcome.adapterMs+' ms adapter'}{outcome.overlapMs!==undefined&&' · '+outcome.overlapMs+' ms concurrent'}</li>)}</ol>}
        </article>)}
-   </details>}
- </div>;
+   </details>;
 }
 
 

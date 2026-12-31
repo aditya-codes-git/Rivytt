@@ -236,12 +236,8 @@ details[open]>summary::before{transform:translateY(-65%) rotate(135deg)}
 .inventory-heading strong,.workspace-file-list .summary-file span{overflow-wrap:anywhere;min-width:0}
 .inventory-heading button{flex:none;font-size:11px}
 .task-files select{display:block;width:100%;min-width:0;max-width:100%;margin-top:6px;font-size:12px}
-.auto-goal{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;font-size:12px;line-height:1.5;color:var(--muted);padding:6px 2px;max-height:22vh;overflow:auto;overflow-wrap:anywhere}
-.auto-goal>div{flex:1 1 220px}
-.auto-goal details[open]{flex-basis:100%}
-.auto-goal summary{cursor:pointer}
-.auto-goal article{border-top:1px solid var(--line);padding:8px 0}
-.auto-goal p{margin:4px 0}
+.request-history article{border-top:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}
+.request-history p{margin:4px 0}
 .composer-toolbar .voice-open{display:inline-grid;place-items:center;min-width:32px;padding:6px}
 .app[data-home="true"] :is(.conversation-head,.main-tabs,.message-scroll){display:none}
 .sidebar .home-link{background:transparent;border:0;color:inherit;justify-content:flex-start;text-align:left}
@@ -284,14 +280,6 @@ details[open]>summary::before{transform:translateY(-65%) rotate(135deg)}
 .private-copy summary{cursor:pointer}
 
 
-.task-options-controls:not([hidden]) {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-.task-options-controls[hidden] { display: none; }
 .rail-search, .rail-resume { width: 100%; text-align: left; font-size: 12px; }
 .rail-search kbd { margin-inline-start: auto; color: var(--chrome-muted); white-space: nowrap; }
 .rail-group { margin-block: 8px; }

@@ -36,12 +36,20 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
      if(s.repair==='subset'&&['Apply verified changes to your folder?','Restore folder files from backup?'].includes(options.message))return {response:0};
      report.dialogs++;return {response:1};
    };
+   if(s.kind==='todo'){
+     conversations.message(row(),'assistant','Earlier read-only reply.','answer');
+     await ev(`localStorage.setItem('rivytt-auto:'+ ${JSON.stringify(s.id)},'off');localStorage.setItem('rivytt-mode:'+ ${JSON.stringify(s.id)},'ask');true`);
+   }
    await click('.project-group nav button:enabled');
 
    async function send(goal,kind){
     const start=Date.now(),revision=row().revision;
     if(s.quietChat)await ev('window.fixtureComposer=document.querySelector("#composer");true');
     await compose(goal);
+    if(kind==='todo'){
+      assert.equal(await ev('document.querySelector("#mode, .auto-goal, .task-options-controls")'),null);
+      assert.equal(row().messages.filter(m=>m.role==='user').length,0);
+    }
     await click('.send-button:enabled');
     while((row().revision===revision||row().delivery?.state==='running')&&row().turn?.status!=='error'&&Date.now()-start<(s.live?410000:155000))await delay(100);
     await wait('document.querySelector("[aria-label=Delivery]")?.innerText.includes("Open app")&&'+
@@ -78,7 +86,7 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
       preview=windows.getAllWindows().find(w=>w.webContents.getURL().startsWith('rivytt-preview:')&&!w.webContents.isLoading());
     }
     assert.ok(preview,'Missing verified preview');
-    const control=kind==='behavior'?'!!document.querySelector("button")':'!!document.getElementById('+JSON.stringify(kind==='tip'?'calculate':kind==='ledger'?'save':'export')+')';
+    const control=kind==='behavior'?'!!document.querySelector("button")':'!!document.getElementById('+JSON.stringify(kind==='todo'?'task-input':kind==='tip'?'calculate':kind==='ledger'?'save':'export')+')';
     assert.equal(await bounded(preview.webContents.executeJavaScriptInIsolatedWorld(999,[{code:control}]),'checking preview'),true);
     preview.destroy();
     if(kind==='behavior')assert.match(report.behavior.corrected,/expected result missing/);

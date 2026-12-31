@@ -194,8 +194,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await wait('document.activeElement.id==="composer"&&!document.querySelector("#composer").disabled&&document.querySelector(".app").dataset.home==="false"');
    const row=conversations.rows.find(item=>item.project===setupSmoke.project);
    assert.ok(row);const id=row.id;
-   await wait('document.querySelector("#mode")?.value==="auto"');
-   assert.equal(await ev('document.querySelector("#mode").value==="auto"&&document.querySelector("#mode").getClientRects().length===0'),true);
+   assert.equal(await ev('document.querySelector("#mode, .auto-goal, .task-options-controls")'),null);
    assert.equal(await ev('document.querySelector("#workspace-inspector").inert'),true);
    await shot('first-run');
    assert.equal(await ev('document.querySelector("#composer").value'),transcript);
@@ -231,8 +230,12 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await ev('[...document.querySelectorAll("[aria-label=Permission] button")].find(button=>button.textContent.trim()==="Cancel").click();true');
    const denied=await ev('window.permissionProbe');
    assert.match(denied.denied,/Action denied/);
+   let elevationPrompts=0;
+   dialog.showMessageBox=async()=>{elevationPrompts++;return {response:0};};
    await choosePermission('full');
+   assert.equal(elevationPrompts,0);
    await choosePermission('bypass');
+   assert.equal(elevationPrompts,1);
    await choosePermission('auto');
    await ev('document.documentElement.dataset.theme="dark";true');
    phases.push('four permission modes, backend denial, elevated confirmation and both theme menus');

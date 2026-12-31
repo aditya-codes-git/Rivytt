@@ -11,13 +11,14 @@ import {modelStore,verify} from '../desktop/voice-model.cjs';
 import {writeFileSync} from 'node:fs';
 import {suggestRanges,approveContext,validateContext} from '../desktop/context.mjs';
 import {discoverAgent,inspectProject,suggestContext,executionContextGrant,validateExecutionContext} from '../desktop/project.mjs';
+import {todoGoal} from './phase2-fixture.mjs';
 
 test('intent boundaries across independent requests',()=>{
  const examples={
    ask:['Where are the icons loaded?', 'Which years are leap years? Reply with only comma-separated years.', 'Explain my caching strategy without editing files.', 'Just discuss the fix, no code.', 'Fix the code? Do not change anything.', 'Review this build.'],
    plan:['Give me an implementation roadmap','Propose a migration plan without edits','Outline how to add a calendar.','Plan only: fix login.'],
-   change:['Build a complete personal expense tracker from scratch. Edit and delete expenses. Filter expenses by category and date range. It should run locally without an API key or external account.', 'Implement a keyboard shortcut','Add sorting to the price list','Build an offline HTML game','Repair the totals in checkout'],
-   blocked:['Build an app to edit and delete expenses.js','Build an app and delete my files','Delete it','Remove everything old','Fix this','Make it better','Push to production','No cloud. Explain this.','Use local only to inspect this project.']
+   change:[todoGoal,'Could you build a task list that runs without installing anything?', 'Build a complete personal expense tracker from scratch. Edit and delete expenses. Filter expenses by category and date range. It should run locally without an API key or external account.', 'Implement a keyboard shortcut','Add sorting to the price list','Build an offline HTML game','Repair the totals in checkout'],
+   blocked:['Build an app to edit and delete expenses.js','Build an app and delete my files','Build a to-do app. Delete tasks.js.','Build a to-do app. Delete tasks and project files.', 'Delete it','Remove everything old','Fix this','Make it better','Push to production','No cloud. Explain this.','Use local only to inspect this project.']
  };
  for(const [kind,phrases] of Object.entries(examples))for(const phrase of phrases)assert.equal(goals.classify(phrase).intent,kind,phrase);
 });

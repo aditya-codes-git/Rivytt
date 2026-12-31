@@ -1,6 +1,5 @@
 import {Automations} from './Automations';
 import {Commands} from './Commands';
-import {suggestedMode} from './mode';
 
 import {SelectiveReview} from './SelectiveReview';
 import {LocalEditor} from './LocalEditor';
@@ -38,7 +37,7 @@ const api: Desktop = window.rivyttDesktop;
 const compactNavigation = window.matchMedia('(max-width: 900px)');
 const overlayInspector = window.matchMedia('(max-width: 1240px)');
 document.documentElement.dataset.theme=localStorage.getItem('rivytt-theme')==='light'?'light':'dark';
-import {AutoGoal,goalCall,type Submission} from './AutoGoal';
+import {GoalHistory,goalCall,type Submission} from './AutoGoal';
 import {DevPreview} from './DevPreview';
 const AdvancedWorkspace=React.lazy(()=>import('./AdvancedWorkspace').then(m=>({default:m.AdvancedWorkspace})));
 const TaskTerminal=React.lazy(()=>import('./TaskTerminal').then(m=>({default:m.TaskTerminal})));
@@ -79,19 +78,16 @@ function App() {
   const [projects,setProjects]=useState<SavedProject[]>([]);
   const listVersion=useRef(0);
   const [conversation,setConversationState] = useState<Conversation|null>(null), [repo,setRepo] = useState<Repository|null>(null), [run,setRun] = useState<Run|null>(null);
-  const [selection,setSelection] = useState<Selection>(emptySelection), [text,setText] = useState(()=>localStorage.getItem('rivytt-home-draft')||''), [mode,setMode] = useState<SendCommand['mode']>('ask'), [profile,setProfile] = useState('');
+  const [selection,setSelection] = useState<Selection>(emptySelection), [text,setText] = useState(()=>localStorage.getItem('rivytt-home-draft')||''), [profile,setProfile] = useState('');
   const homeDraft=useRef(text);
   const [help,setHelp]=useState(false);
   const [projectPicker,setProjectPicker]=useState<'browse'|'send'|null>(null);
-  const [autoTask,setAutoTask]=useState('home'),[goalRefresh,setGoalRefresh]=useState(0);
-  const auto=autoTask===(conversation?.id??'home')&&!conversation?.importedScheduler&&!conversation?.standalone;
-  const [pinVersion,refreshPin]=useState(0);
-  const policy='auto' as const;
+  const [goalRefresh,setGoalRefresh]=useState(0);
   const [homePermission,setHomePermission]=useState<PermissionMode>('auto');
   const homePermissionChosen=useRef(false);
   const steering=useRef(false);
   const canSteer=conversation?.busy&&conversation.turn?.status==='waiting'&&conversation.turn.steerable;
-  const autoPin=auto?(conversation&&localStorage.getItem('rivytt-account:'+conversation.id)||profile):'';
+  const selectedAccount=(conversation&&localStorage.getItem('rivytt-account:'+conversation.id))||profile;
   const [dictating,setDictating]=useState(false);
   const [verifiedRepair,setVerifiedRepair]=useState<{task:string;id:string}|null>(null);
   const voiceOwner=useRef('');
@@ -148,7 +144,6 @@ function App() {
   },[]);
   const [editorLocked,setEditorLocked]=useState(false);
   const [filePreview,setFilePreview]=useState<ContextRange|null>(null),[fileReading,setFileReading]=useState(false);const fileRequest=useRef(0);
-  const [preflight,setPreflight]=useState(false),[preflightError,setPreflightError]=useState(''),[reviewRequest,setReviewRequest]=useState(0),[contextReset,setContextReset]=useState(0);
   const savedWidth=(name:string,fallback:number,min:number,max:number)=>{const value=Number(localStorage.getItem(name));return Number.isFinite(value)&&value>=min&&value<=max?value:fallback;};
   const [navigationWidth,setNavigationWidth]=useState(()=>savedWidth('rivytt-navigation-width',232,200,340)),[detailsWidth,setDetailsWidth]=useState(()=>savedWidth('rivytt-details-width',360,320,520)),[resizing,setResizing]=useState(false);
   useEffect(()=>{localStorage.setItem('rivytt-navigation-width',String(navigationWidth));},[navigationWidth]);
@@ -173,7 +168,7 @@ function App() {
   },[conversation?.viewSequence,conversation?.turn?.output,conversation?.busy]);
   const [capabilities,setCapabilities]=useState<ProviderCapabilities|null>(null),[chosenModel,setModel]=useState(''),[chosenEffort,setEffort]=useState<SendCommand['effort']|''>('');
   const [connected,setConnected]=useState(localStorage.getItem('rivytt-connected')!=='off');
-  const catalogAccount=profiles.find(item=>item.id===(auto?autoPin:profile));
+  const catalogAccount=profiles.find(item=>item.id===selectedAccount);
   const defaultModel=catalogAccount?.provider!=='antigravity'
     ?capabilities?.models.find(item=>item.id==='gpt-6.2-sol'&&item.efforts.includes('medium'))
     :undefined;
@@ -185,7 +180,7 @@ function App() {
   useEffect(()=>{setModel('');setEffort('');},[catalogKey]);
   useEffect(()=>{
     setCapabilities(null);
-    if(!catalogAccount||conversation?.importedScheduler||!auto&&mode!=='ask')return;
+    if(!catalogAccount||conversation?.importedScheduler)return;
     let disposed=false;
     void turnCall<ProviderCapabilities>({version:1,action:'provider-capabilities',profile:catalogAccount.id,requestId:crypto.randomUUID()}).then(value=>{
       if(!disposed)setCapabilities(value);
@@ -193,7 +188,7 @@ function App() {
       if(!disposed)setCapabilities({version:1,transport:'unknown',continuity:'reconstructed',versionLabel:'unknown',models:[],reason:'Could not load models. Retry, or check this account in Settings.'});
     });
     return()=>{disposed=true;};
-  },[catalogKey,catalogRetry,Boolean(conversation?.importedScheduler),auto||mode==='ask']);
+  },[catalogKey,catalogRetry,Boolean(conversation?.importedScheduler)]);
   const [sidebarCollapsed,setSidebarCollapsed] = useState(localStorage.getItem('rivytt-sidebar-collapsed')==='true');
   const [sidebarView,setSidebarView]=useState<'projects'|'source'>('projects'),[sourceWorking,setSourceWorking]=useState(false);
   useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem('rivytt-theme',theme);void api.windowTheme(theme).catch(error=>setNotice(cleanError(error)));},[theme]);
@@ -213,8 +208,6 @@ function App() {
   const taskLoad=useRef(0),jobVersion=useRef(0);
   const [openDiffs,setOpenDiffs]=useState<string[]>([]);
   const [reviewFocus,setReviewFocus]=useState('');
-  const [optionsTask,setOptionsTask]=useState('');
-  const optionsVisible=!auto||optionsTask===conversation?.id;
   const centeredComposer=centerView==='Chat'&&!conversation?.messages.length&&!conversation?.hasRun;
   const composer=useRef<HTMLFormElement>(null);
   const composerLayout=useRef<{centered:boolean;top:number;animation?:Animation}|null>(null);
@@ -267,14 +260,13 @@ function App() {
       refreshHistory(value=>value+1);
     }
     markContextDirty(false);setReviewFocus('');setModel('');setEffort('');setCitation(null);setFilePreview(null);fileRequest.current++;setFileReading(false);setCenterView(center);
-    setPartner('');setRun(null);setRepo(null);setPacket(null);setGate(undefined);setMessageCount(100);
+    setRun(null);setRepo(null);setPacket(null);setGate(undefined);setMessageCount(100);
     setOpenDiffs(Array.isArray(saved.openDiffs)?saved.openDiffs.filter((path):path is string=>typeof path==='string').slice(0,40):[]);
     chatScroll.current=typeof saved.scroll==='number'?Math.max(0,saved.scroll):0;
     nearBottom.current=!chatScroll.current;
     if(typeof saved.navigationWidth==='number')setNavigationWidth(Math.max(200,Math.min(340,saved.navigationWidth)));
     if(typeof saved.detailsWidth==='number')setDetailsWidth(Math.max(320,Math.min(520,saved.detailsWidth)));
-    setAutoTask((localStorage.getItem('rivytt-auto:'+id)??(current.messages.length?'off':'on'))==='on'?id:'');
-    setConversation(current);setMode(current.hasRun?'plan':'ask');setPreflight(false);setNavigationOpen(false);
+    setConversation(current);setNavigationOpen(false);
     setInspector(!current.standalone&&!overlayInspector.matches&&saved.inspector===true);
     setSelection(current.contextSuggestion||current.selection);
     const savedDraft=localStorage.getItem('rivytt-draft:'+id)||'';
@@ -285,10 +277,6 @@ function App() {
     const discovered=await call<Repository|null>('repository',{id});
     if(taskLoad.current!==version)return;
     setRepo(discovered);
-    if(!current.hasRun&&localStorage.getItem('rivytt-auto:'+id)!=='on'){
-      const manual=localStorage.getItem('rivytt-mode:'+id) as SendCommand['mode']|null;
-      setMode(manual&&['ask','plan','split','repair','node','build','vite','http'].includes(manual)?manual:discovered?.empty?'build':'ask');
-    }
     if(current.hasRun){
       const snapshot=await call<Run>('snapshot',{id});
       if(taskLoad.current!==version)return;
@@ -389,10 +377,10 @@ function App() {
     if(working&&!deleted)return;
     if(!conversation&&centerView==='Chat'){setSidebarView('projects');setNavigationOpen(false);document.getElementById('composer')?.focus();return;}
     if(conversation&&!deleted)rememberView(conversation.id);
-    setSelection(emptySelection);setReviewFocus('');setPreflight(false);setOptionsTask('');setModel('');setEffort('');setPacket(null);setGate(undefined);setPartner('');
+    setSelection(emptySelection);setReviewFocus('');setModel('');setEffort('');setPacket(null);setGate(undefined);
     ++taskLoad.current;
     selected.current=null;handoff.current='';
-    setConversation(null);setRepo(null);setRun(null);setNotice('');setAutoTask('home');setMode('ask');
+    setConversation(null);setRepo(null);setRun(null);setNotice('');
     setInspector(false);setCenterView('Chat');setNavigationOpen(false);setSidebarView('projects');localStorage.removeItem('rivytt-resume-workspace');
     markContextDirty(false);setText(homeDraft.current);
     requestAnimationFrame(()=>{if(!document.querySelector('dialog[open]'))document.getElementById('composer')?.focus();});
@@ -430,37 +418,11 @@ function App() {
     markContextDirty(false);
     if(profile)localStorage.setItem('rivytt-account:'+id,profile);
     if(conversation&&!draft){setModel('');setEffort('');}
-    const nextAuto=(auto||!!conversation)&&!result.conversation.standalone;
-    if(nextAuto)localStorage.setItem('rivytt-auto:'+id,'on');
-    setReviewFocus('');setPreflight(false);setGate(undefined);setPartner('');setAutoTask(nextAuto?id:'');setOptionsTask('');setOpenDiffs([]);setProjectPicker(null);
-    const nextMode=nextAuto||result.conversation.standalone?'ask':result.repository?.empty&&(!draft.trim()||mode!=='ask')?'build':mode==='plan'?'plan':'ask';
-    localStorage.setItem('rivytt-mode:'+id,nextMode);
+    setReviewFocus('');setGate(undefined);setOpenDiffs([]);setProjectPicker(null);
     if(!conversation){homeDraft.current='';localStorage.removeItem('rivytt-home-draft');}
     if(resume&&draft.trim())handoff.current=id;
     nearBottom.current=true;chatScroll.current=0;setSidebarView('projects');setInspector(false);
-    setConversation(result.conversation);setRepo(result.repository);setSelection(emptySelection);setRun(null);setPacket(null);setText(draft);setMode(nextMode);setNavigationOpen(false);setTab('Summary');setCenterView('Chat');history.current={ids:[...history.current.ids.slice(0,history.current.at+1),id],at:history.current.at+1};refreshHistory(value=>value+1);await refreshList();focusView(id,version,'#composer');});}
-  function chooseMode(next:SendCommand['mode']|'auto'){
-    if(!conversation){
-      setAutoTask(next==='auto'?'home':'');
-      setMode(next==='auto'?'ask':next);
-      return;
-    }
-    const id=conversation.id;
-    localStorage.setItem('rivytt-auto:'+id,next==='auto'?'on':'off');
-    setAutoTask(next==='auto'?id:'');
-    setOptionsTask('');
-    if(next==='auto'){setMode('ask');return;}
-    setMode(next);
-    localStorage.setItem('rivytt-mode:'+id,next);
-  }
-  async function continueWithoutFiles(){
-    if(!conversation||!profile||loading)return;const id=conversation.id,account=profile;setLoading('Confirming empty context…');setPreflightError('');
-    try{const state=await contextCall<{conversation:Conversation}>({version:1,action:'context-state',id,profile:account});
-      const current=await contextCall<Conversation>({version:1,action:'context-approve',id,profile:account,revision:state.conversation.contextRevision||0,selection:{ranges:[],excluded:state.conversation.contextExcluded||[],note:'',wholeFiles:!rangeContext}});
-      if(selected.current!==id)return;localStorage.removeItem('rivytt-context-draft:'+id+':'+account+':'+(rangeContext?'ranges':'whole'));markContextDirty(false);setConversation(current);setContextReset(value=>value+1);setPreflight(false);
-    }catch(error){setPreflightError(cleanError(error));return;}finally{setLoading('');}
-    await send(true);
-  }
+    setConversation(result.conversation);setRepo(result.repository);setSelection(emptySelection);setRun(null);setPacket(null);setText(draft);setNavigationOpen(false);setTab('Summary');setCenterView('Chat');history.current={ids:[...history.current.ids.slice(0,history.current.at+1),id],at:history.current.at+1};refreshHistory(value=>value+1);await refreshList();focusView(id,version,'#composer');});}
   function beginTiming(requestId:string){
     const start=performance.now();
     activeRequest.current=requestId;
@@ -481,7 +443,7 @@ function App() {
     });
     return {record,painted};
   }
-  async function send(withoutFiles=false,correction?:{id:string;text:string},workerStop?:string){
+  async function send(correction?:{id:string;text:string},workerStop?:string){
     const body=workerStop?'Stop '+workerStop:correction?.text??text;
     if(canSteer&&conversation?.turn&&body.trim()&&!correction){
       if(steering.current)return;
@@ -495,7 +457,7 @@ function App() {
     }
     if(workerStop||dictating||!body.trim()||sending.current||loading||conversation?.busy)return;
     if(!conversation){setNotice('');setProjectPicker('send');return;}
-    const explicitAccount=auto?autoPin:profile;
+    const explicitAccount=selectedAccount;
     if(explicitAccount&&!profiles.some(item=>item.id===explicitAccount)){
       setNotice('Selected account unavailable. Choose an account before sending.');
       document.getElementById('account')?.focus();
@@ -506,12 +468,13 @@ function App() {
       document.getElementById('account')?.focus();
       return;
     }
-    if(explicitAccount===profile&&model&&useNative&&(auto||mode==='ask')&&!capabilities?.models.some(item=>item.id===model)){
+    if(explicitAccount===profile&&model&&useNative&&!capabilities?.models.some(item=>item.id===model)){
       setNotice('Selected model unavailable. Choose a listed model.');
       document.getElementById('account')?.focus();
       return;
     }
-    if(auto&&!correction){
+    const savedSplit=conversation.leadResume&&!conversation.leadResume.auto&&body.trim()===conversation.leadResume.goal;
+    if(!conversation.standalone&&!conversation.importedScheduler&&!savedSplit&&!correction){
       if(scopeDirty.current){setNotice('Review unsaved changes in Context before sending.');openPanel('Context');return;}
       const id=conversation.id,requestId=crypto.randomUUID(),{record,painted}=beginTiming(requestId);
       submitted.current={id,requestId,body};
@@ -519,7 +482,7 @@ function App() {
       try{
         await job('Reviewing goal…',async()=>{
           await painted;
-          const result=await goalCall<Submission>({action:'goal-submit',version:1,deliver:true,policy,id,text:body,requestId,...(autoPin&&autoPin===profile&&model&&useNative?{model,effort:effort||undefined}:{}),...(autoPin&&{pin:autoPin})});
+          const result=await goalCall<Submission>({action:'goal-submit',version:1,deliver:true,policy:'auto',id,text:body,requestId,...(explicitAccount===profile&&model&&useNative?{model,effort:effort||undefined}:{}),...(explicitAccount&&{pin:explicitAccount})});
           record('response-received');
           if(result.conversation)acknowledgePrompt(result.conversation);
           if(selected.current!==id)return;
@@ -539,14 +502,22 @@ function App() {
       return;
     }
     if(!profile){if(!profiles.length)setModal('accounts');setNotice('Choose a Google or ChatGPT account before sending.');document.querySelector<HTMLButtonElement>('#account')?.focus();return;}
-    const approved=Boolean(conversation.context?.recipient.id===profile&&!scopeDirty.current);
-    if(mode==='ask'&&!conversation.standalone&&!conversation.importedScheduler&&!withoutFiles&&!approved&&(scopeDirty.current||conversation.contextRequired||!repo?.empty)){setPreflightError('');setPreflight(true);return;}
-    if(scopeDirty.current&&!withoutFiles){setNotice('Review and approve your context changes before sending.');openPanel('Context');return;}const id=conversation.id;
+    if(scopeDirty.current){setNotice('Review and approve your context changes before sending.');openPanel('Context');return;}
+    const id=conversation.id;
     const requestId=correction?.id??crypto.randomUUID(),{record}=beginTiming(requestId);
     submitted.current=correction?null:{id,requestId,body};
-    sending.current=true;setSendState(mode==='repair'?'Checking repair scope locally…':'Checking the request and selected account…');
-    try{await job(mode==='plan'?'Preparing your plan…':'Waiting for the selected account…',async()=>{const current=await turnCall<Conversation>({version:1,action:'send',id,text:body,mode,profile,requestId,correction:correction?.id,...(mode==='split'?{partner:partner||profile}:{}),...(mode==='ask'&&useNative?{model:model||undefined,effort:effort||undefined}:{}),native:useNative});record('response-received');acknowledgePrompt(current);
-      if(selected.current===id){setConversation(current);requestAnimationFrame(()=>record('response-frame'));if(current.contextSuggestion){setSelection(current.contextSuggestion);markContextDirty(true);openPanel('Context');setNotice(mode==='split'?'Review 2–4 files and their matching tests in order. Optionally add one integration test. Nothing was sent.':mode==='repair'?(current.contextSuggestion.checks.length?'Repair cancelled. Review the suggested files or choose others. Nothing was sent.':'Choose one independent Node test and the files to fix. No unique match was found. Nothing was sent.'):'Suggested context is ready. Review and approve it, then send your request. No source was sent to a model.');}else{if(current.plan?.plan)setTab('Plan');}}await refreshList();});}finally{sending.current=false;activeRequest.current='';setSendState('');requestAnimationFrame(()=>{
+    sending.current=true;setSendState('Checking the request and selected account…');
+    try{await job('Waiting for the selected account…',async()=>{
+      const current=await turnCall<Conversation>({version:1,action:'send',id,text:body,mode:savedSplit?'split':'ask',profile:explicitAccount,requestId,correction:correction?.id,
+        ...(!savedSplit&&useNative?{model:model||undefined,effort:effort||undefined}:{}),native:useNative});
+      record('response-received');acknowledgePrompt(current);
+      if(selected.current===id){
+        setConversation(current);requestAnimationFrame(()=>record('response-frame'));
+        if(current.contextSuggestion){setSelection(current.contextSuggestion);markContextDirty(true);openPanel('Context');}
+        else if(current.plan?.plan)setTab('Plan');
+      }
+      await refreshList();
+    });}finally{sending.current=false;activeRequest.current='';setSendState('');requestAnimationFrame(()=>{
       if(selected.current===id&&(!document.activeElement||document.activeElement===document.body))document.getElementById('composer')?.focus();
     });}}
   async function control(control:string,commit?:string){if(!conversation)return;const id=conversation.id;await job('Recording action…',async()=>{const current=await call<Conversation>('control',{id,control,commit});const snapshot=await call<Run>('snapshot',{id});if(selected.current===id){setConversation(current);setRun(snapshot);}});}
@@ -626,7 +597,6 @@ function App() {
     setConversation(current);
     setRepo(repository);
     if(!scopeDirty.current)setSelection(current.contextSuggestion||current.selection);
-    if(mode==='build'&&!repository?.empty)setMode('ask');
     await refreshList();
   }
   const openReview=(task:string)=>job('Loading exact review packet…',async()=>{if(conversation){const id=conversation.id,value=await call<Packet>('review-packet',{id,task});if(selected.current===id)setPacket(value);}});
@@ -696,11 +666,9 @@ function App() {
     if(target==='GitHub'){setSidebarView('source');setSidebarCollapsed(false);setNavigationOpen(true);}
     else if(target==='Checks'||target==='Recovery')openCenter('Checks');
     else if(target==='Review plan'){openCenter('Chat');openPanel('Plan');}
-    else if(target==='Resume split')setMode('split');
     const selector=target==='Checks'||target==='Recovery'?'#checks-heading':target==='GitHub'?'.source-control details input':target==='Resume split'?'.mode-hint':target==='Review plan'?'.plan-card button':'#composer';
     focusView(id,taskLoad.current,selector);
   }
-  const hint=conversation&&!conversation.hasRun&&repo&&!repo.discussionOnly?suggestedMode(text,repo.empty===true):null;
   const needs=boardItems.filter(item=>boardState(item)==='attention').length;
   const activeCount=boardItems.filter(item=>boardState(item)==='working').length;
   useEffect(()=>{void call('attention-summary',{version:1,needs,working:activeCount}).catch(()=>{});},[needs,activeCount]);
@@ -736,7 +704,6 @@ function App() {
     {!conversation?.plan&&!run&&<Empty icon="file" title="No changes yet" text="Changes appear here after a plan or verified run."/>}
   </>;
   const [reviewer,setReviewer]=useState('');
-  const [partner,setPartner]=useState('');
   const [queueOpen,setQueueOpen]=useState(false);
   const [resetFor,setResetFor]=useState('');
   async function resetThread(){
@@ -802,14 +769,11 @@ function App() {
       {sidebarView==='source'?<SourceControl issue={conversation?.githubLink?.issue} watch={conversation?.githubWatch} route={(value,owner,automatic)=>{
         if(owner&&!profiles.some(p=>p.id===owner)){setNotice('The assigned account is disconnected. Reconnect it before routing this issue.');setModal('accounts');return;}
         if(text.length+value.length+1>4096){setNotice('Save or shorten the current draft before adding this issue.');return;}
-        setSidebarView('projects');openCenter('Chat');setMode('plan');
-        if(automatic&&owner&&conversation){
-          setAutoTask(conversation.id);
-          localStorage.setItem('rivytt-auto:'+conversation.id,'on');
-          localStorage.setItem('rivytt-account:'+conversation.id,owner);
-          refreshPin(v=>v+1);
-        }
-        if(owner)setProfile(owner);setText(old=>[old,value].filter(Boolean).join('\n'));document.getElementById('composer')?.focus()}} key={conversation?.id||'empty'} id={conversation?.importedScheduler||conversation?.standalone?undefined:conversation?.id} disabled={Boolean(loading||conversation?.busy)} onBusy={setSourceWorking} onChanged={refreshAfterGit}/>:<ProjectNavigation search={taskQuery} pins={pins}
+        setSidebarView('projects');openCenter('Chat');
+        if(owner&&conversation)localStorage.setItem('rivytt-account:'+conversation.id,owner);
+        if(owner)setProfile(owner);
+        setText(old=>[old,automatic?value:'Plan this change.\n'+value].filter(Boolean).join('\n'));
+        document.getElementById('composer')?.focus()}} key={conversation?.id||'empty'} id={conversation?.importedScheduler||conversation?.standalone?undefined:conversation?.id} disabled={Boolean(loading||conversation?.busy)} onBusy={setSourceWorking} onChanged={refreshAfterGit}/>:<ProjectNavigation search={taskQuery} pins={pins}
         onNew={createTask} onProject={()=>setProjectPicker('browse')}
         items={boardItems} projects={projects} current={conversation?.id} disabled={working} onOpen={id=>void job('Opening task…',()=>load(id))}
         onProjectChat={key=>void newTask(undefined,undefined,false,key)} onDelete={deleteHistory}/>}
@@ -871,7 +835,7 @@ function App() {
             </div>}
             {revisable&&message.id===latest?.id&&!working&&<Button disabled={Boolean(text)} title={text?'Clear your draft before editing the interrupted question':'Restore the question without sending'} onClick={()=>{
               if(text||selected.current!==conversation.id)return;
-              setMode('ask');setText(revisable.text);
+              setText(revisable.text);
               setNotice('Question restored. Check the selected account and context before sending.');
               requestAnimationFrame(()=>document.querySelector<HTMLTextAreaElement>('#composer')?.focus());
             }}>Edit question</Button>}
@@ -927,18 +891,17 @@ function App() {
               onChat={id=>void job('Opening discussion…',async()=>{if(id!==conversation.id)await load(id,true,false);openCenter('Chat');requestAnimationFrame(()=>document.getElementById('composer')?.focus());})}/>
           </React.Suspense>}
         </section>}
-      <section className="center-detail" id="main-panel-Checks" role="tabpanel" aria-labelledby="main-tab-Checks" hidden={centerView!=='Checks'}>{checksPanel}</section>
+      <section className="center-detail" id="main-panel-Checks" role="tabpanel" aria-labelledby="main-tab-Checks" hidden={centerView!=='Checks'}>{checksPanel}
+        {centerView==='Checks'&&localTask&&<GoalHistory key={conversation.id} id={conversation.id} refresh={goalRefresh} disabled={working}/>}
+      </section>
       {centerView==='Board'&&<TaskBoard items={boardItems} current={conversation?.id} disabled={working} onOpen={id=>void job('Opening task…',()=>openBlocker(id))}/>}
       {activity&&centerView==='Chat'&&<Button className="new-activity" onClick={()=>{nearBottom.current=true;scroller.current?.scrollTo({top:scroller.current.scrollHeight});setActivity(false);}}>Jump to latest</Button>}
       <form ref={composer} hidden={centerView!=='Chat'} className="composer-area" onSubmit={event=>{event.preventDefault();void send();}}>
         {!conversation&&<h1 className="prompt-title">What should we build?</h1>}
         {centeredComposer&&conversation&&<div className="empty-thread"><h2>{conversation.standalone?'What would you like to ask?':repo?.empty?'What should we build?':'What should change?'}</h2>
-          {!conversation.standalone&&!conversation.importedScheduler&&(!auto||!profiles.length)&&<div className="empty-thread-actions">
-            {!auto&&<Button onClick={()=>{chooseMode('auto');document.getElementById('composer')?.focus();}} disabled={working}>Try Auto</Button>}
-            {!profiles.length&&<Button icon="agent" onClick={()=>setModal('accounts')} disabled={working}>Connect AI account</Button>}
-          </div>}
-          {repo?.dirty&&mode!=='ask'&&<p className="warning">This task uses your latest commit. Uncommitted work stays in your checkout.</p>}</div>}
-        {!working&&!canSteer&&auto&&conversation&&(optionsVisible||text.trim())&&<AutoGoal key={conversation.id} id={conversation.id} text={text} pin={autoPin} refresh={goalRefresh+pinVersion} disabled={working} showDetails={optionsVisible} notify={setNotice}/>}
+          {!conversation.importedScheduler&&!profiles.length&&<div className="empty-thread-actions">
+            <Button icon="agent" onClick={()=>setModal('accounts')} disabled={working}>Connect AI account</Button>
+          </div>}</div>}
         {(!conversation||!conversation.messages.length&&!conversation.hasRun&&!conversation.turn&&!conversation.delivery)&&<div className="composer-project-row" aria-label="Session location">
             {localTask&&<Button className="composer-project" icon="folder" disabled={working} onClick={()=>setProjectPicker('browse')}>{conversation.name}</Button>}
             {(!conversation||conversation.standalone)&&<Flyout className="project-origin" label="Choose a project" disabled={working}
@@ -956,16 +919,13 @@ function App() {
               disabled={working} onClick={()=>openPanel('Context')}>{path}</Button>)}
             {approvedPaths.length>2&&<Button disabled={working} onClick={()=>openPanel('Context')}>+{approvedPaths.length-2} files</Button>}
           </div>}
-          {conversation?.leadResume&&!conversation.hasRun&&!working&&<button type="button" className="mode-hint" disabled={!!text&&text!==conversation.leadResume.goal} onClick={()=>{if(conversation.leadResume!.auto){setAutoTask(conversation.id);localStorage.setItem('rivytt-auto:'+conversation.id,'on');}else setMode('split');setText(conversation.leadResume!.goal);document.getElementById('composer')?.focus()}}>{conversation.leadResume.auto?(conversation.plan?'Revise goal':'Resume goal'):'Resume split'} · {conversation.leadResume.verified}/{conversation.leadResume.total} verified</button>}
-          {!auto&&hint&&hint.id!==mode&&!working&&<button className="mode-hint" type="button" onClick={()=>chooseMode(hint.id)}>Try {hint.name}</button>}
-          {mode==='split'&&<div className="small"><label>Second worker <select value={partner} disabled={working} onChange={event=>setPartner(event.target.value)}><option value="">Same account · serial</option>{profiles.filter(p=>p.id!==profile).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label> One change per line. Use “After 1:” for a dependency.</div>}
-          {auto&&<span className="sr-only" id="policy-help">Project permissions control approvals. Full access allows local work. Ask confirms changes. Approve for me uses scoped approvals. Bypass skips action confirmations.</span>}
+          {conversation?.leadResume&&!conversation.hasRun&&!working&&<button type="button" className="mode-hint" disabled={!!text&&text!==conversation.leadResume.goal} onClick={()=>{setText(conversation.leadResume!.goal);document.getElementById('composer')?.focus()}}>{conversation.leadResume.auto?(conversation.plan?'Revise goal':'Resume goal'):'Resume split'} · {conversation.leadResume.verified}/{conversation.leadResume.total} verified</button>}
           {canSteer&&conversation?.leadResume?.auto&&<details className="worker-controls">
             <summary>Manage workers</summary>
             <div className="worker-controls-list">
             {conversation.leadResume.tasks?.map(task=><div className="actions" key={task.path}>
               <button type="button" disabled={!!text} onClick={()=>{setText(task.path+': ');document.getElementById('composer')?.focus();}}>Revise {task.path}</button>
-              {!task.verified&&<button type="button" aria-label={'Stop '+task.path} onClick={()=>void send(false,undefined,task.path)}>Stop</button>}
+              {!task.verified&&<button type="button" aria-label={'Stop '+task.path} onClick={()=>void send(undefined,task.path)}>Stop</button>}
             </div>)}
             </div>
           </details>}
@@ -977,16 +937,15 @@ function App() {
                 <Button icon="folder" onClick={()=>setProjectPicker('browse')}>Choose a project</Button>
                 <Button icon="agent" onClick={()=>setModal('accounts')}>Manage accounts</Button>
                 <Button icon="settings" onClick={()=>void dictate('settings')}>Voice setup</Button>
-                {auto&&conversation&&<button type="button" aria-expanded={optionsVisible} onClick={()=>setOptionsTask(optionsVisible?'':conversation.id)}>{optionsVisible?'Hide task options':'Task options'}</button>}
+                {conversation?.turn&&!conversation.importedScheduler&&<Button onClick={()=>setResetFor(conversation.turn!.id)}>Reset chat thread</Button>}
               </Flyout>
-            <AccountPicker profiles={profiles} value={auto?autoPin:profile} connection={capabilities} disabled={working} onManage={()=>setModal('accounts')}
-              models={(auto?autoPin===profile:mode==='ask')?capabilities?.models:undefined} model={model} effort={effort} onRetry={()=>retryCatalog(v=>v+1)} onModel={value=>{setConnected(true);localStorage.setItem('rivytt-connected','on');setModel(value);setEffort('');}} onEffort={value=>setEffort(value as SendCommand['effort'])}
+            <AccountPicker profiles={profiles} value={selectedAccount} connection={capabilities} disabled={working} onManage={()=>setModal('accounts')}
+              models={capabilities?.models} model={model} effort={effort} onRetry={()=>retryCatalog(v=>v+1)} onModel={value=>{setConnected(true);localStorage.setItem('rivytt-connected','on');setModel(value);setEffort('');}} onEffort={value=>setEffort(value as SendCommand['effort'])}
               onChange={id=>{
                 if(conversation){
                   if(id)localStorage.setItem('rivytt-account:'+conversation.id,id);
                   else localStorage.removeItem('rivytt-account:'+conversation.id);
                 }
-                if(auto)refreshPin(v=>v+1);
                 localStorage.setItem('rivytt-last-account',id);
                 if(profile!==id){setCapabilities(null);setModel('');setEffort('');setProfile(id);}
               }}/>
@@ -996,23 +955,9 @@ function App() {
               const id=conversation.id;
               void job('Updating permissions…',async()=>{
                 const value=await call<Conversation>('permissions-set',{version:1,id,mode:next});
-                if(selected.current===id){
-                  setConversation(value);
-                  if(!value.standalone&&!value.importedScheduler){
-                    localStorage.setItem('rivytt-auto:'+id,'on');setAutoTask(id);setOptionsTask('');
-                  }
-                }
+                if(selected.current===id)setConversation(value);
               });
             }}/>
-            {!conversation?.standalone&&<div className="task-options-controls" hidden={!optionsVisible||!conversation}>
-              <label className="sr-only" htmlFor="mode">Request mode</label>
-              <select title="Request mode · Review before sharing" id="mode" value={auto?'auto':mode} onChange={event=>chooseMode(event.target.value as SendCommand['mode']|'auto')} disabled={working}>
-                {!conversation?.importedScheduler&&<option value="auto">Auto</option>}<option value="ask">Ask</option><option value="plan">Plan change</option>
-                {repo&&<option value="node">{repo.empty?'Expense tracker · UI + API':'Locked Node project'}</option>}
-                {repo&&!repo.empty&&<><option value="repair">Fix failing test</option><option value="split">Split tasks</option></>}
-                {repo?.empty&&<><option value="build">Build browser app</option><option value="vite">Vite task list</option><option value="http">Node endpoint</option></>}
-              </select>
-            </div>}
             {conversation?.importedScheduler&&run?.localOnly&&<span className="composer-policy">Local only</span>}
             <button type="button" className="voice-open" aria-label="Dictate request" title="Dictate request" disabled={working||dictating} onClick={()=>void dictate('open')}>
               <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg>
@@ -1024,11 +969,7 @@ function App() {
               <button className="send-button" type="submit" title="Send message" disabled={working||dictating||!text.trim()||Boolean(conversation?.importedScheduler&&run?.localOnly)} aria-label="Send message"><Icon name="send"/></button>}
           </div>
         </div>
-        <div className="composer-foot"><div className="composer-context">
-          {conversation&&!conversation.standalone&&optionsVisible&&<Button icon="file" disabled={working} onClick={()=>openPanel('Context')}>{contextReady?'Context approved':'Context'}</Button>}
-          {conversation&&!auto&&mode==='ask'&&(capabilities||!connected)&&<details className="connection-note"><summary>Connection</summary><p>{connected&&capabilities?.transport==='codex-app-server'?'Connected Codex thread':capabilities?.reason||'Buffered replies'}</p>
-            {conversation.turn&&!conversation.importedScheduler&&<Button disabled={working} onClick={()=>setResetFor(conversation.turn!.id)}>Reset chat thread</Button>}</details>}
-        </div>{!conversation&&loading&&<span role="status">{loading}</span>}</div>
+        {!conversation&&loading&&<div className="composer-foot" role="status">{loading}</div>}
         {centeredComposer&&!text.trim()&&!working&&!conversation?.standalone&&<div className="composer-suggestions" aria-label="Starter prompts">
           {([
             ['Build an app','plus','Build an app that '],
@@ -1050,13 +991,16 @@ function App() {
           const id=conversation.id,next=await call<Conversation>('get',{id});
           if(selected.current!==id)return;
           setConversation(next);openCenter('Chat');openPanel('Plan');await refreshList();
-        }} correct={value=>{setMode('plan');setText(old=>[old,value].filter(Boolean).join('\n'));document.getElementById('composer')?.focus()}}/>}
+        }} correct={value=>{setText(old=>[old,value].filter(Boolean).join('\n'));document.getElementById('composer')?.focus()}}/>}
         {currentTab==='Browser'&&conversation&&<section className="scope-summary"><p>Right-click an element in the preview to attach it here. Captures stay in memory and are never sent to a provider.</p>
           <button onClick={()=>void job('Reading capture…',async()=>{const id=conversation.id,png=await call<string|null>('preview-capture',{id});setCapture(png?{id,png}:null);})}>Refresh capture</button>
           {capture&&capture.id===conversation.id&&<><img width="100%" alt="Selected preview element" src={capture.png}/><button onClick={()=>void job('Removing capture…',async()=>{await call('preview-clear',{id:conversation.id});setCapture(null);})}>Remove capture</button></>}</section>}
         {fileReading&&currentTab==='Files'&&<p role="status">Loading local preview…</p>}
         {currentTab==='Browser'&&<TaskBrowser ready={Boolean(conversation?.browserApp&&run?.git?.published)} disabled={working} onPreview={()=>void job('Opening app preview…',async()=>{await call('preview-app',{id:conversation!.id});})}/>}
-        {currentTab==='Context'&&(mode==='ask'&&conversation&&!conversation.importedScheduler&&!conversation.standalone?<ContextSelection key={conversation.id+':'+profile+':'+rangeContext+':'+contextReset} reviewRequest={reviewRequest} wholeFiles={!rangeContext} id={conversation.id} scopeVersion={conversation.contextRevision||0} profile={profile} query={text} disabled={working} onDirty={markContextDirty} onChanged={current=>{if(selected.current===current.id)setConversation(current);}}/>:<section className="execution-context"><div className="execution-context-scroll"><h2>Execution context</h2><p>Plans use whole committed files, or folder snapshots, with existing size limits. Approval belongs to the selected account.</p>{!repo?<p>Choose a project folder first.</p>:<>
+        {currentTab==='Context'&&<>
+          {localTask&&<ContextSelection key={conversation.id+':'+profile+':'+rangeContext} wholeFiles={!rangeContext} id={conversation.id} scopeVersion={conversation.contextRevision||0} profile={profile} query={text} disabled={working} onDirty={markContextDirty} onChanged={current=>{if(selected.current===current.id)setConversation(current);}}/>}
+          <details className="scope-summary"><summary>Files and checks for changes</summary>
+          <section className="execution-context"><div className="execution-context-scroll">{!repo?<p>Choose a project folder first.</p>:<>
           {conversation?.discovery&&<details open className="scope-summary"><summary>Local project scan</summary>
             <p>{conversation.discovery.omitted} excluded · {conversation.discovery.unsearched} unsearched</p>
             {conversation.discovery.dirty&&<p>Local edits may differ from committed execution inputs.</p>}
@@ -1069,13 +1013,11 @@ function App() {
             {([['Edit',selection.writePaths],['Read',selection.readPaths],['Create',selection.newPaths],['Check',selection.checks]] as const).map(([name,paths])=>paths.length>0&&<div key={name}>{name} · {paths.join(', ')}</div>)}
             <p>Only approved sources go to your account. Package scripts require a supported private runner.</p>
           </section>}
-          <p className="repo-path">{repo.root}</p><p className="small">{repo.kind==='folder'?'Folder mode · Verified results require approval before applying to your files.':'Git mode · Agent runs use committed source.'}</p>{!repo.empty&&!repo.checks.length&&<p className="warning">Auto repairs need a Node, Python or Go test. Ask / discuss works without checks.</p>}{repo.kind==='git'&&repo.dirty&&<p className="warning">Uncommitted changes are excluded.</p>}{repo.truncated&&<p className="warning">Large repository: guided inventory is limited.</p>}
-          {mode==='node'?<div className="starter-context"><h3>{repo.empty?'Expense tracker · UI + API':'Offline Node workspace'}</h3>
-            <p>{repo.empty?'Describe your tracker. Run node server.cjs after applying. The private preview uses the same logic offline.':'Name the module and its test. Rivytt follows relative imports and asks you to review the file list. Requires an npm v3 lockfile and no external packages.'}</p>
-            <p>Node 24 in Docker · 3 requests maximum · No installs or downloads.</p></div>:repo.empty&&(mode==='vite'||mode==='http')?<div className="starter-context"><h3>{mode==='vite'?'TypeScript task list':'Node JSON endpoint'}</h3><p>{mode==='vite'?'Describe the task list. Rivytt builds it with pinned Vite and checks persistence after reload. First use needs package download approval.':'Describe the JSON response for GET /. Rivytt starts a private server and checks the response and health endpoint.'}</p><p>Requires Docker Desktop in Linux mode. Up to three requests. Review before applying.</p></div>:repo.empty?<div className="starter-context"><h3>Ready for a new app</h3><p>Describe what it should do in the message box. No file selection or test setup needed.</p><ul><li>HTML, CSS and JavaScript</li><li>Runs offline in your browser</li><li>No package installation or API key</li></ul><p>Rivytt creates four app files and an independent check in a private workspace. Your folder stays empty until you apply the result.</p><p className="small">Built-in checks cover structure and JavaScript syntax. Review app behavior before approving. Backend services and dependency-based frameworks need an existing project.</p></div>:<>          <label>Find files<input type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Filter project paths"/></label><div className="context-files">{repo.files.filter(path=>path.toLowerCase().includes(query.toLowerCase())).slice(0,200).map(path=><label key={path} className="context-row"><span>{path}</span><select aria-label={`Permission for ${path}`} disabled={working||conversation?.hasRun} value={selection.writePaths.includes(path)?'edit':selection.readPaths.includes(path)?'read':'none'} onChange={event=>editSelection({...selection,writePaths:[...selection.writePaths.filter(item=>item!==path),...(event.target.value==='edit'?[path]:[])],readPaths:[...selection.readPaths.filter(item=>item!==path),...(event.target.value==='read'?[path]:[])]})}><option value="none">Exclude</option><option value="read">Read</option><option value="edit">Edit</option></select></label>)}</div>
+          <p className="repo-path">{repo.root}</p>{!repo.empty&&!repo.checks.length&&<p className="warning">Repairs need a supported Node, Python or Go test.</p>}{repo.kind==='git'&&repo.dirty&&<p className="warning">Execution uses the committed source.</p>}{repo.truncated&&<p className="warning">Large repository: guided inventory is limited.</p>}
+          {repo.empty?<p>Describe your app in chat. Rivytt verifies and saves supported offline apps into empty folders.</p>:<>          <label>Find files<input type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Filter project paths"/></label><div className="context-files">{repo.files.filter(path=>path.toLowerCase().includes(query.toLowerCase())).slice(0,200).map(path=><label key={path} className="context-row"><span>{path}</span><select aria-label={`Permission for ${path}`} disabled={working||conversation?.hasRun} value={selection.writePaths.includes(path)?'edit':selection.readPaths.includes(path)?'read':'none'} onChange={event=>editSelection({...selection,writePaths:[...selection.writePaths.filter(item=>item!==path),...(event.target.value==='edit'?[path]:[])],readPaths:[...selection.readPaths.filter(item=>item!==path),...(event.target.value==='read'?[path]:[])]})}><option value="none">Exclude</option><option value="read">Read</option><option value="edit">Edit</option></select></label>)}</div>
           <h3>Independent checks</h3><div className="check-picker">{repo.checks.map(path=><label key={path}><input type="checkbox" disabled={working||conversation?.hasRun} checked={selection.checks.includes(path)} onChange={event=>editSelection({...selection,checks:event.target.checked?[...selection.checks,path]:selection.checks.filter(item=>item!==path)})}/>{path}</label>)}</div>
           <label>New file paths<textarea value={selection.newPaths.join('\n')} disabled={working||conversation?.hasRun} rows={2} placeholder="One path per line" onChange={event=>editSelection({...selection,newPaths:event.target.value.split('\n')})}/></label><label className="check-label"><input type="checkbox" disabled={working||conversation?.hasRun} checked={Boolean(selection.allowDelete)} onChange={event=>editSelection({...selection,allowDelete:event.target.checked})}/>Allow selected file deletion</label>
-          </> }</> }</div>{repo&&!repo.empty&&<footer className="context-approval"><p>{!profile?'Choose an AI account before approving.':`${selection.readPaths.length+selection.writePaths.length} source files · ${selection.checks.length} independent checks`}</p><Button className="primary" disabled={!conversation||working||conversation.hasRun||!profile} onClick={()=>void job('Validating context…',async()=>{const current=await contextCall<Conversation>({version:1,action:'context',id:conversation!.id,profile,selection:{...selection,newPaths:selection.newPaths.map(path=>path.trim()).filter(Boolean)}});if(selected.current!==current.id)return;setConversation(current);setSelection(current.selection);markContextDirty(false);setInspector(!overlayInspector.matches);setNotice('Context approved. Describe your change in the conversation.');})}>Approve selected context</Button><details><summary>Scope limits</summary><p className="small">Up to 24 source files and 16 checks. Individual source files have an 8 KiB limit.</p></details></footer>}</section>)}
+          </> }</> }</div>{repo&&!repo.empty&&<footer className="context-approval"><p>{!profile?'Choose an AI account before approving.':`${selection.readPaths.length+selection.writePaths.length} source files · ${selection.checks.length} independent checks`}</p><Button className="primary" disabled={!conversation||working||conversation.hasRun||!profile} onClick={()=>void job('Validating context…',async()=>{const current=await contextCall<Conversation>({version:1,action:'context',id:conversation!.id,profile,selection:{...selection,newPaths:selection.newPaths.map(path=>path.trim()).filter(Boolean)}});if(selected.current!==current.id)return;setConversation(current);setSelection(current.selection);markContextDirty(false);setInspector(!overlayInspector.matches);setNotice('Context approved. Describe your change in the conversation.');})}>Approve files and checks</Button><details><summary>Scope limits</summary><p className="small">Up to 24 source files and 16 checks. Individual source files have an 8 KiB limit.</p></details></footer>}</section></details></>}
         {currentTab==='Plan'&&conversation?.plan?.plan&&!conversation.hasRun&&<section className="scope-summary">
           <label>Independent review<select value={reviewer} disabled={working} onChange={event=>setReviewer(event.target.value)}>
             <option value="">Choose reviewer…</option>{profiles.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
@@ -1117,18 +1059,17 @@ function App() {
 
 
       </div></div></aside>
-    {preflight&&<Modal busy={Boolean(loading)} title="Review project context" onClose={()=>{if(!loading)setPreflight(false);}}><div className="preflight-recipient"><strong>Send to</strong><span>{profiles.find(item=>item.id===profile)?.name||'Choose an AI account'}</span></div><p>Review local suggestions before sharing. Nothing sent yet.</p>{contextDirty&&<p className="warning">You have unapproved context changes. Continuing without files clears that selection for this account.</p>}{preflightError&&<p className="warning" role="alert">{preflightError}</p>}<div className="actions"><Button className="primary" disabled={working} onClick={()=>{setPreflight(false);openPanel('Context');setReviewRequest(value=>value+1);}}>Review files</Button><Button disabled={working} onClick={()=>void continueWithoutFiles()}>Continue without files</Button></div><p className="small">Without files, the account cannot inspect your code.</p></Modal>}
     {resetFor&&resetFor===conversation?.turn?.id&&<Modal title="Reset chat thread?" onClose={()=>setResetFor('')}>
       <p>Reset all accounts in this task. Keep local history and approvals. Pending corrections expire.</p>
       <div className="actions"><Button onClick={()=>setResetFor('')}>Cancel</Button><Button disabled={working} onClick={()=>void resetThread()}>Reset thread</Button></div>
     </Modal>}
-    {queueOpen&&conversation&&<FollowUps profile={profile} canSend={mode==='ask'&&!scopeDirty.current&&Boolean(conversation.context?.recipient.id===profile||(!conversation.contextRequired&&repo?.empty))}
-      correct={item=>{setQueueOpen(false);void send(false,item);}} key={conversation.id} current={conversation} blocked={working||!!text.trim()} close={()=>setQueueOpen(false)}
+    {queueOpen&&conversation&&<FollowUps profile={profile} canSend={!scopeDirty.current&&Boolean(conversation.context?.recipient.id===profile||(!conversation.contextRequired&&repo?.empty))}
+      correct={item=>{setQueueOpen(false);void send(item);}} key={conversation.id} current={conversation} blocked={working||!!text.trim()} close={()=>setQueueOpen(false)}
       update={setConversation} useText={value=>{setCenterView('Chat');setText(value);setQueueOpen(false);}}
       forked={async id=>{setQueueOpen(false);await job('Opening checkpoint…',async()=>{await refreshList();await load(id);});}}/>}
     {help&&<Modal title="Quick guide" onClose={()=>setHelp(false)}>
       <p>Ask a question in a standalone session. Choose a project to work with files.</p>
-      <p>Auto checks changes privately. New offline apps save to empty folders.</p>
+      <p>Describe what to build or fix. Rivytt checks changes privately and saves verified offline apps into empty folders.</p>
       <p>Ctrl+P · Commands and tasks<br/>Ctrl+K · Focus message<br/>Ctrl+Shift+M · Models</p>
     </Modal>}
     {projectPicker&&!modal&&<Modal title="New project" busy={working} onClose={()=>{setProjectPicker(null);requestAnimationFrame(()=>document.getElementById("composer")?.focus());}}>
@@ -1170,8 +1111,6 @@ function App() {
           'New task':()=>{setPalette(false);setProjectPicker('browse');},
           ...(history.current.at>0?{'Resume previous task':()=>{setPalette(false);void moveHistory(-1);}}:{}),
           'Dictate request':()=>{setPalette(false);openCenter('Chat');void dictate('open');},
-          ...(auto&&conversation?{
-            'Task options':()=>{setPalette(false);openCenter('Chat');setOptionsTask(conversation!.id);requestAnimationFrame(()=>document.querySelector<HTMLElement>('.task-options')?.focus());}}:{}),
           'Task board':()=>{setPalette(false);openCenter('Board');},
           'Accounts':()=>{setPalette(false);setModal('accounts');},
           ...(conversation&&!conversation.importedScheduler&&!conversation.standalone?{'Advanced workspace':()=>{setPalette(false);openCenter('Workspace');},'Automations':()=>{setPalette(false);setModal('automations');}}:{}),

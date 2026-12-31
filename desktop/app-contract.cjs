@@ -12,12 +12,15 @@ function select(text){
  if(/\bexpenses?\b/i.test(text)&&/\b(?:date|category|categories)\b/i.test(text)&&/\bfilters?\b/i.test(text))
    return /\bcsv\b/i.test(text)?'ledger-csv':'ledger';
  if(/\b(?:tip|gratuity) calculator\b/i.test(text))return 'tip';
+ if(building&&/\b(?:to[ -]?do|task) list\b/i.test(text)&&
+    [/\badd\b/i,/\bedit\b/i,/\b(?:delete|remove)\b/i,/\bcomplet\w*\b/i,/\bfilter\b/i,/\b(?:persist\w*|localstorage|reload)\b/i].every(pattern=>pattern.test(text)))return 'todo';
  if(building&&/\b(app|application|tool|calculator|counter|game|tracker|timer|quiz|interactive)\b/i.test(text))return 'interaction';
 }
 function instructions(kind){
  if(kind==='interaction')return 'Provide a primary, accessible button that visibly changes the main content. Mark it data-primary. Provide valid default inputs so the first action can be tested. Do not add test-only controls.';
  if(kind?.type==='behavior')return 'Follow these interaction checks. Match labels literally. Show expected output as a separate visible text node only after the last action. Use native labels and controls. Compute results from inputs. '+JSON.stringify(kind.cases);
  if(kind==='tip')return 'Tip calculator. Required DOM IDs bill, percent and people (number inputs), calculate button, share (per person including tip, plain decimal with two places), error (visible message on invalid input).';
+ if(kind==='todo')return 'Use #task-input as the editable task title, #task-save to submit the add or edit form, #task-list for visible tasks (one direct child per task), #task-count for the remaining count, and buttons #filter-all, #filter-active and #filter-completed. Each task has accessible [data-edit], [data-remove] and [data-toggle] controls. Edit through the task form. Reject whitespace, trim titles, toggle completion both ways, and persist edits, completion and deletion in localStorage. Render user text as text. Keep the layout usable at a 390px width. IDs and attributes are on the real controls.';
  return 'Offline expense tracker. Use these DOM IDs: amount (positive decimal), category (text), date (date), save (add/update button), error (visible nonempty validation message), rows (only visible expenses, each child includes category, date, decimal amount and buttons with data-edit and data-remove attributes), empty (visible empty state), total (visible filtered sum, plain decimal with two places), filter (category text), from and to (inclusive dates). Filter immediately on input. Use type=button for all buttons. Show explicit errors in #error even on negative amounts. Do not use native alerts or browser validation popups. Display dates as YYYY-MM-DD. Each visible child of #rows must show the category, date and amount with two decimal places. The empty state must be outside #rows. Persist rows across reload. Edit through the same form. Remove immediately.'+
  (kind==='ledger-csv'?' Add #export button populating visible textarea#csv with filtered CSV, header date,category,amount and amounts with two decimals. Do not quote safe values. Use lowercase header, quote only when needed and guard spreadsheet formulas. Preserve all previous IDs, interactions and storage keys.':'');
 }
@@ -32,6 +35,26 @@ function exercise(kind,phase,key,width){
  let stage='layout';
  try{
   if(!layout())return stage+' '+innerWidth+' '+document.documentElement.scrollWidth;
+  if(kind==='todo'){
+    const first='Read '+key,edited='Read again '+key,second='Walk '+key;
+    const rows=()=>Array.from(el('task-list').children).filter(row=>visible(row)&&row.querySelector('[data-toggle]'));
+    const has=(name,count)=>rows().length===count&&rows().some(row=>row.innerText.includes(name));
+    const action=(name,control)=>click(rows().find(row=>row.innerText.includes(name)).querySelector('[data-'+control+']'));
+    const save=value=>{put('task-input',value);click(el('task-save'));};
+    const count=n=>new RegExp('\\b'+n+'\\b').test(text('task-count'));
+    if(phase===0){
+      stage='empty input';save('   ');if(rows().length||!count(0))return stage;
+      stage='add tasks';save('  '+first+'  ');save(second);if(!has(first,2)||!has(second,2)||!count(2))return stage;
+      stage='edit task';action(first,'edit');save(edited);if(!has(edited,2)||has(first,2))return stage;
+      stage='complete task';action(edited,'toggle');return count(1)&&layout()?'ok':stage;
+    }
+    if(phase===2)return has(edited,1)&&count(1)&&layout()?'ok':'persistent deletion and reopened task';
+    stage='reload persistence';if(!has(edited,2)||!has(second,2)||!count(1))return stage;
+    stage='completed filter';click(el('filter-completed'));if(!has(edited,1))return stage;
+    stage='active filter';click(el('filter-active'));if(!has(second,1))return stage;
+    stage='reopen task';click(el('filter-all'));action(edited,'toggle');if(!count(2))return stage;
+    stage='delete task';action(second,'remove');return has(edited,1)&&count(1)&&layout()?'ok':stage;
+  }
   if(kind==='tip'){
     stage='invalid split';put('bill','80');put('percent','15');put('people','0');click(el('calculate'));
     if(!text('error'))return stage;

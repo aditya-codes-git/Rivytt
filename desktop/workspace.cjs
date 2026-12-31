@@ -162,10 +162,9 @@ module.exports = function workspace(services) {
       const previous=permissions.projectMode(conversations,row)||'auto';
       if(mode===previous&&permissions.projectMode(conversations,row))return view(row);
       const revision=JSON.stringify(scope.map(item=>item.permissionPolicy));
-      if(['full','bypass'].includes(mode)&&!await confirmPermission(mode==='bypass'?'Bypass action confirmations?':'Allow full project access?',
-        (row.project||'Standalone conversation')+'\n'+(mode==='bypass'?
-        'Rivytt will skip action confirmations for this project, including supported downloads and remote writes. Existing execution, credential, provider and filesystem restrictions still apply.':
-        'Allow supported project edits and local commands without routine prompts. Downloads, remote writes and destructive operations still ask.')))return view(row);
+      if(mode==='bypass'&&!await confirmPermission('Bypass action confirmations?',
+        (row.project||'Standalone conversation')+'\nRivytt will skip action confirmations for this project, including supported downloads and remote writes. Existing execution, credential, provider and filesystem restrictions still apply.',
+        {label:'Bypass permissions',danger:true}))return view(row);
       if(active()||JSON.stringify(scope.map(item=>item.permissionPolicy))!==revision)throw Error('Project changed during permission selection');
       const originals=scope.map(item=>item.permissionPolicy);
       const policy={mode,revision:randomUUID(),at:Date.now()};
@@ -812,7 +811,7 @@ module.exports = function workspace(services) {
       const template=['vite','http'].includes(input.mode)?input.mode:undefined;
       if (input.mode === 'build'||template) {
         const info = await operation({ action: 'repository', repository: row.project });
-        if (!info.empty&&!auto?.follow) throw new Error('Build browser app needs an empty folder. Use Plan change for an existing project.');
+        if (!info.empty&&!auto?.follow) throw new Error('This starter needs an empty folder. For an existing project, describe the files and behavior to change.');
       }
       const profile = profiles()[input.profile];
       if (!profile && !input.proposal) throw new Error('Connect and select a Google or ChatGPT account first');
@@ -889,7 +888,7 @@ module.exports = function workspace(services) {
         if(process.env['RIVYTT_'+template.toUpperCase()+'_STARTER']==='0'||process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Template disabled');
         if(!recipient)throw Error('Select a connected account.');
         const detail=template==='vite'?'Download missing integrity-checked Vite packages from registry.npmjs.org. Build offline in Docker and test adding and saving a task in an isolated preview.':'Run a private Node HTTP server in Docker on an internal port. Check /health and / then stop it. No exposed port.';
-        if(!await services.confirm('Create '+(template==='vite'?'a Vite task list':'a Node JSON endpoint')+'?',detail+' Up to three requests to '+recipient.name+'. No changes to your folder until you apply.'))return view(row);
+        if(!await services.confirm(template==='vite'?'Download dependencies for the Vite task list?':'Create a Node JSON endpoint?',detail+' Up to three requests to '+recipient.name+'. No changes to your folder until you apply.'))return view(row);
         if(!profiles()[input.profile]||recipientFor(input.profile,profiles()[input.profile]).generation!==recipient.generation)throw Error('Account changed.');
       }
       if(input.mode==='repair'){

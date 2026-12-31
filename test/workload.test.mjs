@@ -4,20 +4,11 @@ import {mkdtempSync,writeFileSync,mkdirSync,readdirSync} from 'node:fs';
 import {resolve,join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
-import {suggestedMode} from '../desktop/ui/src/mode.ts';
 import supervise from '../desktop/core-supervisor.cjs';
 import sync from '../desktop/transcript.cjs';
 import Conversations from '../desktop/conversations.cjs';
 import workspace from '../desktop/workspace.cjs';
 
-test('mode suggestions only describe relevant supported actions',()=>{
- assert.equal(suggestedMode('Fix a failing test',false).id,'repair');
- assert.equal(suggestedMode('Change label and fix parser',false).id,'split');
- assert.equal(suggestedMode('Explain the failing test',false).id,'ask');
- assert.equal(suggestedMode('Create a JSON API',true).id,'http');
- assert.equal(suggestedMode('Build a task list',true).id,'vite');
- assert.equal(suggestedMode('Build an iOS application',true),null);
-});
 test('long transcript never duplicates settled entries and repairs prefix changes',()=>{
  const messages=Array.from({length:1000},(_,id)=>({id,text:'line '.repeat(100),status:'complete'}));
  const view={sourceEpoch:'one',id:'task',messages};
