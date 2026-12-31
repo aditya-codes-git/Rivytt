@@ -133,7 +133,8 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    assert.equal(await ev(`(()=>{
      const location=document.querySelector('.composer-project-row');
      const shell=document.querySelector('.composer-shell');
-     return !!location&&!shell.contains(location)&&location.getBoundingClientRect().bottom<=shell.getBoundingClientRect().top;
+     const overlap=location.getBoundingClientRect().bottom-shell.getBoundingClientRect().top;
+     return !shell.contains(location)&&overlap>=0&&overlap<=12;
    })()`),true);
    assert.equal(await ev('document.querySelector(".composer-toolbar").children[1].classList.contains("account-picker")'),true);
    const sendShape=await actionShape('.send-button');
