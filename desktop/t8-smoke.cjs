@@ -234,7 +234,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await wait('document.querySelectorAll("#account-picker-panel [role=option]").length===1');
    assert.ok(await ev('(()=>{const pane=document.querySelector(".picker-scroll");return pane.scrollWidth<=pane.clientWidth+1})()'));
    key('Down');await wait('document.activeElement.dataset.profile==="google"');
-   await wait('document.querySelector(".picker-details")?.innerText.includes("Buffered reply")');
+   await wait('document.querySelector(".picker-details")?.textContent.includes("Buffered reply")');
    await shot('model-picker');
    key('Escape');await wait('document.activeElement.id==="account"&&!document.querySelector("#account-picker-panel")');
    assert.equal(await ev('localStorage.getItem("rivytt-account:"+ '+JSON.stringify(id)+')'),initialPin);

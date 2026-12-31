@@ -18,6 +18,8 @@ function fixture(){
 const mode=JSON.parse(fs.readFileSync(${JSON.stringify(mode)},'utf8'));
 for(const name of ['GEMINI_API_KEY','OPENAI_API_KEY','GOOGLE_API_KEY','GOOGLE_APPLICATION_CREDENTIALS','AGY_ADC_AUTH','CODEX_HOME'])if(process.env[name])throw new Error('Forbidden environment '+name);
 if(process.argv.includes('login')){const other=mode.after&&fs.existsSync(${JSON.stringify(marker)});console.log('Signed in as '+(other?'other@example.invalid':'${email}')+' ('+(mode.api?'Gemini API key':'Google OAuth')+').');process.exit(0);}
+if(process.argv.includes('models')){console.log('gemini-fixture-low\\tFixture (Low)\\ngemini-fixture-high\\tFixture (High)');process.exit(0);}
+fs.writeFileSync(${JSON.stringify(marker)}+'.args',JSON.stringify(process.argv));
 const settings=JSON.parse(fs.readFileSync(process.argv[process.argv.indexOf('--settings')+1],'utf8'));
 if(settings.modelProvider!==''||settings.toolPermission!=='strict'||!settings.permissions.deny.includes('command(*)')||!settings.permissions.deny.includes('read_file(*)'))throw new Error('Missing restrictions');
 if(process.env.HOME!==process.env.USERPROFILE||path.dirname(process.cwd())!==process.env.HOME)throw new Error('Workspace/config not isolated');
@@ -111,4 +113,14 @@ test('Antigravity catalog groups only reported effort variants',()=>{
  assert.equal(models.length,1);assert.equal(models[0].id,'gemini-helium');
  assert.deepEqual(models[0].efforts,['high','low']);assert.equal(models[0].variants.low,'gemini-helium-low');
  assert.deepEqual(parseGoogleModels('--unsafe\tInvalid'),[]);
+});
+
+test('selected Antigravity model and effort reach the CLI and invalid choices never generate',async()=>{
+ const f=fixture(),schema={type:'object',properties:{answer:{type:'string'}},required:['answer'],additionalProperties:false};
+ await generateGoogle({},schema,account,{launcher:f.launcher,model:'gemini-fixture',effort:'low'});
+ const args=JSON.parse(readFileSync(f.marker+'.args','utf8'));
+ assert.equal(args[args.indexOf('--model')+1],'gemini-fixture-low');
+ unlinkSync(f.marker);
+ await assert.rejects(generateGoogle({},schema,account,{launcher:f.launcher,model:'gemini-fixture',effort:'xhigh'}),/available/);
+ assert.equal(existsSync(f.marker),false);
 });
