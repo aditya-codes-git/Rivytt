@@ -859,9 +859,7 @@ function App() {
           <div role={delivery.state==='attention'?'alert':'status'}>{delivery.stop&&delivery.state==='running'?'Stopping…':conversation.folderApplication?.state==='restored'?'Original files restored':delivery.stage}</div>
           {delivery.state==='attention'&&<Button onClick={()=>openPanel('Agents')}>Inspect failure</Button>}
           {delivery.state==='complete'&&<>
-            <p>{conversation.folderApplication?.state==='complete'&&delivery.starter?'Saved app in your project folder. Desktop and mobile checks passed. Open index.html in your browser to keep data between visits.':conversation.folderApplication?.state==='complete'?'Verified changes applied.':'Checks passed. Your original files are unchanged.'}</p>
-            {deliveryPreview?.id===delivery.id&&conversation.folderApplication?.state!=='restored'&&
-              <img className="chat-delivery-preview" src={deliveryPreview.png} alt="Screenshot from the verified desktop app preview"/>}
+            <p>{conversation.folderApplication?.state==='restored'?'The original files are back in your project.':conversation.folderApplication?.state==='complete'&&delivery.starter?'Desktop and mobile checks passed. Open index.html in your browser for persistent data.':conversation.folderApplication?.state==='complete'?'Verified changes applied.':'Checks passed. Your original files are unchanged.'}</p>
             <div className="actions">
               {conversation.browserApp&&<Button className="primary" disabled={working} onClick={()=>void job('Opening preview...',async()=>{await call('preview-app',{id:conversation.id});})}>Open app</Button>}
               <Button onClick={()=>openCenter('Changes')}>View changes</Button>
@@ -874,6 +872,8 @@ function App() {
                 }}/>}
               {!conversation.browserApp&&conversation.folderMode&&conversation.folderApplication?.state!=='restored'&&<Button disabled={working||!run?.git?.published} onClick={()=>void folderAction(conversation.folderApplication?.state==='complete')}>{conversation.folderApplication?'Restore backup':'Apply to folder'}</Button>}
             </div>
+            {deliveryPreview?.id===delivery.id&&conversation.folderApplication?.state!=='restored'&&
+              <img className="chat-delivery-preview" src={deliveryPreview.png} alt="App preview before entering any data"/>}
           </>}
         </section>}
         {run&&!delivery&&<p className="chat-run-link"><Button onClick={()=>openPanel('Agents')}>Open run activity</Button></p>}

@@ -60,8 +60,19 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
       assert.ok(await ev('window.fixtureComposer===document.querySelector("#composer")&&document.querySelector(".app").dataset.composerCentered==="false"'));
       await wait(`(()=>{
         const image=document.querySelector('.chat-delivery-preview');
-        return image?.naturalWidth>0&&image.naturalHeight>0&&Math.abs(image.naturalWidth/image.naturalHeight-11/8)<0.02;
+        return image?.naturalWidth>0&&image.naturalHeight>0&&image.naturalHeight<=800;
       })()`);
+      assert.ok(await ev('document.querySelector(".chat-delivery .actions").getBoundingClientRect().bottom<=document.querySelector(".chat-delivery-preview").getBoundingClientRect().top'));
+      if(kind==='todo'){
+        assert.ok(await ev('document.querySelector(".chat-delivery-preview").naturalHeight<500'));
+        const fs=require('node:fs'),join=require('node:path').join;
+        const screenshot=join(row().draft.directory,'delivery-preview-1100.png');
+        const first=fs.readFileSync(screenshot);
+        fs.renameSync(screenshot,join(row().draft.directory,'preview-1100.png'));
+        const regenerated=await ev('window.rivyttDesktop.workspace('+JSON.stringify({action:'delivery-preview',id:s.id,deliveryId:row().delivery.id})+')');
+        assert.ok(regenerated?.startsWith('data:image/png;base64,'));
+        assert.deepEqual(fs.readFileSync(screenshot),first);
+      }
       assert.equal(await ev('document.querySelectorAll("#main-panel-Chat article.message.system, #main-panel-Chat .message-meta, #main-panel-Chat .message-avatar, #main-panel-Chat [aria-label=Permission]").length'),0);
       assert.ok(await ev('document.querySelector("#main-panel-Chat").getClientRects().length>0&&document.querySelector("#workspace-inspector").inert'));
       assert.equal(await ev('[...document.querySelectorAll("#main-panel-Chat button")].filter(b=>["Start work","Finish automatically","Allow once"].includes(b.textContent.trim())).length'),0);

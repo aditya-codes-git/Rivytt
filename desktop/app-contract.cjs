@@ -91,8 +91,44 @@ function exercise(kind,phase,key,width){
   return sum(0,'0.00')&&text('empty')?'ok':stage;
  }catch{return stage;}
 }
-async function verify(services,files,kind,signal){
+function previewBundle(files){
  const bundle={...files};delete bundle['README.md'];
+ return bundle;
+}
+function contentBounds(){
+ const elements=[...document.body.children].filter(element=>!element.matches('script,style,template,noscript')&&
+   element.checkVisibility({visibilityProperty:true,opacityProperty:true}));
+ if([...document.body.childNodes].some(node=>node.nodeType===Node.TEXT_NODE&&node.textContent.trim()))return null;
+ const boxes=elements.map(element=>element.getBoundingClientRect()).filter(rect=>rect.width>0&&rect.height>0);
+ if(!boxes.length)return null;
+ const padding=20;
+ const x=Math.max(0,Math.floor(Math.min(...boxes.map(rect=>rect.left)))-padding);
+ const y=Math.max(0,Math.floor(Math.min(...boxes.map(rect=>rect.top)))-padding);
+ const right=Math.min(innerWidth,Math.ceil(Math.max(...boxes.map(rect=>rect.right)))+padding);
+ const bottom=Math.min(innerHeight,Math.ceil(Math.max(...boxes.map(rect=>rect.bottom)))+padding);
+ return right-x>=160&&bottom-y>=100?{x,y,width:right-x,height:bottom-y}:null;
+}
+async function setViewport(wc,width){
+ wc.debugger.attach();
+ await wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
+ await wc.loadURL(wc.getURL());
+}
+async function captureClean(wc){
+ const bounds=await wc.executeJavaScriptInIsolatedWorld(999,[{code:'document.fonts.ready.then(() => ('+contentBounds.toString()+')())'}]);
+ const image=await wc.capturePage(bounds||undefined,{stayHidden:true,stayAwake:true});
+ if(image.isEmpty())throw Error('Missing browser screenshot.');
+ return image.toPNG();
+}
+async function deliveryPreview(services,files){
+ const width=1100;
+ const preview=await services.previewApp(previewBundle(files),undefined,undefined,undefined,true,{width,height:800});
+ try{
+  await setViewport(preview.webContents,width);
+  return await captureClean(preview.webContents);
+ }finally{if(!preview.isDestroyed())preview.destroy();}
+}
+async function verify(services,files,kind,signal){
+ const bundle=previewBundle(files);
  const screenshots=[];
  for(const width of [390,1100]){
   signal?.throwIfAborted();
@@ -101,9 +137,8 @@ async function verify(services,files,kind,signal){
   const wc=preview.webContents,close=()=>{if(!preview.isDestroyed())preview.destroy();};
   signal?.addEventListener('abort',close,{once:true});
   try{
-   wc.debugger.attach();
-   await wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
-   await wc.loadURL(wc.getURL());
+   await setViewport(wc,width);
+   const png=await captureClean(wc);
    const key=randomUUID().slice(0,6),url=wc.getURL();
    const generic=kind?.type==='behavior',interaction=kind==='interaction';
    for(let phase=0;phase<(generic?kind.cases.length:kind==='tip'||interaction?1:3);phase++){
@@ -116,13 +151,9 @@ async function verify(services,files,kind,signal){
     const status=interaction?await require('./behavior.cjs').exercisePrimary(wc,width,signal):generic?await require('./behavior.cjs').exerciseCase(wc,kind.cases[phase],width,signal):
       await wc.executeJavaScriptInIsolatedWorld(999,[{code}]);
     if(status!=='ok')return {failure:(generic?'Case '+(phase+1)+': ':'')+status+' at '+width+'px'};
-    if(phase===0){
-     const image=await wc.capturePage();
-     if(image.isEmpty())throw Error('Missing browser screenshot.');
-     screenshots.push({width,png:image.toPNG()});
-    }
     if(error||url!==wc.getURL())return {failure:'browser error or blocked request at '+width+'px'};
    }
+   screenshots.push({width,png});
   }finally{signal?.removeEventListener('abort',close);close();}
  }
  return {revision:fingerprint(files),screenshots};
@@ -141,7 +172,7 @@ async function qualify({services,kind,request,dispatch,signal,progress,previous}
   const proof=await run('check',[kind,fingerprint(files)],()=>verify(services,files,kind,signal),v=>({failure:v.failure,revision:v.revision}));
   if(!proof.failure){
    const {writeFileSync}=require('node:fs'),{join}=require('node:path');
-   for(const {width,png} of proof.screenshots)writeFileSync(join(result.directory,'preview-'+width+'.png'),png,{flag:'wx'});
+   for(const {width,png} of proof.screenshots)writeFileSync(join(result.directory,'delivery-preview-'+width+'.png'),png,{flag:'wx'});
    result.appContract={kind,revision:proof.revision,attempts:attempt,corrected:failure,...(baseline&&{baseline})};
    return result;
   }
@@ -149,4 +180,4 @@ async function qualify({services,kind,request,dispatch,signal,progress,previous}
  }
  throw Error('App check failed twice: '+failure+'. Original files unchanged.');
 }
-module.exports={select,instructions,verify,qualify,fingerprint};
+module.exports={select,instructions,verify,qualify,fingerprint,deliveryPreview};

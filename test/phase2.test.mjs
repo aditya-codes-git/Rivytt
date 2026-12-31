@@ -52,7 +52,9 @@ test('missing behavior exhausts one correction without approving a loaded page',
  const journal=[],signals=[];
  const services={core:{goal:async({step})=>journal.push(step)},previewApp:async()=>({
    isDestroyed:()=>false,destroy(){},webContents:{debugger:{attach(){},sendCommand:async()=>{}},
-     loadURL:async()=>{},getURL:()=>'rivytt-preview://fixture',executeJavaScriptInIsolatedWorld:async()=>'combined filters'}
+     loadURL:async()=>{},getURL:()=>'rivytt-preview://fixture',
+     capturePage:async()=>({isEmpty:()=>false,toPNG:()=>Buffer.from('fixture')}),
+     executeJavaScriptInIsolatedWorld:async(_world,[{code}])=>code.startsWith('document.fonts')?null:'combined filters'}
  })};
  await assert.rejects(qualify({services,kind:'ledger',request:{goal},signal:new AbortController().signal,
    dispatch:async input=>{signals.push(input.contract.failure);return {plan:proposal(goal)};},progress(){} }),/failed twice/);

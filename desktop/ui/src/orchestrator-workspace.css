@@ -347,8 +347,9 @@ details[open]>summary::before{transform:translateY(-65%) rotate(135deg)}
 .run-history > li { margin-block-end: .75em; }
 .chat-delivery-preview {
   display: block;
-  width: min(100%, 36rem);
-  aspect-ratio: 11 / 8;
-  object-fit: contain;
-  border-radius: 8px;
+  max-inline-size: min(100%, 40rem);
+  max-block-size: 420px;
+  margin-block-start: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
 }

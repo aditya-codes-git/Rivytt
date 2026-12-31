@@ -1,5 +1,5 @@
 const { join, basename } = require('node:path');
-const { readFileSync, readdirSync, existsSync, lstatSync } = require('node:fs');
+const { readFileSync, readdirSync, existsSync, lstatSync, writeFileSync } = require('node:fs');
 const { createHash,randomUUID } = require('node:crypto');
 const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 const historyPacket=require('./context-history.cjs');
@@ -15,6 +15,7 @@ module.exports = function workspace(services) {
   const reviewPages=require('./review-pages.cjs')();
   const effect=(row,action,run,key)=>services.core?services.core.effect(row.id,action,run,key):run();
   const captures=new Map();
+  const deliveryPreviews=new Map();
   const github=require('./github.cjs').github({...services,requireCheck:async(row,status)=>{
     const receipt=row.lastCheck;
     if(receipt?.status!=='exited'||!receipt.head||receipt.head!==status.head||!receipt.paths)throw Error('Run a fresh local check on this clean commit first.');
@@ -639,9 +640,27 @@ module.exports = function workspace(services) {
     }
     if(action==='dev')return dev(row,input);
     if(action==='delivery-preview'){
-      if(row.delivery?.state!=='complete'||row.delivery.id!==input.deliveryId||
-         !row.draft?.appContract||view(row).folderApplication?.state==='restored')return null;
-      const path=join(row.draft.directory,'preview-1100.png');
+      const draft=row.draft;
+      const available=()=>row.delivery?.state==='complete'&&row.delivery.id===input.deliveryId&&
+        row.draft===draft&&draft?.appContract&&view(row).folderApplication?.state!=='restored';
+      if(!available())return null;
+      const path=join(draft.directory,'delivery-preview-1100.png');
+      if(!existsSync(path)){
+        const app=require('./app-contract.cjs');
+        const task=draft.plan.tasks[0];
+        if(!task||draft.plan.tasks.length!==1)return null;
+        const files={...draft.appContract.baseline,...Object.fromEntries(task.edits.map(edit=>[edit.path,edit.after]))};
+        if(app.fingerprint(files)!==draft.appContract.revision)return null;
+        let pending=deliveryPreviews.get(path);
+        if(!pending){
+          if(deliveryPreviews.size>=2)return null;
+          pending=app.deliveryPreview(services,files).finally(()=>deliveryPreviews.delete(path));
+          deliveryPreviews.set(path,pending);
+        }
+        const image=await pending;
+        if(!available()||!conversations.rows.includes(row)||image.length>420000)return null;
+        try{writeFileSync(path,image,{flag:'wx'});}catch(error){if(error.code!=='EEXIST')throw error;}
+      }
       const stat=lstatSync(path,{throwIfNoEntry:false});
       if(!stat?.isFile()||stat.size>420000)return null;
       const png=readFileSync(path);
