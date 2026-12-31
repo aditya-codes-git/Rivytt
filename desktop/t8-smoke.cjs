@@ -363,6 +363,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    assert.ok(stopMs<250,'Stop confirmation: '+stopMs);
    phases.push('Auto acknowledgement and Stop meet local budgets');
    const home=async()=>{
+     await wait('document.querySelector(".home-link:enabled")');
      await ev('document.querySelector(".home-link").click();true');
      await wait('document.activeElement.id==="composer"&&document.querySelector(".app").dataset.home==="true"');
    };
