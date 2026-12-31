@@ -185,6 +185,15 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    for(const theme of ['dark','light']){
      await ev('document.documentElement.dataset.theme='+JSON.stringify(theme)+';document.querySelector(".permission-picker>.menu-trigger").click();true');
      await wait('document.querySelectorAll(".permission-picker [data-permission]").length===4');
+       const compact=await ev(`(()=>{
+         const panel=document.querySelector('.permission-picker .flyout-options');
+         const label=panel.querySelector('strong');
+         return {height:panel.getBoundingClientRect().height,margin:getComputedStyle(label).margin,
+           alert:getComputedStyle(label).color};
+       })()`);
+       assert.ok(compact.height<280,'Permission menu height: '+compact.height);
+       assert.equal(compact.margin,'0px');
+       assert.equal(compact.alert,theme==='dark'?'rgb(255, 105, 86)':'rgb(180, 35, 24)');
      await shot('permissions-'+theme);
      assert.deepEqual((await auditPage()).violations,[]);
      key('Escape');await wait('!document.querySelector(".permission-picker .flyout-options")');

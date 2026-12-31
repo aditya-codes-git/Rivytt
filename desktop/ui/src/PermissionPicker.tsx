@@ -4,10 +4,10 @@ export const permissionLabels:Record<PermissionMode,string>={
   full:'Full access',ask:'Ask for approval',auto:'Approve for me',bypass:'Bypass permissions'
 };
 const descriptions:Record<PermissionMode,string>={
-  full:'Edits project files and runs local commands without asking.',
-  ask:'Asks before project changes and execution.',
+  full:'Edits files and runs local commands without asking.',
+  ask:'Asks before project changes and commands.',
   auto:'Handles routine work. Asks when more access is needed.',
-  bypass:'Skips Rivytt confirmations within the execution environment.'
+  bypass:'Skips action confirmations in this workspace.'
 };
 export function PermissionPicker({value,disabled,onChange}:{value:PermissionMode;disabled:boolean;onChange:(mode:PermissionMode)=>void}){
   return <Flyout className="permission-picker" label={'Permissions: '+permissionLabels[value]} disabled={disabled}
