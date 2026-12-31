@@ -16,3 +16,15 @@ The desktop backend validates mode changes and resolves the saved policy indepen
 All modes retain candidate validation, file conflict checks, protected execution environments, provider restrictions, authentication checks, and supported-workflow limits. Bypass does not give provider workers an unrestricted host shell or add unsupported actions. The manual task options and exact-commit checks remain available.
 
 Home selections take effect through the backend when the project or standalone task is created. Elevated selections are confirmed before that policy becomes active. Existing projects load their saved setting.
+
+## Verification
+
+The installed Windows build passed the four-mode selection and backend-denial fixture in both themes. The same run checked keyboard navigation, reduced motion, 100 task switches, 96 panel toggles per theme, 100–200% zoom, project creation, model selection, diff review, and accessibility. The automated accessibility scans reported no violations. See the [installed results](permission-modes-installed.json).
+
+Seven backend tests cover persistence, project inheritance, elevated consent, blocked policy changes during active work, denied execution, forged renderer fields, independent concurrent contexts, and expanded-scope confirmation. Run them with `node --test test/permission-policy.test.mjs`. The delivery and T15 regression tests and TypeScript checks also passed.
+
+An installed synthetic expense-tracker flow completed with zero dialogs and zero routine approvals. It corrected combined filters at 390 px, delivered CSV support, and passed write/reopen persistence checks. These checks used disposable fixtures and local provider substitutes, with no subscription calls or API keys. They do not establish new live-provider compatibility evidence.
+
+![Permission picker in dark mode](images/permissions-dark.png)
+
+![Permission picker in light mode](images/permissions-light.png)
