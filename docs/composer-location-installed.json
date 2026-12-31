@@ -1,0 +1,102 @@
+{
+  "passed": true,
+  "packaged": true,
+  "phases": [
+    "settings navigation, agents, dictation, shortcuts and theme",
+    "four permission modes, backend denial, elevated confirmation and both theme menus",
+    "focused home, 200% zoom, cancel and offline transcript handoff",
+    "provider search and arrow navigation, Escape restores focus, Enter selects",
+    "review local changes from chat",
+    "unified and split show the same patch, clipboard works, browse leaves project intact",
+    "keyboard blocker link and resume restore exact diff and unsent draft",
+    "unified search opens a file and pins a task",
+    "100 alternating keyboard switches with focus and draft intact",
+    "dark · 96 rapid panel toggles retain the composer and final rail state",
+    "light · 96 rapid panel toggles retain the composer and final rail state",
+    "both themes, reduced motion, enlarged layouts and accessibility tree",
+    "Auto acknowledgement and Stop meet local budgets",
+    "home Send delivers once to standalone chat with project tools blocked",
+    "Git repository and new empty folder"
+  ],
+  "audits": [
+    {
+      "name": "general",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "name": "agents",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "name": "dictation",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "name": "shortcuts",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "name": "settings-light",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "scale": 1,
+      "theme": "dark",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "scale": 1,
+      "theme": "light",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "scale": 1.25,
+      "theme": "dark",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "scale": 1.25,
+      "theme": "light",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "scale": 1.5,
+      "theme": "dark",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "scale": 1.5,
+      "theme": "light",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "scale": 2,
+      "theme": "dark",
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "scale": 2,
+      "theme": "light",
+      "violations": [],
+      "incomplete": []
+    }
+  ],
+  "switchesMs": 4894.549999999999,
+  "ack": [
+    25,
+    28.600000000093132
+  ],
+  "stopMs": 29.5
+}
