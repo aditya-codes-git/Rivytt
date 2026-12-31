@@ -95,7 +95,7 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,automat
     }else if(e.key==='ArrowRight'&&e.target===effortButton.current){
       e.preventDefault();setSubmenu(true);
     }else if(e.key==='ArrowDown'||e.key==='ArrowUp'){
-      const selector=submenu?'#effort-menu button':'.picker-scroll button';
+      const selector=submenu?'#effort-menu button':'.picker-scroll button:not(.picker-providers button)';
       const buttons=Array.from(panel.current!.querySelectorAll<HTMLButtonElement>(selector));
       if(!buttons.length)return;
       e.preventDefault();
