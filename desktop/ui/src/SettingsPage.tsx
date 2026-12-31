@@ -17,6 +17,7 @@ export type SettingsPageProps = React.ComponentProps<typeof Accounts> & {
   notice?:string;
   onClose:()=>void; onAutomations:()=>void;
   onVoice:()=>void; onRestored:()=>Promise<void>;
+  chatCount:number; onDeleteChats:()=>void;
 };
 const api=window.rivyttDesktop;
 const categories=[
@@ -27,7 +28,7 @@ const categories=[
   ['Dictation','microphone offline whisper audio speech voice setup'],
   ['Shortcuts','keyboard navigation key bindings commands'],
   ['This computer','tools readiness cli installation ollama node git local models advanced policy'],
-  ['Storage','backup restore recovery']
+  ['Storage','backup restore recovery delete all chats clear history']
 ] as const;
 type Section=typeof categories[number][0];
 const icons={
@@ -198,11 +199,15 @@ export function SettingsPage(props:SettingsPageProps){
               <Row title="Updates" hint="Unsigned build. Automatic updates are off."/>
             </Group>
           </>}
-          {current==='Storage'&&<Group title="Recovery">
+          {current==='Storage'&&<><Group title="Chat history">
+            <Row title="Delete all chats" hint="Clears local chat history. Projects, files and cloud backups stay available.">
+              <button className="delete-chat-history" disabled={working||!props.chatCount} onClick={props.onDeleteChats}>Delete all chats</button>
+            </Row>
+          </Group><Group title="Recovery">
             <Row title="Backups" hint="Verify a backup before restoring saved runs.">
               <button disabled={working} onClick={()=>void job('Verifying backup…',async()=>{if((await api.restore())?.restored)await props.onRestored();})}>Restore verified backup</button>
             </Row>
-          </Group>}
+          </Group></>}
         </div>
       </div>
     </section>

@@ -1,16 +1,20 @@
 const { existsSync, readFileSync, writeFileSync, renameSync, statSync, openSync, closeSync, fsyncSync } = require('node:fs');
 const { randomUUID, createHash } = require('node:crypto');
 const { basename } = require('node:path');
+const projectKey = project => createHash('sha256').update(project).digest('hex').slice(0,20);
 
 module.exports = class Conversations {
   constructor(file) {
     this.file = file;
     this.rows = [];
+    this.projects = new Map();
     if (existsSync(file)) {
       if (statSync(file).size > 16 * 1024 * 1024) throw new Error('Conversation archive exceeds its size limit');
       const stored = JSON.parse(readFileSync(file, 'utf8'));
       if (stored.version !== 1 || !Array.isArray(stored.conversations)) throw new Error('Unsupported conversation archive; existing data was preserved');
       this.rows = stored.conversations;
+      for (const project of stored.projects || []) this.projects.set(project.path, project);
+      for (const row of this.rows) this.rememberProject(row);
       for (const row of this.rows) for (const message of row.messages) if (message.status === 'pending') {
         message.status = 'interrupted'; message.text = 'This request was interrupted. Send it again when ready.';
       }
@@ -23,7 +27,7 @@ module.exports = class Conversations {
     }
   }
   save() {
-    const data = JSON.stringify({ version: 1, conversations: this.rows });
+    const data = JSON.stringify({ version: 1, conversations: this.rows, projects: this.listProjects() });
     if (Buffer.byteLength(data) > 16 * 1024 * 1024) throw new Error('Conversation archive is full. Start with a smaller history export.');
     writeFileSync(this.file + '.tmp', data, { mode: 0o600 });
     const descriptor = openSync(this.file + '.tmp', 'r+');
@@ -36,8 +40,24 @@ module.exports = class Conversations {
       messages: [], selection: { readPaths: [], writePaths: [], newPaths: [], checks: [] }, revision: 0 };
     initialize?.(row);
     this.rows.unshift(row);
-    try{this.save();}catch(error){this.rows.shift();throw error;}
+    const added = this.rememberProject(row);
+    try{this.save();}catch(error){this.rows.shift();if(added)this.projects.delete(project);throw error;}
     return row;
+  }
+  rememberProject(row) {
+    if(!row.project||row.importedScheduler||this.projects.has(row.project))return false;
+    this.projects.set(row.project,{key:projectKey(row.project),path:row.project,name:row.name});
+    return true;
+  }
+  listProjects() { return [...this.projects.values()]; }
+  remove(rows, project) {
+    const previous = this.rows;
+    const ids = new Set(rows.map(row => row.id));
+    const registered = project && this.projects.get(project);
+    this.rows = previous.filter(row => !ids.has(row.id));
+    if(registered)this.projects.delete(project);
+    try{this.save();}catch(error){this.rows=previous;if(registered)this.projects.set(project,registered);throw error;}
+    return [...ids];
   }
   restoreChats(chats, account) {
     const { chatSnapshot } = require('./account-sync.cjs');
@@ -74,7 +94,7 @@ module.exports = class Conversations {
       path:part.path,check:part.check,after:part.after.map(j=>leadCheckpoint.parts[j].path),
       name:leadCheckpoint.slots[i]?.name||graphNames?.[i],verified:!!leadCheckpoint.slots[i]}))}),goal:leadCheckpoint.goal,verified:leadCheckpoint.slots.filter(Boolean).length,total:leadCheckpoint.parts.length}}),messages, hasRun: Boolean(run), plan: draft ? { base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions } : undefined };
   }
-  list() { return this.rows.map(row => ({ id: row.id, title: row.title, name: row.name, projectPath:row.project,projectKey:createHash('sha256').update(row.project||row.id).digest('hex').slice(0,20),blocker:row.delivery?.state==='running'?undefined:row.delivery?.state==='attention'?'Checks':row.githubLink?.attention?'GitHub':row.leadCheckpoint&&!row.draft?'Resume split':row.lastCheck&&['failed','unconfirmed'].includes(row.lastCheck.status)?'Checks':
+  list() { return this.rows.map(row => ({ id: row.id, title: row.title, name: row.name, projectPath:row.importedScheduler?'':row.project,projectKey:projectKey(row.project||row.id),blocker:row.delivery?.state==='running'?undefined:row.delivery?.state==='attention'?'Checks':row.githubLink?.attention?'GitHub':row.leadCheckpoint&&!row.draft?'Resume split':row.lastCheck&&['failed','unconfirmed'].includes(row.lastCheck.status)?'Checks':
     row.pendingGoal?'Question':row.draft?.plan&&!row.run?'Review plan':row.turn?.status==='interrupted'?'Recovery':undefined,
     status:row.delivery?.state==='running'?'working':row.delivery?.state==='attention'?'attention':row.delivery?.state==='stopped'?'stopped':row.delivery?.state==='complete'&&row.turn?.status==='complete'?'published':row.turn?.status==='waiting'||row.turn?.status==='stopping'?'working':row.turn?.status==='error'?'attention':row.turn?.status==='interrupted'?'stopped':!row.run&&row.turn?.status==='complete'?'ready':undefined, updatedAt: row.updatedAt, hasRun: Boolean(row.run) })); }
 };

@@ -106,8 +106,49 @@ module.exports = function workspace(services) {
   const goals=require('./goals.cjs').coordinator({...services,askInChat},recipientFor);
   const token=Symbol('local delivery');
   const delivery=require('./delivery.cjs').controller({services,runtime,view,notify,invoke:(input,guard)=>handle(input,token,guard)});
+  let deletingHistory=false;
+  async function deleteHistory(input){
+    const {scope,id}=input;
+    if(input.version!==1||!['chat','project','all'].includes(scope)||
+       (scope==='all'?id!==undefined:typeof id!=='string'||!id||id.length>64))throw Error('Invalid history deletion');
+    if(deletingHistory)throw Error('A deletion is already awaiting confirmation.');
+    const chat=scope==='chat'?conversations.get(id):null;
+    const project=scope==='project'?conversations.listProjects().find(item=>item.key===id):null;
+    if(scope==='project'&&!project)throw Error('Project not found');
+    const targets=()=>conversations.rows.filter(row=>scope==='all'||row===chat||
+      project&&row.project===project.path);
+    const rows=targets();
+    if(!rows.length&&!project)return [];
+    function check(){
+      const current=targets();
+      if(current.length!==rows.length||rows.some(row=>!current.includes(row))||
+         project&&!conversations.projects.has(project.path))throw Error('Chat history changed. Try again.');
+      if(rows.some(row=>busy.has(row.id)||preparing.has(row.id)||turns.has(row.id)||checks.has(row.id)||
+        permissionOperations.has(row.id)||decisions.has(row.id)||projectBusy.has(row.project)||
+        row.pendingSubmission||row.delivery?.state==='running'))throw Error('Stop active work before deleting these chats.');
+    }
+    check();
+    deletingHistory=true;
+    try{
+      const message=chat?'Delete this chat?':project?'Delete this project from Rivytt?':'Delete all local chats?';
+      const name=chat?.title||project?.path;
+      const detail=(name?name+'\n\n':'')+
+        `${rows.length} ${rows.length===1?'chat':'chats'} will be deleted from this device. Project files, saved runs and cloud backups are kept.`;
+      if(!await confirmPermission(message,detail))return null;
+      check();
+      const deleted=conversations.remove(rows,project?.path);
+      for(const id of deleted){
+        services.retireContext?.(id);
+        viewSequences.delete(id);
+        captures.delete(id);
+        for(const [key,controller] of lookups)if(key.startsWith(id+':'))controller.abort();
+      }
+      return deleted;
+    }finally{deletingHistory=false;}
+  }
   async function handle(input,auto,checkGoal){
     input=validateCommand(input);
+    if(input.action==='history-delete')return deleteHistory(input);
     if(!input.id||['list','new','import'].includes(input.action))return execute(input,auto,checkGoal);
     const row=conversations.get(input.id);
     if(input.action==='permissions-set'){
@@ -134,7 +175,7 @@ module.exports = function workspace(services) {
     }
     const mode=permissions.projectMode(conversations,row);
     return permissionContext.run({mode,input},async()=>{
-      const tracked=permissions.mutates(input)||['send','goal-submit','github','automation'].includes(input.action);
+      const tracked=permissions.mutates(input)||['send','goal-submit','github','automation','approve-plan','control','finish-delivery','advanced-workspace','context-approve','context-revoke'].includes(input.action);
       if(tracked)permissionOperations.set(row.id,(permissionOperations.get(row.id)||0)+1);
       try{
       if(mode==='ask'&&permissions.mutates(input)){
@@ -157,21 +198,33 @@ module.exports = function workspace(services) {
     input = validateCommand(input);
     const { action } = input;
     if (action === 'list') return conversations.list();
+    if (action === 'projects') return conversations.listProjects();
     if(action==='provider-capabilities'&&!input.id){
       const profile=Object.hasOwn(profiles(),input.profile)?profiles()[input.profile]:undefined;
       if(!profile)throw Error('Select a connected account');
       return operation({action:'chat-capabilities',profile,sessionId:'home',traceId:input.requestId});
     }
     if (action === 'new') {
+      if(input.projectKey!==undefined){
+        if(typeof input.projectKey!=='string'||input.from||input.kind)throw Error('Choose one way to start the task.');
+        const project=conversations.listProjects().find(item=>item.key===input.projectKey);
+        if(!project)throw Error('Project not found');
+        const info=await operation({action:'repository',repository:project.path});
+        if(conversations.projects.get(project.path)!==project)throw Error('Project was removed');
+        const row=conversations.create(info.root,item=>{item.projectKind=info.kind||'git';});
+        return {conversation:view(row),repository:info};
+      }
       if(input.kind!==undefined&&(!['folder','git','create','standalone'].includes(input.kind)||input.from))
         throw Error('Choose one way to start the task.');
       if(input.kind==='standalone'||input.from&&conversations.get(input.from).standalone){
         const row=conversations.create('',item=>{item.name='Standalone';item.standalone=true;});
         return {conversation:view(row),repository:null};
       }
-      const project = input.from ? conversations.get(input.from).project : await services.chooseProject(input.kind);
+      const source=input.from?conversations.get(input.from):null;
+      const project = source ? source.project : await services.chooseProject(input.kind);
       if (!project) return null;
       const info = await operation({ action: 'repository', repository: project });
+      if(source&&conversations.get(source.id)!==source)throw Error('Source chat was removed');
       if(input.kind==='git'&&!info.git)throw Error('Choose a Git repository, or use Open local folder.');
       const row = conversations.create(info.root,item=>{item.projectKind=info.kind||'git';});
       return { conversation: view(row), repository: info };
@@ -181,10 +234,11 @@ module.exports = function workspace(services) {
       const existing = conversations.rows.find(row => row.run?.path === old.path);
       if (existing) return view(existing);
       const info = old.kind === 'state' ? await operation({ action: 'run-info', path: old.path }) : undefined;
-      const row = conversations.create(info?.repository || old.path);
-      row.name = old.kind === 'state' ? basename(info.repository) : 'Scheduled work';
-      row.title = old.title; row.run = { path: old.path, kind: old.kind, historyId: old.id, runId: info?.runId };
-      row.importedScheduler = old.kind === 'db';
+      const row = conversations.create(info?.repository || old.path,item=>{
+        item.name = old.kind === 'state' ? basename(info.repository) : 'Scheduled work';
+        item.title = old.title; item.run = { path: old.path, kind: old.kind, historyId: old.id, runId: info?.runId };
+        item.importedScheduler = old.kind === 'db';
+      });
       conversations.message(row, 'system', 'Existing run linked. Original evidence is preserved.', 'notice');
       return view(row);
     }

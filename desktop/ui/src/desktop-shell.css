@@ -95,6 +95,13 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 }
 .app .sidebar .project-group nav[aria-label=Sessions] button.session-row,.sidebar .rail-group button.session-row{padding-left:11px}
 .sidebar .session-row .task-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.sidebar .rail-deletable{display:flex;align-items:center;min-width:0}
+.sidebar .rail-deletable>button:first-child{flex:1;min-width:0;width:auto}
+.sidebar .rail-deletable .rail-delete{flex:0 0 28px;min-width:28px;width:28px;min-height:28px;padding:0;justify-content:center;color:var(--muted);opacity:0}
+.sidebar .rail-deletable:is(:hover,:focus-within) .rail-delete{opacity:1}
+.sidebar .rail-deletable .rail-delete:hover:enabled{color:var(--danger);background:var(--danger-bg)}
+.app .sidebar .project-group .project-new-chat{padding-left:30px;color:var(--muted);font-size:12px}
+@media(hover:none){.sidebar .rail-deletable .rail-delete{opacity:1}}
 .sidebar .session-row .task-indicator{width:6px;height:6px;background:var(--muted);border:none;border-radius:50%;flex:none}
 .sidebar .task-indicator.idle{visibility:hidden}
 .sidebar .task-indicator.attention{background:#e0ab5e}

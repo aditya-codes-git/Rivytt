@@ -26,6 +26,7 @@ import { MessageView } from './MessageView';
 import { ChangeDiff } from './ChangeDiff';
 import {ContextSelection} from './ContextSelection';
 import {ProjectNavigation} from './ProjectNavigation';
+import type {SavedProject} from './types';
 import {PaneResizer} from './PaneResizer';
 import type {ContextRange} from './types';
 import type {TurnCommand,ContextCommand,QueueCommand} from './turn-command.generated';
@@ -75,6 +76,8 @@ function App() {
     return current;
   });
   const [list,setList] = useState<Recent[]>([]), [legacy,setLegacy] = useState<Recent[]>([]), [profiles,setProfiles] = useState<Profile[]>([]);
+  const [projects,setProjects]=useState<SavedProject[]>([]);
+  const listVersion=useRef(0);
   const [conversation,setConversationState] = useState<Conversation|null>(null), [repo,setRepo] = useState<Repository|null>(null), [run,setRun] = useState<Run|null>(null);
   const [selection,setSelection] = useState<Selection>(emptySelection), [text,setText] = useState(()=>localStorage.getItem('rivytt-home-draft')||''), [mode,setMode] = useState<SendCommand['mode']>('ask'), [profile,setProfile] = useState('');
   const homeDraft=useRef(text);
@@ -199,7 +202,12 @@ function App() {
   const chatScroll=useRef(0);
   const selected = useRef<string|null>(null), scroller = useRef<HTMLDivElement>(null), nearBottom = useRef(true);
   const openCitation=useCallback((messageId:string,sourceId:string)=>{const id=selected.current;if(!id)return;void contextCall<ContextRange>({version:1,action:'context-citation',id,messageId,sourceId}).then(value=>{if(selected.current===id)setCitation(value);},error=>setNotice(cleanError(error)));},[]);
-  const refreshList = async () => {setList(await call<Recent[]>('list'));setLegacy(await api.recent());};
+  const refreshChats = async () => {
+    const version=++listVersion.current;
+    const [items,savedProjects]=await Promise.all([call<Recent[]>('list'),call<SavedProject[]>('projects')]);
+    if(listVersion.current===version){setList(items);setProjects(savedProjects);}
+  };
+  const refreshList=async()=>{await Promise.all([refreshChats(),api.recent().then(setLegacy)]);};
   const job = async (title:string, action:()=>Promise<void>) => {const version=++jobVersion.current;setLoading(title);setNotice('');try{await action();}catch(error){if(version===jobVersion.current)setNotice(cleanError(error));}finally{if(version===jobVersion.current)setLoading('');}};
   const taskLoad=useRef(0),jobVersion=useRef(0);
   const [openDiffs,setOpenDiffs]=useState<string[]>([]);
@@ -330,7 +338,7 @@ function App() {
     let listTimer:ReturnType<typeof setTimeout>|undefined;
     const refreshAttention=()=>{
       clearTimeout(listTimer);
-      listTimer=setTimeout(()=>void call<Recent[]>('list').then(setList,()=>{}),180);
+      listTimer=setTimeout(()=>void refreshChats().catch(()=>{}),180);
     };
     const unsubscribe=api.onConversationChanged?.(id=>{
       if(id==='!core-paused')setNotice('Recovery paused after repeated Core exits. Restart Rivytt.');
@@ -376,21 +384,40 @@ function App() {
   },[conversation?.id,text]);
   useEffect(()=>{const key=(event:KeyboardEvent)=>{if((event.ctrlKey||event.metaKey)&&event.key==='k'){event.preventDefault();setCenterView('Chat');requestAnimationFrame(()=>document.querySelector<HTMLTextAreaElement>('#composer')?.focus());}if(event.key==='Escape'){setModal(null);setPacket(null);}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[]);
   const handoff=useRef('');
-  function openHome(){
-    if(working)return;
+  function openHome(deleted=false){
+    if(working&&!deleted)return;
     if(!conversation&&centerView==='Chat'){setSidebarView('projects');setNavigationOpen(false);document.getElementById('composer')?.focus();return;}
-    if(conversation)rememberView(conversation.id);
+    if(conversation&&!deleted)rememberView(conversation.id);
     setSelection(emptySelection);setReviewFocus('');setPreflight(false);setOptionsTask('');setModel('');setEffort('');setPacket(null);setGate(undefined);setPartner('');
     ++taskLoad.current;
     selected.current=null;handoff.current='';
     setConversation(null);setRepo(null);setRun(null);setNotice('');setAutoTask('home');setMode('ask');
     setInspector(false);setCenterView('Chat');setNavigationOpen(false);setSidebarView('projects');localStorage.removeItem('rivytt-resume-workspace');
     markContextDirty(false);setText(homeDraft.current);
-    requestAnimationFrame(()=>document.getElementById('composer')?.focus());
+    requestAnimationFrame(()=>{if(!document.querySelector('dialog[open]'))document.getElementById('composer')?.focus();});
   }
-  async function newTask(from?:string,kind?:ProjectKind,resume=false){
+  function deleteHistory(scope:'chat'|'project'|'all',id?:string){
+    void job('Deleting chats…',async()=>{
+      const result=await call<string[]|null>('history-delete',{version:1,scope,id});
+      if(!result)return;
+      const removed=new Set(result);
+      const draftKey=/^rivytt-(?:account|advanced|auto|context-draft|draft|editor-layout|mode|pane|side-draft|workspace):([0-9a-f-]{36})(?:$|:|-)/i;
+      for(const key of Object.keys(localStorage)){
+        const match=draftKey.exec(key);
+        if(match&&removed.has(match[1]))localStorage.removeItem(key);
+      }
+      setPins(old=>old.filter(pin=>!removed.has(pin)));
+      const {ids,at}=history.current;
+      history.current={ids:ids.filter(item=>!removed.has(item)),at:ids.slice(0,at+1).filter(item=>!removed.has(item)).length-1};
+      refreshHistory(value=>value+1);
+      if(selected.current&&removed.has(selected.current))openHome(true);
+      await refreshChats();
+      setNotice(scope==='project'?'Project removed from Rivytt.':result.length===1?'Chat deleted.':`${result.length} chats deleted.`);
+    });
+  }
+  async function newTask(from?:string,kind?:ProjectKind,resume=false,projectKey?:string){
     const draft=!conversation||conversation.standalone&&kind!=='standalone'?text:'';
-    await job('Opening task…',async()=>{const result=await call<{conversation:Conversation;repository:Repository|null}|null>('new',{from,kind});if(!result)return;
+    await job('Opening task…',async()=>{const result=await call<{conversation:Conversation;repository:Repository|null}|null>('new',{from,kind,projectKey});if(!result)return;
     if(conversation&&selected.current===conversation.id)rememberView(conversation.id);
     if(!conversation&&(homePermissionChosen.current||result.conversation.permissionMode==='auto')){
       result.conversation=await call<Conversation>('permissions-set',{version:1,id:result.conversation.id,mode:homePermission});
@@ -759,7 +786,7 @@ function App() {
         <Button onClick={()=>setModal('accounts')}>Manage accounts</Button>
       </Flyout>
       <div className="topbar-spacer"/><Button className="icon-only" icon="panel" hidden={!conversation||conversation.standalone||centerView==='Board'} aria-label={inspector?'Hide inspector':'Show inspector'} aria-expanded={inspector} aria-controls="workspace-inspector" onClick={()=>{setNavigationOpen(false);if(compact)setSidebarView('projects');setInspector(previous=>!previous);}}/></header>
-    <aside id="project-sidebar" className="sidebar" aria-label="Projects and conversations"><button className="wordmark home-link" type="button" onClick={openHome} disabled={working} aria-label="Rivytt home"><img src="./rivytt-glass.png" alt=""/><span>Rivytt</span></button>
+    <aside id="project-sidebar" className="sidebar" aria-label="Projects and conversations"><button className="wordmark home-link" type="button" onClick={()=>openHome()} disabled={working} aria-label="Rivytt home"><img src="./rivytt-glass.png" alt=""/><span>Rivytt</span></button>
       {sidebarView==='projects'?<nav className="rail-actions" aria-label="Workspace navigation">
         <div className="rail-find">
           <Icon name="search" size={16}/>
@@ -783,7 +810,8 @@ function App() {
         }
         if(owner)setProfile(owner);setText(old=>[old,value].filter(Boolean).join('\n'));document.getElementById('composer')?.focus()}} key={conversation?.id||'empty'} id={conversation?.importedScheduler||conversation?.standalone?undefined:conversation?.id} disabled={Boolean(loading||conversation?.busy)} onBusy={setSourceWorking} onChanged={refreshAfterGit}/>:<ProjectNavigation search={taskQuery} pins={pins}
         onNew={createTask} onProject={()=>setProjectPicker('browse')}
-        items={boardItems} current={conversation?.id} disabled={working} onOpen={id=>void job('Opening task…',()=>load(id))}/>}
+        items={boardItems} projects={projects} current={conversation?.id} disabled={working} onOpen={id=>void job('Opening task…',()=>load(id))}
+        onProjectChat={key=>void newTask(undefined,undefined,false,key)} onDelete={deleteHistory}/>}
       <div className="rail-footer">
         <button className="profile-avatar" aria-label="Rivytt account and sync" title={rivyttEmail||'Sign in to Rivytt'} onClick={()=>setModal('sync')}>
           {rivyttEmail?Array.from(rivyttEmail.trim())[0]?.toUpperCase():<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg>}
@@ -1125,6 +1153,7 @@ function App() {
         },error=>setNotice(cleanError(error)));
       }} projectId={conversation&&!conversation.importedScheduler&&!conversation.standalone?conversation.id:undefined}
       goalRefresh={goalRefresh} onAutomations={()=>setModal('automations')} onVoice={()=>void dictate('settings')}
+      chatCount={list.length} onDeleteChats={()=>deleteHistory('all')}
       onRestored={async()=>{await refreshList();setModal('history');}} onClose={()=>setModal(null)} notice={notice}/>}
     {(modal==='automations'||modal==='history')&&<Modal title={modal==='automations'?'Automations':'Existing runs'} onClose={()=>setModal(null)}>
       {modal==='automations'&&conversation&&<Automations key={conversation.id} id={conversation.id}/>}
