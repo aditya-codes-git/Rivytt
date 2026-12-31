@@ -12,4 +12,8 @@ Verification passed six offline Antigravity tests, including selected-variant di
 
 See [installed results](model-picker-installed.json).
 
+The follow-up catalog fix removes the legacy buffered-mode setting from model discovery. Selecting a model enables native delivery; a missing catalog displays loading or retry feedback. Both actual saved Codex accounts returned nine models with Low, Medium, High, and Extra High efforts through read-only catalog queries. No generation calls were made. The installed regression starts with `rivytt-connected=off`, selects a model, and verifies that it reaches the synthetic worker. See [regression results](model-catalog-regression.json).
+
+The purple Codex product mark is distributed through `@lobehub/icons-static-png` 2.13.0, with its project license included beside the asset. It replaces the generic Windows executable icon. The mark remains its owner's trademark.
+
 ![Installed model picker with a synthetic catalog](images/agent-model-picker.png)
