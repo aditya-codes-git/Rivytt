@@ -11,6 +11,15 @@ const words=s=>s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 const roles={ui:['frontend','form','view','screen','button','interface'],service:['backend','api','server','endpoint'],auth:['login','auth','signin','authentication'],analytics:['analytics','metrics','reporting']};
 const role=name=>Object.keys(roles).find(k=>words(name).some(w=>w===k||roles[k].includes(w)))||'module';
 const matches=(stem,text)=>words(text).some(w=>words(stem).includes(w)||role(stem)!=='module'&&role(w)===role(stem));
+export const integrationCheck=path=>/(?:^|[/.])integration\.(test|spec)\.[cm]?js$/.test(path);
+
+// Only pair a separate test tree when the basename is unique. The frozen test
+// must also import the proposed source before it can enter the graph.
+function pairedFiles(files,check,names,adapter){
+ const adjacent=files.filter(path=>names.some(name=>posix.join(posix.dirname(check),name)===path));
+ if(adjacent.length||adapter||!/(?:^|\/)(?:tests?|__tests__)\//.test(check))return adjacent;
+ return files.filter(path=>names.includes(posix.basename(path)));
+}
 
 export function validateGraph(parts,selection){
  if(!Array.isArray(parts)||parts.length<2||parts.length>workerIds.length||selection.checks.length!==parts.length+1||
@@ -34,7 +43,7 @@ export function validateGraph(parts,selection){
 export function discoverGraph(repository,goal,recipient,excluded=[]){
  const info=inspectProject(repository);
  if(info.dirty||info.truncated||info.discussionOnly)return null;
- const integration=info.checks.filter(p=>/(?:^|\/)integration\.(test|spec)\.[cm]?js$/.test(p));
+ const integration=info.checks.filter(integrationCheck);
  if(integration.length!==1)return null;
  const candidates=[];
  for(const check of info.checks){
@@ -43,17 +52,19 @@ export function discoverGraph(repository,goal,recipient,excluded=[]){
      adapter===go?check.match(/^([A-Za-z]\w*)_test\.go$/):posix.basename(check).match(/^([a-zA-Z][\w-]*)\.(?:test|spec)\.[cm]?js$/))?.[1];
    if(!stem||check===integration[0])continue;
    const names=adapter===python?[stem+'.py']:adapter===go?[stem+'.go']:[stem+'.js',stem+'.cjs',stem+'.mjs'];
-   const files=info.files.filter(path=>names.some(name=>posix.join(posix.dirname(check),name)===path));
+   const files=pairedFiles(info.files,check,names,adapter);
    if(files.length===1)candidates.push({stem,check,path:files[0],adapter});
 
  }
  let selected=candidates.filter(p=>matches(p.stem,goal));
- // Infer both sides of a named feature only when its integration check owns exactly that pair.
- if(!selected.length&&candidates.length===2&&candidates.every(c=>!c.adapter)&&new Set(candidates.map(c=>role(c.stem))).size===2&&
-    candidates.every(c=>role(c.stem)!=='module')){
+ // Let a named, fully covered integration flow identify the change when no
+ // individual module was requested. Never widen a single named target.
+ if(!selected.length&&candidates.length>=2&&candidates.length<=workerIds.length&&candidates.every(c=>!c.adapter)){
    const [test]=checkSnapshot(repository,[],integration[0],excluded);
    const label=test.text.match(/(?:\btest|require\(['"]node:test['"]\))\s*\(\s*['"]([^'"]+)/)?.[1];
-   if(label&&words(label).some(w=>w.length>=5&&!['check','works','tests','should','integration'].includes(w)&&words(goal).includes(w)))
+   const labelWords=words(label||'').filter(w=>w.length>=5&&!['check','works','tests','should','integration','returns','correct','handles','fails','passes'].includes(w));
+   if(/\b(?:all (?:the )?(?:failing |broken )?(?:tests|modules)|(?:whole|entire) (?:project|repository))\b/i.test(goal)||
+      labelWords.some(w=>words(goal).includes(w)))
      selected=candidates;
  }
  if(selected.length<2)return null;
@@ -153,12 +164,14 @@ export function assign(parts,profiles,primary,pinned,history={},reuse=[],{capaci
      if((!used.has(id)&&used.size>=(serial?1:2))||cap.patch===false||cap.roles&&!cap.roles.includes(p.role)||cap.runtimes&&!cap.runtimes.includes(p.runtime||'node')||
        cap.contextBytes<bytes||budget!==undefined&&(!Number.isInteger(budget)||budget<=0))continue;
      const parallel=owners.slice(0,i).some((k,j)=>!reuse[j]&&profiles[k].account!==id&&!depends(i,j)&&!depends(j,i));
+     const complementary=parallel&&owners.slice(0,i).some((k,j)=>!reuse[j]&&!depends(i,j)&&!depends(j,i)&&
+       (profiles[k].provider||'codex')!==(profile.provider||'codex'));
      const stats=observations?0:history[hash([id,p.role])]||0;
      const warm=!observations&&cap.warm===true;
      const sample=matched(observations,profile,p);
      // Prefer verified completion. Matched latency is only a bounded tie-breaker.
      const measured=sample?Math.round((sample.rate-.5)*100)-Math.min(3,Math.floor(sample.bytes/8192))+(sample.median===null?0:Math.max(0,4-Math.floor(sample.median/5000))):0;
-     const score=measured+(parallel?20:0)+Math.max(-4,Math.min(4,stats))*2+(warm?2:0)+(key===primary?1:0);
+     const score=measured+(parallel?20:0)+(complementary?1:0)+Math.max(-4,Math.min(4,stats))*2+(warm?2:0)+(key===primary?1:0);
      eligible.push({key,id,score,budget,reason:[parallel?'parallel':null,sample?sample.count+' matched outcomes · '+(sample.median===null?'no verified completion':'median '+sample.median+' ms'):stats>0?'verified before':null,warm?'warm':null,
        budget===undefined?'quota unknown':budget+' calls left'].filter(Boolean).join(' · ')});
    }

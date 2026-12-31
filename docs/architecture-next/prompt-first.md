@@ -13,4 +13,4 @@ The composer currently sends a hard account pin. The graph handles two to six co
 
 ## Progress
 
-- Audit complete. Docker Desktop started. Preserve existing uncommitted UI tooling. Start with the goal coordinator and graph discovery.
+- Phase 1 backend complete. Separate lead and pin, mapping across test folders, scoped handoffs, provider models and review budgets. Targeted routing, intent, permission, graph and schema checks passed. Composer switch and installed demo follow review integration. Preserve existing uncommitted UI tooling.

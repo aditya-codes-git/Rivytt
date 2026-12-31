@@ -14,7 +14,7 @@ function verify(record){
 }
 
 // Only identical instructions with all original inputs can reuse verified work.
-export function prepareLead(goal,parts,grant,profile,partner,prior,workers){
+export function prepareLead(goal,parts,grant,profile,partner,prior,workers,team){
  const base=grant.splitBase;
  if(!base)throw Error('Approve a pinned split scope.');
  if(prior)verify(prior);
@@ -26,7 +26,7 @@ export function prepareLead(goal,parts,grant,profile,partner,prior,workers){
  const owners=parts.map((_,i)=>identity(workers?.[i]||(i%2?partner:profile)));
  const capacity=prior?.goal===goal&&prior.base===base?prior.capacity:undefined;
  const checkpoint=seal({...(workers&&{auto:true}),goal,parts,base,slots,...(capacity?.length&&{capacity})});
- return {checkpoint,approval:hash([grant,owners,checkpoint.digest])};
+ return {checkpoint,approval:hash([grant,owners,checkpoint.digest,...(team?[team]:[])])};
 }
 
 export async function runLead({message,parts,count,original,base,runtime,ask,compile,signal,emit,guard},check=runCandidate){
@@ -34,7 +34,7 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
  const mixed=parts.some(part=>part.runtime);
  const {profile,partner,executionGrant,goal,lead,workers,recordStep}=message;
  if(!lead.checkpoint)throw Error('Missing approved checkpoint.');
- const {checkpoint,approval}=prepareLead(goal,parts,executionGrant,profile,partner,lead.checkpoint,workers);
+ const {checkpoint,approval}=prepareLead(goal,parts,executionGrant,profile,partner,lead.checkpoint,workers,message.team);
  if(approval!==lead.approval||base!==checkpoint.base)throw Error('Review worker recipients and handoffs again.');
  const slots=structuredClone(checkpoint.slots),ready=new Set(),attempted=new Set(),blocked=new Set();
  const capacity=[...(checkpoint.capacity||[])];
@@ -141,7 +141,7 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
      const key=workerIds[i]+(repair?4:0);
      activeCalls.add(started);
      try{
-       response=await ask(body,scoped,worker);
+       response=await ask(body,scoped,worker,message.team?.workers[i]);
        scoped.throwIfAborted();
      }catch(error){
        guard();

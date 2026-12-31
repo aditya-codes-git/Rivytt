@@ -38,6 +38,13 @@ function classify(raw){
 }
 
 const isRepair=text=>/\b(fix|repair|debug|correct|failing|broken)\b/i.test(text);
+function providerConstraint(text){
+  const named=text.match(/\b(?:use|via|with|using|send to|only)\s+(?:only\s+)?(antigravity|google|chatgpt|codex)\b|\b(antigravity|google|chatgpt|codex)\s+only\b/i);
+  if(!named)return;
+  const both=/\b(?:codex|chatgpt)\s+(?:and|\+)\s+(?:google|antigravity)\b|\b(?:google|antigravity)\s+(?:and|\+)\s+(?:codex|chatgpt)\b/i;
+  if(both.test(text)&&!/\bonly\b/i.test(text))return;
+  return /^(google|antigravity)$/i.test(named[1]||named[2])?'antigravity':'codex';
+}
 function requestsFilteredCsv(text){
   const [request,...requirements]=text.toLowerCase().trim().split(/[.!]\s+|[.!]$/).filter(Boolean);
   return /^(?:please )?(?:add|implement|create) (?:an? )?(?:(?:filtered )?csv export(?: (?:to|for) (?:this|the) (?:app|tracker))?|export csv button for (?:the )?(?:currently )?filtered expenses)$/.test(request)&&
@@ -54,10 +61,9 @@ function resolveGoal(row,input,profiles,recipientFor){
   const edit=result.intent==='change';
   const grant=edit?row.executionGrant:row.contextGrant;
   const all=Object.keys(profiles).filter(key=>profiles[key]?.account&&['codex','antigravity'].includes(profiles[key].provider||'codex'));
-  const requested=input.text.match(/\b(?:use|via|with|using|send to)\s+(?:only\s+)?(antigravity|google|chatgpt|codex)\b/i)?.[1];
-  const provider=requested&&(/^(google|antigravity)$/i.test(requested)?'antigravity':'codex');
+  const provider=providerConstraint(input.text);
   const eligible=provider?all.filter(k=>(profiles[k].provider||'codex')===provider):all;
-  const profile=input.pin||grant?.recipient?.id||eligible[0];
+  const profile=input.pin||(provider&&!eligible.includes(input.lead)?undefined:input.lead)||grant?.recipient?.id||eligible[0];
   if(provider&&!eligible.includes(profile))return block('Requested provider unavailable or conflicts with the selected account.');
   if(!all.includes(profile))return block('Connect the selected Google or ChatGPT account, or choose another account.');
   const recipient=recipientFor(profile,profiles[profile]);
@@ -170,7 +176,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
     if(input.action==='goal-preview')return brief;
     if(active.has(task))throw Error('A goal is already being reviewed.');
     active.add(task);
-    const id=input.requestId,digest=hash([input.text,input.pin,...(input.deliver?['delivery-v1',input.policy,input.model,input.effort,input.permissionMode]:[])]);
+    const id=input.requestId,digest=hash([input.text,input.pin,...(input.lead?['lead',input.lead]:[]),...(input.deliver?['delivery-v1',input.policy,input.model,input.effort,input.permissionMode]:[])]);
     const check=()=>{
       if(goal.graph?.route.owners.some((key,i)=>!profiles()[key]||goal.graph.identities[i]!==recipientFor(key,profiles()[key]).generation||goal.graph.capabilities[i]!==hash([profiles()[key].capabilities,profiles()[key].available])))throw Error('Worker changed. Review the assignments again.');
       if(epochs.get(project)!==epoch||resolve(row,input).scope!==base)throw Error('Goal scope changed. Review again.');
@@ -179,7 +185,10 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
       const prior=await call('goal-existing',{id,digest});
       if(prior==='duplicate')return {reason:'Goal already recorded. Check history before sending another request.'};
       if(prior==='conflict')throw Error('Goal ID was already used for different inputs.');
-      if((input.model||input.effort)&&(!input.pin||input.effort&&!input.model))throw Error('Choose an available agent model first.');
+      if(input.lead&&(!input.deliver||input.pin))throw Error('Choose one lead or one exclusive account.');
+      if((input.model||input.effort)&&(!(input.pin||input.lead)||input.effort&&!input.model))throw Error('Choose an available agent model first.');
+      // A provider explicitly requested in the prompt may differ from the composer.
+      if(input.lead&&input.lead!==goal.profile)input={...input,model:undefined,effort:undefined};
       const repository=row.project,excluded=row.contextExcluded||[];
       if(!brief.reason&&brief.intent==='change'&&!row.leadCheckpoint?.auto&&row.leadCheckpoint)
         brief.reason='Resume the saved split first, or start a new task.';
@@ -215,40 +224,48 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           }
         }
       }
-      if(info&&!expenseGoal&&(row.leadCheckpoint?.auto||info.checks?.some(path=>/(?:^|\/)integration\.(test|spec)\.[cm]?js$/.test(path)))){
+      if(info&&!expenseGoal&&(row.leadCheckpoint?.auto||info.checks?.some((await import('./auto-graph.mjs')).integrationCheck))){
         const mapped=await operation({action:'auto-graph',repository,goal:input.text.trim(),recipient,excluded});
         if(mapped){
-          const {assign,capacityAccounts}=await import('./auto-graph.mjs');
+          const {capacityAccounts}=await import('./auto-graph.mjs');
+          const {planTeam,modelLabel}=await import('./team-route.mjs');
           const {prepareLead}=await import('./lead.mjs');
           const {parts,grant,selection}=mapped;
+          if(row.executionGrant&&hash(row.selection)!==hash(selection))
+            return {...brief,reason:'The proposed tasks differ from your approved scope. Review Context or start a new task.'};
           const prior=row.leadCheckpoint?.auto?row.leadCheckpoint:undefined;
-          const all=profiles(),primary=all[goal.profile];
-          const pinned=!!input.pin||/\b(?:google|antigravity|chatgpt|codex)\b/i.test(input.text);
+          const all=structuredClone(profiles()),primary=all[goal.profile];
+          const pinned=!!input.pin||!!providerConstraint(input.text)||!!row.executionGrant&&!prior||
+            /\b(?:single|one|selected) (?:agent|account|provider|worker)(?: only)?\b/i.test(input.text);
           const {slots}=prepareLead(input.text.trim(),parts,grant,primary,primary,prior,[]).checkpoint;
           const capacity=capacityAccounts(prior,input.text.trim(),grant.splitBase);
-          let route;
-          try{route=assign(parts,all,goal.profile,pinned,row.routeHistory,slots,{capacity,observations:row.routeSamples||[],teams:row.teamSamples||[]});}
+          let route,plan;
+          try{({route,plan}=await planTeam({parts,profiles:all,primary:goal.profile,pinned,history:row.routeHistory,slots,
+            options:{capacity,observations:row.routeSamples||[],teams:row.teamSamples||[]},input,
+            catalog:profile=>operation({action:'chat-capabilities',profile,traceId:id})}));}
           catch(error){if(!capacity.size)throw error;return {...brief,reason:pinned?
             'The pinned account reported capacity loss. Wait for its cooldown or explicitly choose another account.':
             'No qualified alternative is available within the account and call limits. The verified work is saved.'};}
           const workers=route.owners.map(key=>structuredClone(all[key]));
-          const lead=prepareLead(input.text.trim(),parts,grant,primary,primary,prior,workers);
+          const lead=prepareLead(input.text.trim(),parts,grant,primary,primary,prior,workers,plan);
           const lines=parts.map(({path,after,check,request},i)=>{
             const reads=after.map(j=>parts[j].path);
-            const who=slots[i]?'Local recheck only · '+slots[i].name:workers[i].name+' ('+route.owners[i]+')';
+            const who=slots[i]?'Local recheck only · '+slots[i].name:workers[i].name+' ('+route.owners[i]+')'+(plan?' · '+modelLabel(plan.workers[i]):'');
             return [path+' · '+who+' · '+route.reasons[i],request,
               'Check '+check+(reads.length?' · Receive verified edits from '+reads.join(', '):'')].join('\n');
           });
           lines.push('Integrate only after '+selection.checks.at(-1)+' passes. '+slots.filter(s=>!s).length+' initial requests for this approval. Previously interrupted requests may have consumed quota. No history or test bodies shared.');
           if(capacity.size)lines.push('Resume after capacity loss. The unavailable account is excluded. Approve these exact recipients and files before any new call.');
-          goal.graph={lead,workers,route,lines,capabilities:workers.map(w=>hash([w.capabilities,w.available])),identities:route.owners.map(key=>recipientFor(key,all[key]).generation)};
+          const reviewer=plan&&all[plan.reviewer.key];
+          if(plan)lines.push('Review combined edits with '+reviewer.name+' · '+modelLabel(plan.reviewer)+'. Share the goal and resulting source for '+selection.writePaths.join(', ')+'. Up to '+plan.budget+' calls total including corrections and review.');
+          goal.graph={lead,workers,route,lines,plan,reviewer,capabilities:workers.map(w=>hash([w.capabilities,w.available])),identities:route.owners.map(key=>recipientFor(key,all[key]).generation)};
           goal.proposed={grant,selection};
           brief.mode=goal.mode='plan';
           brief.paths=selection.writePaths;
           brief.checks=selection.checks;
-          if(parts.some(part=>part.runtime))lines.push('Run frozen baseline and integration checks locally. At most one repair request may go to the same approved account after a failing check.');
+          if(!plan&&parts.some(part=>part.runtime))lines.push('Run frozen baseline and integration checks locally. At most one repair request may go to the same approved account after a failing check.');
           brief.criterion='Verify each task privately, then rerun all checks together.';
-          scope=goal.scope=hash([base,lead.approval,route]);
+          scope=goal.scope=hash([base,lead.approval,route,plan]);
         }else if(row.leadCheckpoint?.auto||row.executionGrant?.splitBase){
           brief.reason='Restate all modules to revise the graph, or start a new task.';
         }
@@ -313,12 +330,13 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           goal.ranges=ranges;
         }
       }
-      if(input.model&&!defaultCodex&&goal.graph)brief.reason='This workflow uses its own worker models. Select the default model or start a separate chat.';
+      if(input.model&&!defaultCodex&&goal.graph&&!goal.graph.plan)brief.reason='Choose a model through the project composer.';
       let decision='blocked';
       if(!brief.reason){
         check();
         const trusted=input.deliver&&input.policy==='trusted'&&!goal.graph&&!goal.expenses&&!goal.proposed?.prepare;
-        const canRemember=input.policy==='ask'?false:goal.mode==='ask'||trusted;
+        const cross=goal.graph?.route.owners.some((key,i)=>key!==goal.profile&&!goal.graph.lead.checkpoint.slots[i]);
+        const canRemember=input.policy!=='ask'&&(goal.mode==='ask'||trusted||!!goal.graph?.plan);
         if(trusted)scope=hash([scope,'trusted',goal.mode]);
         const rule=canRemember&&await call('goal-rule',{scope});
         goal.deliver=input.deliver===true&&brief.intent==='change';
@@ -335,6 +353,8 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
         const scoped=input.deliver&&!goal.ranges&&!goal.graph&&!goal.proposed&&
           (goal.mode==='ask'?!!row.contextGrant:!!row.executionGrant);
         decision=input.policy!=='ask'&&(promptOnly||scoped||goal.agent&&row.executionGrant&&hash(row.executionGrant)===hash(goal.proposed?.grant))?'once':goal.expenses?(await prompt('Allow change with '+goal.account+'?',details)?'once':'cancel'):
+          goal.graph?.plan&&rule?'reuse':
+          goal.graph?.plan&&cross&&askInChat?await askInChat(row,'Share scoped work with this team?', [row.project,...goal.graph.lines].join('\n\n'),canRemember):
           goal.graph?(await prompt('Approve private assignments once?', [row.project,...goal.graph.lines].join('\n\n'))?'once':'cancel'):
           rule&&input.policy!=='ask'?'reuse':await allow('Allow '+goal.intent+' with '+goal.account+'?',details,canRemember);
         if(!canRemember&&decision==='remember')decision='once';
@@ -343,7 +363,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
       }
       const summary={...(input.permissionMode&&{permissionMode:input.permissionMode}),...(goal.deliver&&{delivery:'private-checks-v1'}),intent:brief.intent,reason:brief.reason,account:brief.account,criterion:brief.criterion,
         constraint:brief.constraint,checks:brief.checks,paths:brief.paths,requestId:id,objective:input.text.trim().slice(0,180),
-        at:Date.now(),...(goal.graph&&{assignments:goal.graph.lines}),budget:goal.graph?goal.graph.lead.checkpoint.slots.filter(slot=>!slot).length+(goal.graph.lead.checkpoint.parts.some(part=>part.runtime)?1:0):goal.agent?3:goal.appContract?2:decision==='remember'?5:1,scope};
+        at:Date.now(),...(goal.graph&&{assignments:goal.graph.lines}),budget:goal.graph?.plan?.budget??(goal.graph?goal.graph.lead.checkpoint.slots.filter(slot=>!slot).length+(goal.graph.lead.checkpoint.parts.some(part=>part.runtime)?1:0):goal.agent?3:goal.appContract?2:decision==='remember'?5:1),scope};
       const reserved=await call('goal-reserve',{scope,id,digest,summary,decision});
       if(reserved==='duplicate')return {reason:'Goal already recorded. Check history before sending another request.'};
       if(reserved!=='new')throw Error('Goal ID or approval expired. Review again.');

@@ -316,8 +316,10 @@ process.on('message', async message => {
         context.conversation=[];
       }
       const agentActions=Boolean(message.agentTask&&message.repair&&!message.partner);
-      const ask=async(input,signal,worker=message.profile)=>{
-        if(worker?.provider!=='antigravity')return propose(input,message.model,{effort:message.effort,launcher:worker?.launcher,profile:worker,signal,agentActions});
+      const ask=async(input,signal,worker=message.profile,choice)=>{
+        if(message.team&&!choice?.model)throw Error('Missing approved worker model.');
+        const {model,effort}=choice||message;
+        if(worker?.provider!=='antigravity')return propose(input,model,{effort,launcher:worker?.launcher,profile:worker,signal,agentActions});
         if(message.bootstrap&&!t&&!extra.length){
           const result=await generateGoogle({request:input.request,...(message.contract&&{requirements:appContract.instructions(message.contract.kind),revision:input.revision,failedCheck:input.failedCheck}),
             instruction:'html is index.html, css is styles.css, js is app.js and readme is README.md. Use plain HTML, classic JS, localStorage, native controls. No URLs, dependencies, inline handlers or network. Link styles.css and defer app.js. Include lang, viewport and title. Use textContent for user data. Use short, clear functions without comments or indentation. Target 4500 bytes JS and 1500 bytes CSS. Minimize repetition. Include a form element, mobile layout and validation. Include short usage and test instructions in README.'},
@@ -326,7 +328,7 @@ process.on('message', async message => {
         }
         const instruction=agentActions?'Return one JSON action using agent.protocol. Only Rivytt can perform approved operations.':
           (message.lead&&input.instruction)||'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.';
-        return (await generateGoogle({...input,instruction},agentActions?agentActionSchema:proposalSchema,worker.account,{launcher:worker.launcher,model:message.model,effort:message.effort,signal})).value;
+        return (await generateGoogle({...input,instruction},agentActions?agentActionSchema:proposalSchema,worker.account,{launcher:worker.launcher,model,effort,signal})).value;
       };
       let draft,repairBase;
       if(message.partner){

@@ -284,6 +284,7 @@ export type WorkspaceCommand = {
   "id": string;
   "action": "goal-submit";
   "deliver"?: true;
+  "lead"?: string;
   "policy"?: "ask" | "auto" | "trusted";
   "model"?: string;
   "effort"?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
