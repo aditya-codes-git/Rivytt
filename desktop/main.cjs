@@ -11,7 +11,7 @@ const { pathToFileURL } = require('node:url');
 
 const previewService=require('./preview.cjs');
 const inlinePreview=previewService.inlinePreview(origin=>{
-  void session.defaultSession.clearStorageData({origin}).catch(()=>{});
+  void session.defaultSession.clearData({origins:[origin],dataTypes:['localStorage','indexedDB']}).catch(()=>{});
 });
 require('electron').protocol.registerSchemesAsPrivileged([previewService.scheme,'rivytt-voice'].map(scheme=>({scheme,privileges:{standard:true,secure:true,supportFetchAPI:true}})));
 app.setName('Rivytt');

@@ -96,8 +96,11 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
             document.querySelector('#task-count').textContent==='0 remaining';
         })()`),true);
         assert.equal(require('electron').BrowserWindow.getAllWindows().length,before);
+        await ev('localStorage.setItem("preview-storage-sentinel","kept");true');
         await click('[aria-label=Delivery] button[aria-expanded=true]');
         await wait('!document.querySelector(".chat-app-preview")');
+        assert.equal(await ev('localStorage.getItem("preview-storage-sentinel")'),'kept');
+        report.interactive={added:true,completed:true,filtered:true,childWindows:0,isolated:true};
       }
       assert.equal(await ev('document.querySelectorAll("#main-panel-Chat article.message.system, #main-panel-Chat .message-meta, #main-panel-Chat .message-avatar, #main-panel-Chat [aria-label=Permission]").length'),0);
       assert.ok(await ev('document.querySelector("#main-panel-Chat").getClientRects().length>0&&document.querySelector("#workspace-inspector").inert'));
@@ -115,7 +118,7 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     }
     if(s.live)assert.equal(row().turn.provider,s.live);
     const {attempts,corrected,revision:hash}=row().draft.appContract;report[kind]={attempts,corrected,hash};
-    await ev('[...document.querySelectorAll("[aria-label=Delivery] button")].find(button=>button.textContent==="Open app").click();true');
+    await click('[aria-label=Delivery] button[aria-label="Open app"]');
     const windows=require('electron').BrowserWindow;
     let preview;
     for(let i=0;i<100&&!preview;i++){
