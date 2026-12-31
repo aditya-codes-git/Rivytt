@@ -64,6 +64,7 @@ if (-not $NoShortcuts) {
     $rivyttShortcut = $rivyttShell.CreateShortcut($rivyttShortcutPath)
     $rivyttShortcut.TargetPath = $rivyttExe
     $rivyttShortcut.WorkingDirectory = $rivyttInstall
+    $rivyttShortcut.IconLocation = (Join-Path $rivyttInstall 'resources/app/desktop/rivytt.ico') + ',0'
     $rivyttShortcut.Description = 'Rivytt local orchestration'
     $rivyttShortcut.Save()
   }
