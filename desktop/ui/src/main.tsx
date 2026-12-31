@@ -926,7 +926,7 @@ function App() {
               <option value="ask">Ask</option><option value="auto">Approve for me</option><option value="trusted">Trusted scope</option>
             </select>}
             {!conversation?.standalone&&<div className="task-options-controls" hidden={!!conversation&&!optionsVisible}>
-              <Icon name="shield" size={15}/><label className="sr-only" htmlFor="mode">Request mode</label>
+              <label className="sr-only" htmlFor="mode">Request mode</label>
               <select title="Request mode · Review before sharing" id="mode" value={auto?'auto':mode} onChange={event=>chooseMode(event.target.value as SendCommand['mode']|'auto')} disabled={working}>
                 {!conversation?.importedScheduler&&<option value="auto">Auto</option>}<option value="ask">Ask</option><option value="plan">Plan change</option>
                 {repo&&<option value="node">{repo.empty?'Expense tracker · UI + API':'Locked Node project'}</option>}
