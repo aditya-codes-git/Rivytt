@@ -125,7 +125,7 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,models=
       {selected&&<span className="sr-only">{selected.name}</span>}
     </button>
     {open&&<div ref={panel} popover="manual" className="account-picker-panel" id="account-picker-panel" role="dialog" aria-label="Account and model">
-      <div className="picker-scroll" onFocus={event=>{if(event.target!==effortButton.current)setSubmenu(false);}}>
+      <div className="picker-scroll" onFocus={event=>{if(!effortButton.current?.contains(event.target))setSubmenu(false);}}>
         <label className="picker-search">
           <svg {...stroke}><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
           <input ref={search} id="account-search" type="search" aria-label="Search agents and models" placeholder="Search agents and models" value={query} onChange={e=>setQuery(e.target.value)}/>
