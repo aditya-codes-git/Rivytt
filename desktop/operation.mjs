@@ -116,6 +116,9 @@ process.on('message', async message => {
       else {
         native??=new CodexSessionHost(message.profile,message.profile.launcher||findCodex());
         result=await native.capabilities();
+        await native.close();
+        if(native.unresolved)throw new Error('Model discovery process did not stop cleanly');
+        native=undefined;
       }
     }else if (message.action === 'chat') {
       if (!message.profile) throw new Error('Select a connected provider account');

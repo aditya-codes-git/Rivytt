@@ -37,7 +37,7 @@ async function dispatch(message,options={}) {
   const started=performance.now(),stages=[];
   const index=['context-index','context-suggest'].includes(message.action);
   if(index)message={action:message.action,recipient:message.recipient&&{id:message.recipient.id,generation:message.recipient.generation},repository:message.repository,excluded:message.excluded,inventory:message.inventory,query:message.query,traceId:randomUUID()};
-  const chat=['chat','chat-capabilities'].includes(message.action)&&Boolean(message.sessionId&&message.profile);
+  const chat=message.action==='chat'&&Boolean(message.sessionId&&message.profile);
   const persistent=index||chat;
   const hostKey=index?'local-index':chat?createHash('sha256').update(JSON.stringify({session:message.sessionId,profile:message.profile})).digest('hex'):undefined;
   try {
