@@ -478,7 +478,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await wait('!document.querySelector(".project-navigation nav[aria-label=Sessions] .session-row")');
    assert.throws(()=>conversations.get(standalone.id),/Conversation not found/);
    await deleteButton('Delete project created-demo');
-   await wait('document.querySelector(".app").dataset.home==="true"&&!document.querySelector("nav[aria-label=\"created-demo tasks\"]")');
+   await wait(`document.querySelector(".app").dataset.home==="true"&&!document.querySelector('nav[aria-label="created-demo tasks"]')`);
    assert.equal(confirmation.message,'Delete this project from Rivytt?');
    assert.deepEqual(readdirSync(setupSmoke.create),[]);
    await ev('document.querySelector(".rail-footer button[aria-label=Settings]").click();true');
@@ -493,8 +493,8 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    assert.equal(readFileSync(require('node:path').join(setupSmoke.project,'pricing.cjs'),'utf8'),'module.exports=(amount,min)=>amount>min;\n');
    key('Escape');
    await wait('!document.querySelector("dialog[open]")');
-   await ev('document.querySelector("nav[aria-label=\"expense-demo tasks\"] .project-new-chat").click();true');
-   await wait('document.querySelector(".project-picker")?.textContent.trim()==="expense-demo"&&document.querySelector("nav[aria-label=\"expense-demo tasks\"] .session-row")');
+   await ev(`document.querySelector('nav[aria-label="expense-demo tasks"] .project-new-chat').click();true`);
+   await wait(`document.querySelector(".project-picker")?.textContent.trim()==="expense-demo"&&document.querySelector('nav[aria-label="expense-demo tasks"] .session-row')`);
    phases.push('cancel and confirm chat deletion, remove project without touching files, clear local history and reopen retained project');
    writeFileSync(smokeFile,JSON.stringify({passed:true,packaged:app.isPackaged,phases,audits,switchesMs,ack,stopMs},null,2));
    app.exit(0);

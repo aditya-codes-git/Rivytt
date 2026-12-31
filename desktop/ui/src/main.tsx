@@ -113,6 +113,7 @@ function App() {
     finally{voiceOwner.current='';setDictating(false);}
   }
   const [tab,setTab] = useState('Summary'), [inspector,setInspector] = useState(false), [wide,setWide] = useState(false), [loading,setLoading] = useState(''), [notice,setNotice] = useState('');
+  const successNotice=/^(Context approved|Suggested context|Backup saved|Exported to|Project removed from Rivytt|Chat deleted|\d+ chats deleted)/.test(notice);
   const [compact,setCompact] = useState(compactNavigation.matches);
   const [navigationOpen,setNavigationOpen] = useState(false);
   useEffect(()=>{
@@ -849,7 +850,7 @@ function App() {
           {name==='Changes'&&plannedFiles(conversation).length>0&&<span className="tab-count">{plannedFiles(conversation).length}</span>}
         </button>;
       })}</div>
-      {notice&&<div className={`notice ${/^(Context approved|Suggested context|Backup saved|Exported to)/.test(notice)?'':'error'}`} role={/^(Context approved|Suggested context|Backup saved|Exported to)/.test(notice)?'status':'alert'}><Icon name={/^(Context approved|Suggested context|Backup saved|Exported to)/.test(notice)?'check':'warning'}/>{notice}<Button className="icon-only" icon="close" aria-label="Dismiss notice" onClick={()=>setNotice('')}/></div>}
+      {notice&&<div className={`notice ${successNotice?'':'error'}`} role={successNotice?'status':'alert'}><Icon name={successNotice?'check':'warning'}/>{notice}<Button className="icon-only" icon="close" aria-label="Dismiss notice" onClick={()=>setNotice('')}/></div>}
       <div className="message-scroll" id="main-panel-Chat" hidden={centerView!=='Chat'} role="tabpanel" aria-labelledby="main-tab-Chat" aria-live="polite" aria-relevant="additions" ref={scroller} onScroll={()=>{if(centerView!=='Chat')return;const node=scroller.current!;chatScroll.current=node.scrollTop;nearBottom.current=node.scrollHeight-node.scrollTop-node.clientHeight<100;if(nearBottom.current)setActivity(false);}}>
         {chatMessages.length>messageCount&&<Button onClick={()=>{const node=scroller.current,previous=node?.scrollHeight||0;setMessageCount(messageCount+100);requestAnimationFrame(()=>{if(node)node.scrollTop+=node.scrollHeight-previous;});}}>Load earlier messages</Button>}
         {conversation&&chatMessages.slice(-messageCount).map(message=><article key={message.id} className={`message ${message.role} ${message.status==='error'?'failed':''}`} data-message-kind={message.kind}>

@@ -97,6 +97,7 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .sidebar .session-row .task-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 .sidebar .rail-deletable{display:flex;align-items:center;min-width:0}
 .sidebar .rail-deletable>button:first-child{flex:1;min-width:0;width:auto}
+.sidebar .rail-deletable>.session-row{flex-wrap:nowrap}
 .sidebar .rail-deletable .rail-delete{flex:0 0 28px;min-width:28px;width:28px;min-height:28px;padding:0;justify-content:center;color:var(--muted);opacity:0}
 .sidebar .rail-deletable:is(:hover,:focus-within) .rail-delete{opacity:1}
 .sidebar .rail-deletable .rail-delete:hover:enabled{color:var(--danger);background:var(--danger-bg)}
