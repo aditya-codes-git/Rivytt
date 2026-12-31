@@ -308,6 +308,11 @@ export type WorkspaceCommand = {
   "version": 1;
   "id": string;
   "action": "goal-revoke";
+} | {
+  "version": 1;
+  "action": "permissions-set";
+  "id": string;
+  "mode": "full" | "ask" | "auto" | "bypass";
 };
 export type TurnCommand = Extract<WorkspaceCommand, {action: "send" | "reset-thread" | "interrupt" | "provider-capabilities"}>;
 export type CheckCommand = Extract<WorkspaceCommand, {action: "check-review" | "check-run" | "check-stop"}>;

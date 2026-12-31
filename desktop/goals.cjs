@@ -125,8 +125,12 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
   const resolve=(row,input)=>resolveGoal(row,input,profiles(),recipientFor);
   return async (row,input,dispatch)=>{
     const project=hash(row.project),task=row.id;
-    const prompt=input.deliver&&askInChat?async(title,detail)=>(await askInChat(row,title,detail))==='once':confirm;
-    const allow=input.deliver&&askInChat?(...args)=>askInChat(row,...args):approveGoal;
+    const automatic=['full','bypass'].includes(input.permissionMode);
+    const prompt=async(title,detail)=>{
+      if(input.permissionMode==='bypass'||input.permissionMode==='full'&&!/download|install/i.test(title))return true;
+      return input.deliver&&askInChat?(await askInChat(row,title,detail))==='once':confirm(title,detail);
+    };
+    const allow=automatic?async()=> 'once':input.deliver&&askInChat?(...args)=>askInChat(row,...args):approveGoal;
     const call=(op,data={})=>core.goal({op,task,project,...data});
     if(input.action==='goal-history')return call('goal-history');
     if(input.action==='goal-permissions')return call('goal-permissions');
@@ -160,7 +164,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
     if(input.action==='goal-preview')return brief;
     if(active.has(task))throw Error('A goal is already being reviewed.');
     active.add(task);
-    const id=input.requestId,digest=hash([input.text,input.pin,...(input.deliver?['delivery-v1',input.policy,input.model,input.effort]:[])]);
+    const id=input.requestId,digest=hash([input.text,input.pin,...(input.deliver?['delivery-v1',input.policy,input.model,input.effort,input.permissionMode]:[])]);
     const check=()=>{
       if(goal.graph?.route.owners.some((key,i)=>!profiles()[key]||goal.graph.identities[i]!==recipientFor(key,profiles()[key]).generation||goal.graph.capabilities[i]!==hash([profiles()[key].capabilities,profiles()[key].available])))throw Error('Worker changed. Review the assignments again.');
       if(epochs.get(project)!==epoch||resolve(row,input).scope!==base)throw Error('Goal scope changed. Review again.');
@@ -322,7 +326,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
         if(!['once','remember','reuse'].includes(decision))return {reason:'Canceled. Nothing sent.'};
         check();
       }
-      const summary={...(goal.deliver&&{delivery:'private-checks-v1'}),intent:brief.intent,reason:brief.reason,account:brief.account,criterion:brief.criterion,
+      const summary={...(input.permissionMode&&{permissionMode:input.permissionMode}),...(goal.deliver&&{delivery:'private-checks-v1'}),intent:brief.intent,reason:brief.reason,account:brief.account,criterion:brief.criterion,
         constraint:brief.constraint,checks:brief.checks,paths:brief.paths,requestId:id,objective:input.text.trim().slice(0,180),
         at:Date.now(),...(goal.graph&&{assignments:goal.graph.lines}),budget:goal.graph?goal.graph.lead.checkpoint.slots.filter(slot=>!slot).length+(goal.graph.lead.checkpoint.parts.some(part=>part.runtime)?1:0):goal.agent?3:goal.appContract?2:decision==='remember'?5:1,scope};
       const reserved=await call('goal-reserve',{scope,id,digest,summary,decision});

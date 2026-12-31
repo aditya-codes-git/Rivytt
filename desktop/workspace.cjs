@@ -7,6 +7,10 @@ const { validateCommand } = require('./commands.cjs');
 const recipientFor=(id,profile)=>({id,name:profile.name||'Selected account',generation:createHash('sha256').update(JSON.stringify({provider:profile.provider||'codex',account:profile.account,home:profile.home,credentials:profile.credentials,launcher:profile.launcher})).digest('hex')});
 
 module.exports = function workspace(services) {
+  const permissions=require('./permission-policy.cjs');
+  const permissionContext=permissions.enforcement(services.confirm);
+  const confirmPermission=services.confirm;
+  services={...services,confirm:permissionContext.confirm};
   const { conversations, runStore, operation, profiles } = services;
   const reviewPages=require('./review-pages.cjs')();
   const effect=(row,action,run,key)=>services.core?services.core.effect(row.id,action,run,key):run();
@@ -22,6 +26,7 @@ module.exports = function workspace(services) {
   const busy = new Set();
   const preparing = new Set();
   const projectBusy = new Set();
+  const permissionOperations=new Map();
   const turns=new Map();
   const lookups=new Map();
   const epoch=randomUUID(),viewSequences=new Map();
@@ -96,12 +101,58 @@ module.exports = function workspace(services) {
     const sequence=(viewSequences.get(row.id)||0)+1;viewSequences.set(row.id,sequence);
     const grant=row.contextGrant;
     const context=grant?{id:grant.id,revision:grant.revision,recipient:{id:grant.recipient.id,name:grant.recipient.name},ranges:grant.ranges,bytes:grant.bytes,expiresAt:grant.fact?.expiresAt}:undefined;
-    return { ...conversations.public(row),decision:decisions.get(row.id)?.prompt,context,sourceEpoch:epoch,viewSequence:sequence, folderMode: Boolean(row.folderRun || row.projectKind === 'folder'), folderApplication, busy: busy.has(row.id)&&row.delivery?.state!=='running' };
+    return { ...conversations.public(row),permissionMode:permissions.projectMode(conversations,row)||'auto',decision:decisions.get(row.id)?.prompt,context,sourceEpoch:epoch,viewSequence:sequence, folderMode: Boolean(row.folderRun || row.projectKind === 'folder'), folderApplication, busy: busy.has(row.id)&&row.delivery?.state!=='running' };
   };
   const goals=require('./goals.cjs').coordinator({...services,askInChat},recipientFor);
   const token=Symbol('local delivery');
   const delivery=require('./delivery.cjs').controller({services,runtime,view,notify,invoke:(input,guard)=>handle(input,token,guard)});
-  async function handle(input,auto,checkGoal) {
+  async function handle(input,auto,checkGoal){
+    input=validateCommand(input);
+    if(!input.id||['list','new','import'].includes(input.action))return execute(input,auto,checkGoal);
+    const row=conversations.get(input.id);
+    if(input.action==='permissions-set'){
+      if(input.version!==1)throw Error('Invalid permission command version');
+      const mode=permissions.valid(input.mode);
+      const scope=conversations.rows.filter(item=>item.project===row.project);
+      const active=()=>scope.some(item=>busy.has(item.id)||preparing.has(item.id)||turns.has(item.id)||
+        permissionOperations.has(item.id)||checks.has(item.id)||decisions.has(item.id)||item.delivery?.state==='running')||projectBusy.has(row.project);
+      if(active())throw Error('Stop active project work before changing permissions');
+      const previous=permissions.projectMode(conversations,row)||'auto';
+      if(mode===previous&&permissions.projectMode(conversations,row))return view(row);
+      const revision=JSON.stringify(scope.map(item=>item.permissionPolicy));
+      if(['full','bypass'].includes(mode)&&!await confirmPermission(mode==='bypass'?'Bypass action confirmations?':'Allow full project access?',
+        (row.project||'Standalone conversation')+'\n'+(mode==='bypass'?
+        'Rivytt will skip action confirmations for this project, including supported downloads and remote writes. Existing execution, credential, provider and filesystem restrictions still apply.':
+        'Allow supported project edits and local commands without routine prompts. Downloads, remote writes and destructive operations still ask.')))return view(row);
+      if(active()||JSON.stringify(scope.map(item=>item.permissionPolicy))!==revision)throw Error('Project changed during permission selection');
+      const originals=scope.map(item=>item.permissionPolicy);
+      const policy={mode,revision:randomUUID(),at:Date.now()};
+      scope.forEach(item=>{item.permissionPolicy=policy;});
+      try{conversations.save();}catch(error){scope.forEach((item,i)=>{item.permissionPolicy=originals[i];});throw error;}
+      scope.forEach(item=>notify(item.id));
+      return view(row);
+    }
+    const mode=permissions.projectMode(conversations,row);
+    return permissionContext.run({mode,input},async()=>{
+      const tracked=permissions.mutates(input)||['send','goal-submit'].includes(input.action);
+      if(tracked)permissionOperations.set(row.id,(permissionOperations.get(row.id)||0)+1);
+      try{
+      if(mode==='ask'&&permissions.mutates(input)){
+        const decision=await askInChat(row,'Allow '+input.action+'?',(row.project||'Standalone conversation')+
+          '\n'+JSON.stringify({action:input.action,operation:input.op||input.command||input.control}).slice(0,600));
+        if(decision!=='once')throw Error('Action denied. No changes made.');
+        permissionContext.state().approved=true;
+      }
+      return await execute(input,auto,checkGoal);
+      }finally{
+        if(tracked){
+          const count=permissionOperations.get(row.id)-1;
+          if(count)permissionOperations.set(row.id,count);else permissionOperations.delete(row.id);
+        }
+      }
+    });
+  }
+  async function execute(input,auto,checkGoal) {
     const internal=auto===token;
     input = validateCommand(input);
     const { action } = input;
@@ -239,7 +290,8 @@ module.exports = function workspace(services) {
     }
     if(action.startsWith('goal-')){
       if(action==='goal-submit'&&(busy.has(row.id)||preparing.has(row.id)||projectBusy.has(row.project)))throw Error('Wait for the current operation.');
-      return goals(row,input,handle);
+      const mode=permissionContext.state()?.mode;
+      return goals(row,mode?{...input,policy:mode==='ask'?'ask':'auto',permissionMode:mode}:input,handle);
     }
     if(action==='queue'||action==='fork'){
       let origin;

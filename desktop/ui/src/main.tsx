@@ -21,6 +21,7 @@ import {SettingsPage} from './SettingsPage';
 import {Flyout} from './Flyout';
 import './desktop-shell.css';
 import { AccountPicker } from './AccountPicker';
+import {PermissionPicker,type PermissionMode} from './PermissionPicker';
 import { MessageView } from './MessageView';
 import { ChangeDiff } from './ChangeDiff';
 import {ContextSelection} from './ContextSelection';
@@ -82,7 +83,8 @@ function App() {
   const [autoTask,setAutoTask]=useState('home'),[goalRefresh,setGoalRefresh]=useState(0);
   const auto=autoTask===(conversation?.id??'home')&&!conversation?.importedScheduler&&!conversation?.standalone;
   const [pinVersion,refreshPin]=useState(0);
-  const [policy,setPolicy]=useState<'ask'|'auto'|'trusted'>('auto');
+  const policy='auto' as const;
+  const [homePermission,setHomePermission]=useState<PermissionMode>('auto');
   const steering=useRef(false);
   const canSteer=conversation?.busy&&conversation.turn?.status==='waiting'&&conversation.turn.steerable;
   const autoPin=auto?(conversation?localStorage.getItem('rivytt-account:'+conversation.id)||'':profile):'';
@@ -372,6 +374,9 @@ function App() {
     const draft=!conversation||conversation.standalone&&kind!=='standalone'?text:'';
     await job('Opening task…',async()=>{const result=await call<{conversation:Conversation;repository:Repository|null}|null>('new',{from,kind});if(!result)return;
     if(conversation&&selected.current===conversation.id)rememberView(conversation.id);
+    if(!conversation){
+      result.conversation=await call<Conversation>('permissions-set',{version:1,id:result.conversation.id,mode:homePermission});
+    }
     const id=result.conversation.id;
     const version=++taskLoad.current;
     selected.current=id;
@@ -921,11 +926,20 @@ function App() {
                 if(auto){refreshPin(v=>v+1);}else localStorage.setItem('rivytt-last-account',id);
                 if(profile!==id){setCapabilities(null);setModel('');setEffort('');setProfile(id);}
               }}/>
-            {auto&&(optionsVisible||policy!=='auto')&&<select className="task-options" aria-label="Approval policy" disabled={working} value={policy} onChange={event=>setPolicy(event.target.value as typeof policy)} aria-describedby="policy-help"
-              title="Ask before each goal. Approve for me runs within existing permissions. Trusted remembers an exact approved scope for up to five uses or one hour.">
-              <option value="ask">Ask</option><option value="auto">Approve for me</option><option value="trusted">Trusted scope</option>
-            </select>}
-            {!conversation?.standalone&&<div className="task-options-controls" hidden={!!conversation&&!optionsVisible}>
+            <PermissionPicker value={conversation?.permissionMode||homePermission} disabled={working} onChange={next=>{
+              if(!conversation){setHomePermission(next);return;}
+              const id=conversation.id;
+              void job('Updating permissions…',async()=>{
+                const value=await call<Conversation>('permissions-set',{version:1,id,mode:next});
+                if(selected.current===id){
+                  setConversation(value);
+                  if(!value.standalone&&!value.importedScheduler){
+                    localStorage.setItem('rivytt-auto:'+id,'on');setAutoTask(id);setOptionsTask('');
+                  }
+                }
+              });
+            }}/>
+            {!conversation?.standalone&&<div className="task-options-controls" hidden={!optionsVisible||!conversation}>
               <label className="sr-only" htmlFor="mode">Request mode</label>
               <select title="Request mode · Review before sharing" id="mode" value={auto?'auto':mode} onChange={event=>chooseMode(event.target.value as SendCommand['mode']|'auto')} disabled={working}>
                 {!conversation?.importedScheduler&&<option value="auto">Auto</option>}<option value="ask">Ask</option><option value="plan">Plan change</option>

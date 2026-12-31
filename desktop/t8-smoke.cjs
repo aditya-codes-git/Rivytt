@@ -174,6 +174,33 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await shot('first-run');
    assert.equal(await ev('document.querySelector("#composer").value'),transcript);
    assert.equal(recordings,1);assert.equal(row.messages.length,0);
+   const choosePermission=async mode=>{
+     await ev('document.querySelector(".permission-picker>.menu-trigger").click();true');
+     await wait('document.querySelectorAll(".permission-picker [data-permission]").length===4');
+     await ev('document.querySelector(".permission-picker [data-permission='+JSON.stringify(mode)+']").click();true');
+     await wait('document.querySelector(".permission-picker>.menu-trigger").getAttribute("aria-label").includes('+
+       JSON.stringify({ask:'Ask for approval',full:'Full access',auto:'Approve for me',bypass:'Bypass permissions'}[mode])+')');
+     assert.equal(row.permissionPolicy.mode,mode);
+   };
+   for(const theme of ['dark','light']){
+     await ev('document.documentElement.dataset.theme='+JSON.stringify(theme)+';document.querySelector(".permission-picker>.menu-trigger").click();true');
+     await wait('document.querySelectorAll(".permission-picker [data-permission]").length===4');
+     await shot('permissions-'+theme);
+     assert.deepEqual((await auditPage()).violations,[]);
+     key('Escape');await wait('!document.querySelector(".permission-picker .flyout-options")');
+   }
+   await choosePermission('ask');
+   await ev('window.permissionProbe=window.rivyttDesktop.workspace('+JSON.stringify({version:1,id,action:'term-write',key:require('node:crypto').randomUUID(),data:'echo fixture\n'})+').then(()=>({unexpected:true}),error=>({denied:error.message}));true');
+   await wait('document.querySelector("[aria-label=Permission]")');
+   await shot('permission-boundary');
+   await ev('[...document.querySelectorAll("[aria-label=Permission] button")].find(button=>button.textContent.trim()==="Cancel").click();true');
+   const denied=await ev('window.permissionProbe');
+   assert.match(denied.denied,/Action denied/);
+   await choosePermission('full');
+   await choosePermission('bypass');
+   await choosePermission('auto');
+   await ev('document.documentElement.dataset.theme="dark";true');
+   phases.push('four permission modes, backend denial, elevated confirmation and both theme menus');
    await shot('dictated-draft');
    assert.equal(await ev('document.querySelector(".app").dataset.composerCentered'), 'true');
    assert.ok(await ev(`(()=>{

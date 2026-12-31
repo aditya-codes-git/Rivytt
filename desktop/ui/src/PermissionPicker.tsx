@@ -1,0 +1,21 @@
+import {Flyout} from './Flyout';
+export type PermissionMode='full'|'ask'|'auto'|'bypass';
+export const permissionLabels:Record<PermissionMode,string>={
+  full:'Full access',ask:'Ask for approval',auto:'Approve for me',bypass:'Bypass permissions'
+};
+const descriptions:Record<PermissionMode,string>={
+  full:'Edits project files and runs local commands without asking.',
+  ask:'Asks before project changes and execution.',
+  auto:'Handles routine work. Asks when more access is needed.',
+  bypass:'Skips Rivytt confirmations within the execution environment.'
+};
+export function PermissionPicker({value,disabled,onChange}:{value:PermissionMode;disabled:boolean;onChange:(mode:PermissionMode)=>void}){
+  return <Flyout className="permission-picker" label={'Permissions: '+permissionLabels[value]} disabled={disabled}
+    trigger={<><span>{permissionLabels[value]}</span><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" aria-hidden="true"><path d="m3 4 3 3 3-3"/></svg></>}>
+    {(['full','ask','auto','bypass'] as const).map(mode=><button type="button" key={mode} data-permission={mode}
+      aria-pressed={mode===value} onClick={()=>onChange(mode)}>
+      <span className="permission-copy"><strong>{permissionLabels[mode]}</strong><span>{descriptions[mode]}</span></span>
+      {mode===value&&<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>}
+    </button>)}
+  </Flyout>;
+}

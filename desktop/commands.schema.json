@@ -1463,5 +1463,36 @@
         "const": "goal-revoke"
       }
     }
+  },
+  "permissions-set": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "version",
+      "action",
+      "id",
+      "mode"
+    ],
+    "properties": {
+      "version": {
+        "const": 1
+      },
+      "action": {
+        "const": "permissions-set"
+      },
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "mode": {
+        "enum": [
+          "full",
+          "ask",
+          "auto",
+          "bypass"
+        ]
+      }
+    }
   }
 }
