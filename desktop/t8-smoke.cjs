@@ -381,7 +381,8 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
 
    wc.setZoomFactor(1);
    await keyTarget('#composer');
-   await wc.insertText(' ');key('A',['control']);await wc.insertText('What is the expected cutoff?');
+   await type('#composer','What is the expected cutoff?');
+   await wait('document.querySelector("#composer").value==="What is the expected cutoff?"');
    key('Return');
    await wait('document.body.innerText.includes("Google fixture answer.")');
    assert.equal(await ev('document.querySelector(".composer-project-row")'),null);
