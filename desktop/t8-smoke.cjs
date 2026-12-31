@@ -177,7 +177,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    const choosePermission=async mode=>{
      await ev('document.querySelector(".permission-picker>.menu-trigger").click();true');
      await wait('document.querySelectorAll(".permission-picker [data-permission]").length===4');
-     await ev('document.querySelector(".permission-picker [data-permission='+JSON.stringify(mode)+']").click();true');
+     await ev('document.querySelector('+JSON.stringify('.permission-picker [data-permission="'+mode+'"]')+').click();true');
      await wait('document.querySelector(".permission-picker>.menu-trigger").getAttribute("aria-label").includes('+
        JSON.stringify({ask:'Ask for approval',full:'Full access',auto:'Approve for me',bypass:'Bypass permissions'}[mode])+')');
      assert.equal(row.permissionPolicy.mode,mode);
