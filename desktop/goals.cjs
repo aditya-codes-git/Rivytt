@@ -173,7 +173,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
       const prior=await call('goal-existing',{id,digest});
       if(prior==='duplicate')return {reason:'Goal already recorded. Check history before sending another request.'};
       if(prior==='conflict')throw Error('Goal ID was already used for different inputs.');
-      if((input.model||input.effort)&&(!input.pin||profiles()[input.pin]?.provider==='antigravity'||input.effort&&!input.model))throw Error('Choose an available Codex model first.');
+      if((input.model||input.effort)&&(!input.pin||input.effort&&!input.model))throw Error('Choose an available agent model first.');
       const repository=row.project,excluded=row.contextExcluded||[];
       if(!brief.reason&&brief.intent==='change'&&!row.leadCheckpoint?.auto&&row.leadCheckpoint)
         brief.reason='Resume the manual split before using Auto, or start a new task.';

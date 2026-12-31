@@ -3,7 +3,7 @@ import type {Profile, ProviderCapabilities} from './types';
 import './picker.css';
 
 const provider = (account: Profile) => account.provider==='antigravity'?'Antigravity':'Codex';
-const icon = (account: Profile) => <img src={'./providers/'+(account.provider==='antigravity'?'google':'openai')+'.svg'} alt=""/>;
+const icon = (account: Profile) => <img src={'./providers/'+(account.provider==='antigravity'?'antigravity':'codex')+'.png'} alt=""/>;
 const effortName = (id:string) => ({xhigh:'Extra high',minimal:'Minimal'} as Record<string,string>)[id]||id.charAt(0).toUpperCase()+id.slice(1)||'Default';
 const stroke={width:15,height:15,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true} as const;
 const check=<svg {...stroke}><path d="m5 12 4 4L19 6"/></svg>;
@@ -120,6 +120,12 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,automat
           <svg {...stroke}><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
           <input ref={search} id="account-search" type="search" aria-label="Search agents and models" placeholder="Search agents and models" value={query} onChange={e=>setQuery(e.target.value)}/>
         </label>
+        <div className="picker-providers" role="group" aria-label="Agents">{(['codex','antigravity'] as const).map(kind=>{
+          const account=profiles.find(item=>(item.provider||'codex')===kind);
+          return <button key={kind} type="button" title={kind==='codex'?'Codex':'Antigravity'} aria-label={kind==='codex'?'Select Codex':'Select Antigravity'} aria-pressed={!!selected&&(selected.provider||'codex')===kind} disabled={!account} onClick={()=>{if(account){onChange(account.id);setQuery('');}}}>
+            <img src={'./providers/'+kind+'.png'} alt=""/>
+          </button>;
+        })}<button type="button" aria-label="Manage accounts" onClick={manage}><svg {...stroke}><path d="M4 7h16M4 17h16M9 4v6m6 4v6"/></svg></button></div>
         {automatic&&!term&&<button type="button" aria-pressed={!value} onFocus={()=>setInspection({profile:''})}
           onPointerEnter={()=>setInspection({profile:''})} onClick={()=>chooseAccount('')}>Use automatic selection{!value&&check}</button>}
         {!!accounts.length&&<div className="account-picker-options" role="listbox" aria-label="Connected accounts">{(['Codex','Antigravity'] as const).map(groupName=>{

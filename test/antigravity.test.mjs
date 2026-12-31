@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, unlinkSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { generateGoogle, readGoogleAccount, AntigravityEvents, googleEnvironment } from '../src/antigravity.ts';
+import { parseGoogleModels, generateGoogle, readGoogleAccount, AntigravityEvents, googleEnvironment } from '../src/antigravity.ts';
 import { parsePolicy, parseTask } from '../src/contract.ts';
 import { parsePlan } from '../src/scheduler/plan.ts';
 import { runAttempt } from '../src/attempt.ts';
@@ -104,4 +104,11 @@ test('Google parser accepts one JSON document and rejects ambiguity or missing c
   assert.throws(()=>stream('{} {}').finish(),/invalid JSON/);
   assert.throws(()=>stream('partial').finish(),/invalid JSON/);
   assert.throws(()=>stream().finish(),/before sending a final response/);
+});
+
+test('Antigravity catalog groups only reported effort variants',()=>{
+ const models=parseGoogleModels('Fetching available models...\ngemini-helium-high\tGemini Helium (High)\ngemini-helium-low\tGemini Helium (Low)\nunknown text');
+ assert.equal(models.length,1);assert.equal(models[0].id,'gemini-helium');
+ assert.deepEqual(models[0].efforts,['high','low']);assert.equal(models[0].variants.low,'gemini-helium-low');
+ assert.deepEqual(parseGoogleModels('--unsafe\tInvalid'),[]);
 });

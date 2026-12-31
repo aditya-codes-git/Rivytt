@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { readAccount } from '../src/codex-profile.ts';
 import { findCodex, propose, reply, proposalSchema, agentActionSchema } from '../src/planner/provider.ts';
-import { readGoogleAccount, googleDiscussionBytes, generateGoogle, findAntigravity, googleEnvironment } from '../src/antigravity.ts';
+import { readGoogleAccount, googleModels, googleDiscussionBytes, generateGoogle, findAntigravity, googleEnvironment } from '../src/antigravity.ts';
 import { compileDraft, parseScope, planningContext } from '../src/planner/draft.ts';
 import { discover } from '../src/planner/repository.ts';
 import { loadDraft } from '../src/planner/cli.ts';
@@ -112,7 +112,7 @@ process.on('message', async message => {
     else if(message.action==='context-execution-approve')result=executionContextGrant(message.repository,message.selection,message.recipient);
     else if(message.action==='chat-capabilities'){
       if(!message.profile)throw new Error('Select a connected account');
-      if(message.profile.provider==='antigravity')result={version:1,transport:'restricted-cli',continuity:'reconstructed',versionLabel:'Antigravity',models:[],reason:'This adapter uses buffered, independent turns. Native model and effort controls are not qualified.'};
+      if(message.profile.provider==='antigravity')result={version:1,transport:'restricted-cli',continuity:'reconstructed',versionLabel:'Antigravity',models:(await googleModels({launcher:message.profile.launcher,model:message.model,effort:message.effort,signal:cancellation.signal})).map(({variants,...model})=>model),reason:'Available models and efforts from the signed-in Antigravity CLI.'};
       else {
         native??=new CodexSessionHost(message.profile,message.profile.launcher||findCodex());
         result=await native.capabilities();
@@ -128,8 +128,7 @@ process.on('message', async message => {
       if(!safeText(JSON.stringify(context)))throw new Error('Discussion context contains credential-like data. Review the selection.');
       if(timingEnabled)emit({timing:'context-ready'});
       if(message.profile.provider==='antigravity'){
-        if(message.model||message.effort)throw new Error('Model and effort overrides are not qualified for Antigravity');
-        const output=await generateGoogle(context,null,message.profile.account,{launcher:message.profile.launcher,signal:cancellation.signal});
+        const output=await generateGoogle(context,null,message.profile.account,{launcher:message.profile.launcher,model:message.model,effort:message.effort,signal:cancellation.signal});
         result=output.value;
         if(!result||typeof result.answer!=='string'||Buffer.byteLength(result.answer)>googleDiscussionBytes||Object.keys(result).join(',')!=='answer'||!safeText(result.answer))throw new Error('Invalid Antigravity conversation response');
       }else if(message.persistent&&message.native!==false){
@@ -142,12 +141,12 @@ process.on('message', async message => {
           finally{if(timer)clearTimeout(timer);}
         }else{
           if(message.model||message.effort)throw new Error('Custom model settings are unavailable on this CLI version');
-          result=await reply(context,message.profile,{launcher:message.profile.launcher,signal:cancellation.signal});
+          result=await reply(context,message.profile,{launcher:message.profile.launcher,model:message.model,effort:message.effort,signal:cancellation.signal});
         }
       }else {
         await native?.close();native=undefined;
         if(message.model||message.effort)throw new Error('Custom model settings require a qualified native connection');
-        result = await reply(context, message.profile,{launcher:message.profile.launcher,signal:cancellation.signal});
+        result = await reply(context, message.profile,{launcher:message.profile.launcher,model:message.model,effort:message.effort,signal:cancellation.signal});
       }
     } else if(message.action==='antigravity-account'){
       result=await readGoogleAccount();
@@ -319,12 +318,12 @@ process.on('message', async message => {
         if(message.bootstrap&&!t&&!extra.length){
           const result=await generateGoogle({request:input.request,...(message.contract&&{requirements:appContract.instructions(message.contract.kind),revision:input.revision,failedCheck:input.failedCheck}),
             instruction:'html is index.html, css is styles.css, js is app.js and readme is README.md. Use plain HTML, classic JS, localStorage, native controls. No URLs, dependencies, inline handlers or network. Link styles.css and defer app.js. Include lang, viewport and title. Use textContent for user data. Use short, clear functions without comments or indentation. Target 4500 bytes JS and 1500 bytes CSS. Minimize repetition. Include a form element, mobile layout and validation. Include short usage and test instructions in README.'},
-            browserSchema,worker.account,{launcher:worker.launcher,signal,browserStarter:true,timeoutMs:195000});
+            browserSchema,worker.account,{launcher:worker.launcher,model:message.model,effort:message.effort,signal,browserStarter:true,timeoutMs:195000});
           return browserProposal(result.value);
         }
         const instruction=agentActions?'Return one JSON action using agent.protocol. Only Rivytt can perform approved operations.':
           (message.lead&&input.instruction)||'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.';
-        return (await generateGoogle({...input,instruction},agentActions?agentActionSchema:proposalSchema,worker.account,{launcher:worker.launcher,signal})).value;
+        return (await generateGoogle({...input,instruction},agentActions?agentActionSchema:proposalSchema,worker.account,{launcher:worker.launcher,model:message.model,effort:message.effort,signal})).value;
       };
       let draft,repairBase;
       if(message.partner){
