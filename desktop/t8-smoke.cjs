@@ -73,6 +73,9 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await ev(readFileSync(setupSmoke.axePath,'utf8')+';true');
    const auditPage=()=>ev('axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21aa"]}}).then(r=>({violations:r.violations.map(v=>({id:v.id,targets:v.nodes.map(node=>node.target)})),incomplete:r.incomplete.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))}))');
    if(setupSmoke.picker){
+     await ev("localStorage.setItem('rivytt-connected','off');true");
+     wc.reload();await delay(200);
+     await wait('document.querySelector(".project-group nav button:enabled")&&document.querySelector("#composer")');
      const expected={none:0,codex:1,both:2}[setupSmoke.picker];
      const id=setupSmoke.target,row=conversations.get(id),before=row.messages.length;
      await ev(`localStorage.setItem(${JSON.stringify('rivytt-account:'+id)},'retired-account');
@@ -92,6 +95,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
        await ev('document.querySelector("[data-profile=codex]").click();true');
        await ev('document.querySelector("#account").click();true');
        await wait('document.querySelector("[data-model=fixture-model]")');
+       assert.equal(await ev("localStorage.getItem('rivytt-connected')"),'off');
        await shot('provider-model');
        await ev('document.querySelector("[data-model=fixture-model]").click();true');
        if(before){
