@@ -13,6 +13,7 @@ dialog.rivytt-confirmation {
   box-shadow: 0 20px 60px #0005;
 }
 dialog.rivytt-confirmation::backdrop { background: var(--overlay, #151a284f); }
+dialog.rivytt-confirmation:has(.rivytt-confirmation-actions > button:nth-child(3)) { width: min(520px, calc(100% - 32px)); }
 .rivytt-confirmation h2 { margin: 0; font-size: 18px; font-weight: 650; }
 .rivytt-confirmation p {
   margin: 8px 0 0;

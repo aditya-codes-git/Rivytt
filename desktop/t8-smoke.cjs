@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const {writeFileSync,readFileSync,readdirSync}=require('node:fs');
 const {setTimeout:delay}=require('node:timers/promises');
 
-module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversations,testClose,reopen})=>{
+module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversations,testClose,inTray,reopen})=>{
  const wc=window.webContents;
  const phases=[],audits=[];
  const transcript='The minimum expense filter hides amounts equal to the cutoff. Fix the boundary.';
@@ -510,13 +510,14 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await shot('in-app-close-dark');
    await answerPrompt('Cancel');
    await wait('!document.querySelector(".rivytt-confirmation[open]")');
-   assert.ok(!window.isDestroyed()&&window.isVisible());
+   assert.ok(!window.isDestroyed()&&!inTray());
    testClose();
    await expectPrompt('Keep Rivytt running?');
    await answerPrompt('Keep running in background');
    await wait('!document.querySelector(".rivytt-confirmation[open]")');
-   assert.equal(window.isVisible(),false);
+   assert.ok(inTray());
    reopen();
+   assert.ok(!inTray());
    testClose();
    await expectPrompt('Keep Rivytt running?');
    phases.push('in-app close supports cancel, background work, reopen and explicit quit');

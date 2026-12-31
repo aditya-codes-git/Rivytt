@@ -22,6 +22,7 @@ function showWindow(){
   if(window&&!window.isDestroyed()){
     if(window.isMinimized())window.restore();
     window.show();window.focus();
+    tray?.destroy();tray=undefined;
   }
 }
 function keepRunning(){
@@ -91,7 +92,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   if (app.isPackaged && !smokeFile) app.setAsDefaultProtocolClient('rivytt');
   app.on('second-instance', (_event, argv) => {
-    if (window) { if (window.isMinimized()) window.restore(); window.show(); window.focus(); }
+    showWindow();
     const redirect = argv.find(value => value.startsWith('rivytt://'));
     if (redirect) void rivyttSync?.receive(redirect);
   });
@@ -637,7 +638,7 @@ async function start() {
   if(smokeFile&&workspaceSmoke&&setupSmoke?.u2){await require('./u2-smoke.cjs')({window,app,smokeFile,setupSmoke,conversations});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.u1){await require('./u1-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,conversations});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.t8){await require('./t8-smoke.cjs')({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversations,
-    testClose:()=>{testActiveWork=true;window.close();}, reopen:showWindow});return;}
+    testClose:()=>{testActiveWork=true;window.close();}, inTray:()=>Boolean(tray), reopen:showWindow});return;}
   if(githubFixture){await require('./t7-fixture.cjs').demo({window,dialog,app,smokeFile,setupSmoke,conversations,fixture:githubFixture});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.p03){await require('./p03-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.p02){await require('./p02-smoke.cjs')({window,smokeFile,setupSmoke,conversations,app,chatHosts:core.hosts});return;}
