@@ -6,19 +6,19 @@ import { arch, availableParallelism, platform, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { compileDraft, parseScope, planningContext } from '../src/planner/draft.ts';
-import { discover } from '../src/planner/repository.ts';
-import { propose } from '../src/planner/provider.ts';
-import { edits as reference } from '../fixtures/m9/reference.mjs';
+import { compileDraft, parseScope, planningContext } from '../../src/planner/draft.ts';
+import { discover } from '../../src/planner/repository.ts';
+import { propose } from '../../src/planner/provider.ts';
+import { edits as reference } from '../../fixtures/m9/reference.mjs';
 
 const { values } = parseArgs({ options: { rounds: { type: 'string', default: '2' }, chatgpt: { type: 'boolean' } } });
 assert.match(values.rounds, /^[1-5]$/, 'Select 1–5 comparison rounds');
-const root = fileURLToPath(new URL('../.m9/', import.meta.url));
-const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
+const root = fileURLToPath(new URL('../../.m9/', import.meta.url));
+const cli = fileURLToPath(new URL('../../src/cli.ts', import.meta.url));
 mkdirSync(root, { recursive: true });
 const session = mkdtempSync(join(root, 'm-'));
 const owner = join(session, 'owner');
-cpSync(new URL('../fixtures/m9/base/', import.meta.url), owner, { recursive: true });
+cpSync(new URL('../../fixtures/m9/base/', import.meta.url), owner, { recursive: true });
 
 const invoke = (file, args, cwd = session) => {
   const result = spawnSync(file, args, { cwd, encoding: 'utf8', timeout: 180_000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 });

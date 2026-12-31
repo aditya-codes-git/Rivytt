@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chatgptEnvironment } from '../src/codex-auth.ts';
+import { chatgptEnvironment } from '../../src/codex-auth.ts';
 
 const [profile] = process.argv.slice(2);
 assert.ok(process.argv.length === 3 && ['primary', 'secondary'].includes(profile), 'Choose one profile: primary or secondary');
@@ -22,11 +22,11 @@ if (profile === 'secondary') {
 const codex = join(env.APPDATA ?? '', 'npm', 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
 assert.ok(existsSync(codex), 'The installed Codex npm CLI entry was not found');
 const launcher = profile === 'secondary' ? fileURLToPath(new URL('./secondary-codex.mjs', import.meta.url)) : codex;
-const root = fileURLToPath(new URL('../.m9/', import.meta.url));
+const root = fileURLToPath(new URL('../../.m9/', import.meta.url));
 mkdirSync(root, { recursive: true });
 const directory = mkdtempSync(join(root, profile + '-login-'));
-const workspace = fileURLToPath(new URL('../fixtures/m9/base/', import.meta.url));
-const runner = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
+const workspace = fileURLToPath(new URL('../../fixtures/m9/base/', import.meta.url));
+const runner = fileURLToPath(new URL('../../src/cli.ts', import.meta.url));
 const policy = join(directory, 'policy.json');
 const task = join(directory, 'task.json');
 const report = join(directory, 'attempt.json');

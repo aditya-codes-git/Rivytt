@@ -10,7 +10,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $models = (Resolve-Path -LiteralPath $ModelsPath).Path
-$artifacts = Join-Path $PSScriptRoot '../.m0'
+$artifacts = Join-Path $PSScriptRoot '../../.m0'
 New-Item -ItemType Directory -Force -Path $artifacts | Out-Null
 $run = Join-Path $artifacts ('ollama-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $run | Out-Null

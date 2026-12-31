@@ -18,7 +18,7 @@ Use disposable folders and synthetic accounts for development. Provider sign-in 
 - Scheduler, planning, Git, and core operations belong in `src/`.
 - Tests and executable demos belong in `test/`. Reusable synthetic projects belong in `fixtures/`.
 - User guides belong directly under `docs/`. Plans and phase evidence belong in `docs/architecture-next/`.
-- Historical harnesses in `m0/` and `m9/` retain their paths until a dedicated migration updates their callers.
+- Feasibility experiments live in `tools/feasibility/`; benchmarks and account probes live in `tools/benchmarks/`. Their generated evidence stays in the ignored root `.m0/` and `.m9/` directories.
 
 `desktop/renderer/` is generated. Edit React source, run `npm run ui:build`, and include the corresponding generated assets when shipping the desktop app. Treat `dist/`, `.desktop/`, `.m*/`, and `node_modules/` as local output.
 

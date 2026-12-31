@@ -102,7 +102,7 @@ Account identity, task scope, checks, and saved state determine which operations
 | `test/` | Automated checks and disposable demo harnesses |
 | `fixtures/` | Synthetic inputs for repeatable verification |
 | `docs/` | Guides, decisions, design references, plans, evidence |
-| `m0/`, `m9/` | Historical feasibility and benchmark harnesses |
+| [`tools/`](tools/README.md) | Feasibility experiments and benchmark harnesses |
 | `ORCHESTRATOR_PROJECT_SPEC.md` | Original specification |
 
 Builds, local verification output, and dependencies are ignored by Git. The [documentation index](docs/README.md) provides current entry points and explains historical records.

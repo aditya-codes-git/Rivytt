@@ -5,15 +5,15 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { runAttempt } from '../src/attempt.ts';
-import { parsePolicy, parseTask } from '../src/contract.ts';
-import { chatgptEnvironment } from '../src/codex-auth.ts';
-import { runProcess } from '../src/process.ts';
+import { runAttempt } from '../../src/attempt.ts';
+import { parsePolicy, parseTask } from '../../src/contract.ts';
+import { chatgptEnvironment } from '../../src/codex-auth.ts';
+import { runProcess } from '../../src/process.ts';
 
-const root = fileURLToPath(new URL('../.m9/', import.meta.url));
+const root = fileURLToPath(new URL('../../.m9/', import.meta.url));
 mkdirSync(root, { recursive: true });
 const directory = mkdtempSync(join(root, 'parallel-logins-'));
-const workspace = fileURLToPath(new URL('../fixtures/m9/base/', import.meta.url));
+const workspace = fileURLToPath(new URL('../../fixtures/m9/base/', import.meta.url));
 const env = chatgptEnvironment();
 const primary = env.CODEX_HOME ?? join(env.USERPROFILE ?? env.HOME, '.codex');
 const secondary = join(env.LOCALAPPDATA, 'Rivytt', 'codex-fixture-secondary');

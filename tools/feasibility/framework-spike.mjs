@@ -3,7 +3,7 @@ import { appendFileSync, mkdtempSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
-const root = join(import.meta.dirname, '..', '.m0');
+const root = join(import.meta.dirname, '..', '..', '.m0');
 const requireFramework = createRequire(join(root, 'frameworks', 'package.json'));
 const { Annotation, Command, END, MemorySaver, START, StateGraph, interrupt } = requireFramework('@langchain/langgraph');
 const { Mastra } = requireFramework('@mastra/core/mastra');

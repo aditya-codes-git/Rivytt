@@ -3,8 +3,8 @@
 The benchmark creates a disposable Git checkout of the parcel dispatch project. It implements two independent features, rate quotes and manifest counts, against one HTTP and browser contract. The base deliberately fails feature checks. The candidate must pass all eight checks before its private ref can publish.
 
 ```powershell
-node m9/benchmark.mjs --rounds 2
-node m9/benchmark.mjs --chatgpt --rounds 2
+node tools/benchmarks/benchmark.mjs --rounds 2
+node tools/benchmarks/benchmark.mjs --chatgpt --rounds 2
 ```
 
 The first command replays the reference edits. The second asks one Codex worker to author both edits in a single proposal through the existing ChatGPT sign-in. Rivytt validates edits and checks against the approved fixture scope. If the proposal passes verification, each comparison arm replays its exact edits. A rejected or unavailable model result is reported separately and the comparisons use the reference edits. The harness accepts no checkout argument and creates work under `.m9/`.

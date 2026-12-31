@@ -137,7 +137,7 @@ function exerciseConflicts(root, base) {
 }
 
 async function run() {
-  const data = resolve(import.meta.dirname, '..', '.m0');
+  const data = resolve(import.meta.dirname, '..', '..', '.m0');
   mkdirSync(data, { recursive: true });
   const root = mkdtempSync(join(data, 'workflow-'));
   gitEnv.GIT_CONFIG_GLOBAL = join(root, 'empty-git-config');

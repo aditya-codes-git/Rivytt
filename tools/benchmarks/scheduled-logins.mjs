@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readAccount } from '../src/codex-profile.ts';
-import { findCodex } from '../src/planner/provider.ts';
-import { chatgptEnvironment } from '../src/codex-auth.ts';
-import { parsePolicy } from '../src/contract.ts';
-import { parsePlan } from '../src/scheduler/plan.ts';
-import { Journal } from '../src/scheduler/journal.ts';
-import { work } from '../src/scheduler/work.ts';
-import { readAttemptArtifact } from '../src/scheduler/artifacts.ts';
+import { readAccount } from '../../src/codex-profile.ts';
+import { findCodex } from '../../src/planner/provider.ts';
+import { chatgptEnvironment } from '../../src/codex-auth.ts';
+import { parsePolicy } from '../../src/contract.ts';
+import { parsePlan } from '../../src/scheduler/plan.ts';
+import { Journal } from '../../src/scheduler/journal.ts';
+import { work } from '../../src/scheduler/work.ts';
+import { readAttemptArtifact } from '../../src/scheduler/artifacts.ts';
 
 const env = chatgptEnvironment();
 const launcher = findCodex();
@@ -18,10 +18,10 @@ const secondary = join(env.LOCALAPPDATA, 'Rivytt/codex-fixture-secondary');
 const accounts = await Promise.all([readAccount(launcher, primary, 'auto'), readAccount(launcher, secondary, 'file')]);
 assert.notEqual(accounts[0].account, accounts[1].account);
 assert.ok(accounts.every(account => account.plan === 'plus'));
-const root = fileURLToPath(new URL('../.m9/', import.meta.url));
+const root = fileURLToPath(new URL('../../.m9/', import.meta.url));
 mkdirSync(root, { recursive: true });
 const directory = mkdtempSync(join(root, 'scheduled-logins-'));
-const workspace = fileURLToPath(new URL('../fixtures/m9/base/', import.meta.url));
+const workspace = fileURLToPath(new URL('../../fixtures/m9/base/', import.meta.url));
 const file = join(directory, 'policy.json');
 const raw = { version: 1, workspace, maxTimeoutMs: 180000, maxOutputBytes: 262144, commands: {},
   codex: launcher.args.length ? { nodeEntry: launcher.args[0] } : { nativeExecutable: launcher.executable },

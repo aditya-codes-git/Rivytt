@@ -32,7 +32,7 @@ Both text models exceeded the 45-second deadline with automatic GPU offload duri
 GPU, CPU, and D: store results are under `.m0/ollama-09b5fb1531554ce08e7b9855e443a9c9/`, `.m0/ollama-a6760680680c4ea499c313d41230b175/`, and `.m0/ollama-dc8326747a1e4135a7780b85691d7031/`. Reproduce the CPU smoke test in an authorized Windows shell:
 
 ```powershell
-& ./m0/ollama-probe.ps1 -ModelsPath (Join-Path $env:USERPROFILE '.ollama/models') -Benchmark -CpuOnly -InferenceTimeout 60
+& ./tools/feasibility/ollama-probe.ps1 -ModelsPath (Join-Path $env:USERPROFILE '.ollama/models') -Benchmark -CpuOnly -InferenceTimeout 60
 ```
 
 ## Workflow test evidence
@@ -40,6 +40,6 @@ GPU, CPU, and D: store results are under `.m0/ollama-09b5fb1531554ce08e7b9855e44
 - The requested final acceptance test failed on the fixture base. Independent fake-worker processes edited `api.mjs` and `web.mjs`, and both started before either candidate was reported. The coordinator staged each change and checked that the only change matched its allowed fixture path before committing it.
 - The first coordinator persisted both candidate IDs and an integration intent, merged the API commit, and was killed before recording the merge result. On restart, the coordinator matched both Git parents to the recorded intent. It integrated the UI candidate next. The final branch had exactly two first-parent integration commits, with verification starting once, after both integrations.
 - Final candidate `7002bd310e81e1327dc79d05af0df0ad04ff5b8f` passed the frozen HTTP API and view acceptance test. A second candidate merged cleanly but returned the wrong API type and failed the same test. A same-line conflict was detected and aborted, preserving the verified branch and original dirty checkout.
-- The evidence from that run lives under `.m0/workflow-emngVr/` in `summary.json`, `run.sqlite`, `baseline.json`, `verified.json`, and `semantic-rejection.json`. Re-run with `node m0/workflow.mjs`. Each run preserves its own fixture and evidence with fresh commit IDs.
+- The evidence from that run lives under `.m0/workflow-emngVr/` in `summary.json`, `run.sqlite`, `baseline.json`, `verified.json`, and `semantic-rejection.json`. Re-run with `node tools/feasibility/workflow.mjs`. Each run preserves its own fixture and evidence with fresh commit IDs.
 
 The harness tests a fixed two-worker graph. Node verifies the real loopback HTTP response, served browser module, and view output. A browser itself was outside the test. General DAG validation, stale-attempt fencing, cancellation during active Git mutation, and recovery while a writable worker may still be alive remain product gates. The crash case occurs after Git has finished its mutation and before SQLite records completion. Fake workers are trusted fixture code. Their path checks establish diff validation only.

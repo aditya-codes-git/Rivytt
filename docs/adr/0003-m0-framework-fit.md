@@ -4,13 +4,13 @@
 
 Use an explicit local task model and SQLite journal. LangGraph and Mastra both support checkpoint-based pause and resume, but their checkpoints cannot establish that an external Git mutation already happened. Rivytt needs to inspect the actual Git refs before it repeats a side effect. Sharing that check with the fake and deterministic adapters keeps it independent of any model framework.
 
-The [framework spike](../../m0/framework-spike.mjs) ran LangGraph `1.8.1` and Mastra Core `1.91.0` with in-memory stores on Node `26.13.0`. Each executed a step that appended one line to a local file before pausing for input. Both resumed successfully, and both appended a second line. This tests side-effect replay on resume. Framework-specific guarantees with persistent storage, deduplication hooks, worker restarts, and multi-process claims remain open. [LangGraph interrupts](https://docs.langchain.com/oss/javascript/langgraph/interrupts) · [Mastra suspend and resume](https://mastra.ai/docs/workflows/suspend-and-resume)
+The [framework spike](../../tools/feasibility/framework-spike.mjs) ran LangGraph `1.8.1` and Mastra Core `1.91.0` with in-memory stores on Node `26.13.0`. Each executed a step that appended one line to a local file before pausing for input. Both resumed successfully, and both appended a second line. This tests side-effect replay on resume. Framework-specific guarantees with persistent storage, deduplication hooks, worker restarts, and multi-process claims remain open. [LangGraph interrupts](https://docs.langchain.com/oss/javascript/langgraph/interrupts) · [Mastra suspend and resume](https://mastra.ai/docs/workflows/suspend-and-resume)
 
 Reproduce with dependencies confined to the disposable folder. The install disables package lifecycle scripts.
 
 ```powershell
 npm.cmd install --prefix .m0/frameworks --ignore-scripts --no-audit --no-fund @langchain/langgraph@1.8.1 @mastra/core@1.91.0 zod@4.6.7
-node m0/framework-spike.mjs
+node tools/feasibility/framework-spike.mjs
 ```
 
 | Candidate | M0 outcome | License and source |
