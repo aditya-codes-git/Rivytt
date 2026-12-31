@@ -170,9 +170,9 @@ function App() {
   const [capabilities,setCapabilities]=useState<ProviderCapabilities|null>(null),[model,setModel]=useState(''),[effort,setEffort]=useState<SendCommand['effort']|''>('');
   const [connected,setConnected]=useState(localStorage.getItem('rivytt-connected')!=='off');
   useEffect(()=>{setModel('');setEffort('');setCapabilities(null);},[profile]);
-  useEffect(()=>{if((auto?profile!==autoPin:mode!=='ask')||!connected||!profile||conversation?.importedScheduler||loading||conversation?.busy)return;let stopped=false;
+  useEffect(()=>{if((auto?profile!==autoPin:mode!=='ask')||!profile||conversation?.importedScheduler||loading||conversation?.busy)return;let stopped=false;
     void turnCall<ProviderCapabilities>({version:1,action:'provider-capabilities',id:conversation?.id,profile,requestId:crypto.randomUUID()}).then(value=>{if(!stopped)setCapabilities(value);},()=>{if(!stopped)setCapabilities({version:1,transport:'unknown',continuity:'reconstructed',versionLabel:'unknown',models:[],reason:'Connection unavailable'});});
-    return()=>{stopped=true;};},[auto,autoPin,mode,connected,profile,conversation?.id,Boolean(loading),conversation?.busy]);
+    return()=>{stopped=true;};},[auto,autoPin,mode,connected,profile,conversation?.id,Boolean(loading),conversation?.busy,pinVersion]);
   const [sidebarCollapsed,setSidebarCollapsed] = useState(localStorage.getItem('rivytt-sidebar-collapsed')==='true');
   const [sidebarView,setSidebarView]=useState<'projects'|'source'>('projects'),[sourceWorking,setSourceWorking]=useState(false);
   useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem('rivytt-theme',theme);void api.windowTheme(theme).catch(error=>setNotice(cleanError(error)));},[theme]);
@@ -920,7 +920,7 @@ function App() {
                 {auto&&conversation&&<button type="button" aria-expanded={optionsVisible} onClick={()=>setOptionsTask(optionsVisible?'':conversation.id)}>{optionsVisible?'Hide task options':'Task options'}</button>}
               </Flyout>
             <AccountPicker profiles={profiles} automatic={auto} value={auto?autoPin:profile} connection={capabilities} disabled={working} onManage={()=>setModal('accounts')}
-              models={(auto?autoPin===profile:mode==='ask')&&connected?capabilities?.models:undefined} model={model} effort={effort} onModel={value=>{setModel(value);setEffort('');}} onEffort={value=>setEffort(value as SendCommand['effort'])}
+              models={(auto?autoPin===profile:mode==='ask')?capabilities?.models:undefined} model={model} effort={effort} onRetry={()=>{setCapabilities(null);refreshPin(v=>v+1);}} onModel={value=>{setConnected(true);localStorage.setItem('rivytt-connected','on');setModel(value);setEffort('');}} onEffort={value=>setEffort(value as SendCommand['effort'])}
               onChange={id=>{
                 if(conversation){
                   if(id)localStorage.setItem('rivytt-account:'+conversation.id,id);

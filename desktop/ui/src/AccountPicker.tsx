@@ -8,10 +8,10 @@ const effortName = (id:string) => ({xhigh:'Extra high',minimal:'Minimal'} as Rec
 const stroke={width:15,height:15,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true} as const;
 const check=<svg {...stroke}><path d="m5 12 4 4L19 6"/></svg>;
 
-export function AccountPicker({profiles,value,onChange,disabled,onManage,automatic,models=[],model='',effort='',onModel,onEffort,connection}:{
+export function AccountPicker({profiles,value,onChange,disabled,onManage,automatic,models=[],model='',effort='',onModel,onEffort,connection,onRetry}:{
   automatic?:boolean;profiles:Profile[];value:string;onChange:(id:string)=>void;disabled:boolean;onManage:()=>void;
   models?:ProviderCapabilities['models'];model?:string;effort?:string;onModel?:(id:string)=>void;onEffort?:(effort:string)=>void;
-  connection?:ProviderCapabilities|null;
+  onRetry?:()=>void;connection?:ProviderCapabilities|null;
 }) {
   const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[submenu,setSubmenu]=useState(false);
   const [inspection,setInspection]=useState<{profile?:string;model?:string}|null>(null);
@@ -126,6 +126,10 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,automat
             <img src={'./providers/'+kind+'.png'} alt=""/>
           </button>;
         })}<button type="button" aria-label="Manage accounts" onClick={manage}><svg {...stroke}><path d="M4 7h16M4 17h16M9 4v6m6 4v6"/></svg></button></div>
+        {selected&&!models.length&&!term&&<div className="picker-catalog-state" role="status">
+          <p>{connection?.reason||'Loading available models…'}</p>
+          {connection&&<button type="button" onClick={onRetry}>Retry model discovery</button>}
+        </div>}
         {automatic&&!term&&<button type="button" aria-pressed={!value} onFocus={()=>setInspection({profile:''})}
           onPointerEnter={()=>setInspection({profile:''})} onClick={()=>chooseAccount('')}>Use automatic selection{!value&&check}</button>}
         {!!accounts.length&&<div className="account-picker-options" role="listbox" aria-label="Connected accounts">{(['Codex','Antigravity'] as const).map(groupName=>{
