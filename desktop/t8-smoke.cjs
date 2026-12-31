@@ -146,10 +146,22 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    assert.equal(await ev('document.querySelector(".composer-toolbar").children[1].classList.contains("account-picker")'),true);
    const sendShape=await actionShape('.send-button');
    assert.deepEqual(sendShape,{width:40,height:40,radius:'50%'});
-   assert.ok(await ev(`['--canvas','--sidebar','--panel','--composer-bg','--popup','--tab-accent'].every(property=>{
-     const hex=getComputedStyle(document.documentElement).getPropertyValue(property).trim();
-     return hex.length===7&&hex.slice(1,3)===hex.slice(3,5)&&hex.slice(1,3)===hex.slice(5,7);
-   })`));
+   const darkPalette=await ev(`(()=>{
+     const style=getComputedStyle(document.documentElement);
+     function luminance(token){
+       const weights=[.2126,.7152,.0722];
+       return style.getPropertyValue('--'+token).trim().slice(1).match(/../g)
+         .map(hex=>parseInt(hex,16)/255)
+         .map(srgb=>srgb<=.04045?srgb/12.92:((srgb+.055)/1.055)**2.4)
+         .reduce((sum,value,index)=>sum+value*weights[index],0);
+     }
+     const layers=['canvas','panel','composer-bg','popup'].map(luminance);
+     return {layers:layers.every((value,index)=>!index||value>layers[index-1]),
+       muted:(luminance('muted')+.05)/(luminance('popup')+.05),
+       action:(luminance('accent')+.05)/(luminance('accent-ink')+.05)};
+   })()`);
+   assert.ok(darkPalette.layers);
+   assert.ok(darkPalette.muted>=4.5&&darkPalette.action>=4.5);
    await ev('document.querySelector(".rail-footer button[aria-label=Settings]").click();true');
    await wait('document.querySelector(".settings-page[open] #color-theme")');
    await settingsShot('general');
