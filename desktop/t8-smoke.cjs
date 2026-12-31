@@ -243,7 +243,17 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await wait('document.activeElement.matches("#effort-menu input[type=range]")');
    key('Right');
    await wait('document.activeElement.getAttribute("aria-valuetext")==="High"');
+   assert.equal(await ev('document.querySelectorAll("#effort-menu .effort-step").length'),2);
+   assert.ok(await ev(`(()=>{
+     const rail=document.querySelector('.effort-slider').getBoundingClientRect();
+     const thumb=document.querySelector('.effort-thumb').getBoundingClientRect();
+     const fill=document.querySelector('.effort-fill').getBoundingClientRect();
+     return thumb.width===thumb.height&&thumb.height>rail.height&&fill.height===rail.height;
+   })()`));
    await shot('antigravity-effort');
+   await ev('document.documentElement.dataset.theme="light";true');
+   await shot('antigravity-effort-light');
+   await ev('document.documentElement.dataset.theme="dark";true');
    const slider=await ev(`(()=>{
      const track=document.querySelector('.effort-track').getBoundingClientRect();
      return {left:track.left,width:track.width,y:Math.round(track.y+track.height/2),

@@ -33,7 +33,11 @@ function EffortSlider({levels,effort,model,onChange}:{levels:string[];effort:str
       </button>
     </div>
     <div className="effort-slider" data-dragging={position!==null} style={{'--effort-position':`${progress*100}%`} as React.CSSProperties}>
-      <div ref={track} className="effort-track" aria-hidden="true"><i className="effort-fill"/><i className="effort-thumb"/></div>
+      <div ref={track} className="effort-track" aria-hidden="true">
+        <i className="effort-fill"/>
+        {levels.map((level,index)=><i key={level} className="effort-step" style={{left:`${last?index/last*100:0}%`}}/>)}
+        <i className="effort-thumb"/>
+      </div>
       <input type="range" min={0} max={Math.max(1,last)} value={selected}
         aria-label={`Reasoning effort for ${model}`} aria-valuetext={effortName(preview)}
         onPointerDown={event=>{
