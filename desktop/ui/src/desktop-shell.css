@@ -138,7 +138,8 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .app[data-composer-centered=true] .message-scroll{flex:0 1 auto;padding-block:0}
 .app[data-composer-centered=true] .composer-area .empty-thread{padding:0;text-align:center}
 .app[data-composer-centered=true] .composer-area .empty-thread-actions{justify-content:center;margin:0 0 10px}
-.app .composer-toolbar .composer-project{max-width:min(168px,27%);min-width:0;min-height:30px;padding:4px 9px;font-size:12px}
+.app .composer-project-row{display:flex;align-items:center;gap:8px;padding:0 2px 8px;min-width:0}
+.app .composer-project-row .composer-project{max-width:100%;min-width:0;min-height:28px;padding:3px 7px;font-size:12px;border:1px solid var(--line);border-radius:7px;background:transparent}
 .composer-project .button-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .app .prompt-title,.app .empty-thread h2{font-size:clamp(24px,3vw,34px);line-height:1.18;letter-spacing:-.028em;font-weight:650;margin:0 0 24px}
 @media(min-height:580px){
@@ -200,8 +201,7 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .permission-picker svg{margin-top:2px;flex:none}
 @media(max-width:620px){
  .app .permission-picker>.menu-trigger{max-width:98px}
- .app .composer-toolbar .composer-project{max-width:22%}
- .composer-toolbar .account-picker{max-width:27%}
+ .app .composer-toolbar .account-picker{max-width:40%}
 }
 .app .flyout-options{
  position:fixed;z-index:30;display:grid;gap:2px;min-width:184px;width:max-content;max-width:min(320px,95vw);

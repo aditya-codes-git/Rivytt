@@ -130,6 +130,12 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
      assert.deepEqual(audit.violations,[]);
    }
    await ev('document.documentElement.dataset.theme="dark";true');await shot('home-dark');
+   assert.equal(await ev(`(()=>{
+     const location=document.querySelector('.composer-project-row');
+     const shell=document.querySelector('.composer-shell');
+     return !!location&&!shell.contains(location)&&location.getBoundingClientRect().bottom<=shell.getBoundingClientRect().top;
+   })()`),true);
+   assert.equal(await ev('document.querySelector(".composer-toolbar").children[1].classList.contains("account-picker")'),true);
    const sendShape=await actionShape('.send-button');
    assert.deepEqual(sendShape,{width:40,height:40,radius:'50%'});
    assert.ok(await ev(`['--canvas','--sidebar','--panel','--composer-bg','--popup','--tab-accent'].every(property=>{
@@ -356,6 +362,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    await wc.insertText(' ');key('A',['control']);await wc.insertText('What is the expected cutoff?');
    key('Return');
    await wait('document.body.innerText.includes("Google fixture answer.")');
+   assert.equal(await ev('document.querySelector(".composer-project-row")'),null);
    await keyTarget('#composer');await wc.insertText('What should the cutoff include next?');key('Return');
    await wait('document.querySelector(".stop-turn:enabled")&&document.querySelector(".working-note")?.textContent.includes("Provider")');
    assert.deepEqual(await actionShape('.stop-turn'),sendShape);

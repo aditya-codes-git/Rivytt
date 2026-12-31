@@ -879,6 +879,17 @@ function App() {
           </div>}
           {repo?.dirty&&mode!=='ask'&&<p className="warning">This task uses your latest commit. Uncommitted work stays in your checkout.</p>}</div>}
         {!working&&!canSteer&&auto&&conversation&&(optionsVisible||text.trim())&&<AutoGoal key={conversation.id} id={conversation.id} text={text} pin={autoPin} refresh={goalRefresh+pinVersion} disabled={working} showDetails={optionsVisible} notify={setNotice}/>}
+        {(!conversation||!conversation.messages.length&&!conversation.hasRun&&!conversation.turn&&!conversation.delivery)&&<div className="composer-project-row" aria-label="Session location">
+            {localTask&&<Button className="composer-project" icon="folder" disabled={working} onClick={()=>setProjectPicker('browse')}>{conversation.name}</Button>}
+            {(!conversation||conversation.standalone)&&<Flyout className="project-origin" label="Choose a project" disabled={working}
+              trigger={<><Icon name="folder" size={14}/><span>Standalone session</span></>}>
+              {!conversation&&<Button icon="chat" onClick={()=>void newTask(undefined,'standalone')}>Start standalone chat</Button>}
+              {recentProjects.map(item=><button key={item.id} type="button" title={item.projectPath} onClick={()=>void newTask(item.id)}>
+                <Icon name="folder" size={15}/><span>{item.name}</span>
+              </button>)}
+              <Button icon="plus" onClick={()=>setProjectPicker('browse')}>New project</Button>
+            </Flyout>}
+        </div>}
         <div className="composer-shell">
           {approvedPaths.length>0&&<div className="composer-context-chips" aria-label="Approved files">
             {approvedPaths.slice(0,2).map(path=><Button type="button" key={path} icon="file" title={path}
@@ -908,16 +919,6 @@ function App() {
                 <Button icon="settings" onClick={()=>void dictate('settings')}>Voice setup</Button>
                 {auto&&conversation&&<button type="button" aria-expanded={optionsVisible} onClick={()=>setOptionsTask(optionsVisible?'':conversation.id)}>{optionsVisible?'Hide task options':'Task options'}</button>}
               </Flyout>
-            {localTask&&<Button className="composer-project" icon="folder" disabled={working} onClick={()=>setProjectPicker('browse')}>{conversation.name}</Button>}
-            {(!conversation||conversation.standalone)&&<Flyout className="project-origin" label="Choose a project" disabled={working}
-              trigger={<><Icon name="folder" size={14}/><span>Standalone session</span></>}>
-              {!conversation&&<Button icon="chat" onClick={()=>void newTask(undefined,'standalone')}>Start standalone chat</Button>}
-              {recentProjects.map(item=><button key={item.id} type="button" title={item.projectPath} onClick={()=>void newTask(item.id)}>
-                <Icon name="folder" size={15}/><span>{item.name}</span>
-              </button>)}
-              <Button icon="plus" onClick={()=>setProjectPicker('browse')}>New project</Button>
-            </Flyout>}
-            <span className="tool-spacer"/>
             <AccountPicker profiles={profiles} automatic={auto} value={auto?autoPin:profile} connection={capabilities} disabled={working} onManage={()=>setModal('accounts')}
               models={(auto?autoPin===profile:mode==='ask')&&connected?capabilities?.models:undefined} model={model} effort={effort} onModel={value=>{setModel(value);setEffort('');}} onEffort={value=>setEffort(value as SendCommand['effort'])}
               onChange={id=>{
@@ -928,6 +929,7 @@ function App() {
                 if(auto){refreshPin(v=>v+1);}else localStorage.setItem('rivytt-last-account',id);
                 if(profile!==id){setCapabilities(null);setModel('');setEffort('');setProfile(id);}
               }}/>
+            <span className="tool-spacer"/>
             <PermissionPicker value={conversation?.permissionMode||homePermission} disabled={working} onChange={next=>{
               if(!conversation){homePermissionChosen.current=true;setHomePermission(next);return;}
               const id=conversation.id;
