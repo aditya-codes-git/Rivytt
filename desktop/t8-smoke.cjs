@@ -94,7 +94,7 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
      assert.equal(await ev('document.querySelector(".account-picker-options")'),null);
      if(expected){
        await ev('document.querySelector("[aria-label=\\"Select Codex\\"]").click();true');
-       await wait('document.querySelector("[data-model=\"gpt-6.2-sol\"][aria-pressed=true]")');
+       await wait(`document.querySelector('[data-model="gpt-6.2-sol"][aria-pressed=true]')`);
        assert.equal(await ev("localStorage.getItem('rivytt-connected')"),'off');
        await ev('document.querySelector("[aria-label=\\"Agent account\\"]").click();true');
        await wait('document.querySelector("#agent-accounts [aria-pressed=true]")');
