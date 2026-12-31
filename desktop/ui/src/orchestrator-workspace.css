@@ -353,3 +353,12 @@ details[open]>summary::before{transform:translateY(-65%) rotate(135deg)}
   border: 1px solid var(--line);
   border-radius: 10px;
 }
+.chat-app-preview {
+  display: block;
+  width: 100%;
+  height: clamp(320px, 58vh, 520px);
+  margin-block-start: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--canvas);
+}

@@ -25,6 +25,7 @@ import { MessageView } from './MessageView';
 import { ChangeDiff } from './ChangeDiff';
 import {ContextSelection} from './ContextSelection';
 import {ProjectNavigation} from './ProjectNavigation';
+import {InlineAppPreview} from './InlineAppPreview';
 import type {SavedProject} from './types';
 import {PaneResizer} from './PaneResizer';
 import type {ContextRange} from './types';
@@ -129,6 +130,7 @@ function App() {
   const history=useRef<{ids:string[];at:number}>({ids:[],at:-1}),historyBusy=useRef(false);const [,refreshHistory]=useState(0);
   const [capture,setCapture]=useState<{id:string;png:string}|null>(null);
   const [deliveryPreview,setDeliveryPreview]=useState<{id:string;png:string}|null>(null);
+  const [interactiveDelivery,setInteractiveDelivery]=useState('');
   const [palette,setPalette]=useState(false);
   const [pins,setPins]=useState<string[]>(()=>{
     try{const ids=JSON.parse(localStorage.getItem('rivytt-pins')||'[]');return Array.isArray(ids)?ids.filter(id=>typeof id==='string').slice(0,100):[];}catch{return [];}
@@ -601,6 +603,7 @@ function App() {
   }
   const openReview=(task:string)=>job('Loading exact review packet…',async()=>{if(conversation){const id=conversation.id,value=await call<Packet>('review-packet',{id,task});if(selected.current===id)setPacket(value);}});
   const delivery=conversation?.delivery;
+  const interactive=Boolean(delivery&&delivery.id===interactiveDelivery);
   useEffect(()=>{
     if(!conversation?.id||!conversation.browserApp||delivery?.state!=='complete'||
        conversation.folderApplication?.state==='restored')return;
@@ -861,7 +864,10 @@ function App() {
           {delivery.state==='complete'&&<>
             <p>{conversation.folderApplication?.state==='restored'?'The original files are back in your project.':conversation.folderApplication?.state==='complete'&&delivery.starter?'Desktop and mobile checks passed. Open index.html in your browser for persistent data.':conversation.folderApplication?.state==='complete'?'Verified changes applied.':'Checks passed. Your original files are unchanged.'}</p>
             <div className="actions">
-              {conversation.browserApp&&<Button className="primary" disabled={working} onClick={()=>void job('Opening preview...',async()=>{await call('preview-app',{id:conversation.id});})}>Open app</Button>}
+              {conversation.browserApp&&conversation.folderApplication?.state!=='restored'&&
+                <Button className="primary" disabled={working} aria-expanded={interactive}
+                  onClick={()=>setInteractiveDelivery(interactive?'':delivery.id)}>{interactive?'Close preview':'Test in chat'}</Button>}
+              {conversation.browserApp&&<Button disabled={working} onClick={()=>void job('Opening preview...',async()=>{await call('preview-app',{id:conversation.id});})}>Open app</Button>}
               <Button onClick={()=>openCenter('Changes')}>View changes</Button>
               <Button onClick={()=>openCenter('Checks')}>View checks</Button>
               {!conversation.browserApp&&!conversation.folderApplication&&<SelectiveReview key={conversation.id+':'+conversation.revision} conversation={conversation} disabled={working}
@@ -872,8 +878,9 @@ function App() {
                 }}/>}
               {!conversation.browserApp&&conversation.folderMode&&conversation.folderApplication?.state!=='restored'&&<Button disabled={working||!run?.git?.published} onClick={()=>void folderAction(conversation.folderApplication?.state==='complete')}>{conversation.folderApplication?'Restore backup':'Apply to folder'}</Button>}
             </div>
-            {deliveryPreview?.id===delivery.id&&conversation.folderApplication?.state!=='restored'&&
-              <img className="chat-delivery-preview" src={deliveryPreview.png} alt="App preview before entering any data"/>}
+            {conversation.folderApplication?.state!=='restored'&&(interactive&&centerView==='Chat'?
+              <InlineAppPreview key={delivery.id} id={conversation.id} deliveryId={delivery.id}/>:
+              deliveryPreview?.id===delivery.id&&<img className="chat-delivery-preview" src={deliveryPreview.png} alt="App preview before entering any data"/>)}
           </>}
         </section>}
         {run&&!delivery&&<p className="chat-run-link"><Button onClick={()=>openPanel('Agents')}>Open run activity</Button></p>}

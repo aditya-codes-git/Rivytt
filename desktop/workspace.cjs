@@ -16,6 +16,7 @@ module.exports = function workspace(services) {
   const effect=(row,action,run,key)=>services.core?services.core.effect(row.id,action,run,key):run();
   const captures=new Map();
   const deliveryPreviews=new Map();
+  let inlineRequest=0;
   const github=require('./github.cjs').github({...services,requireCheck:async(row,status)=>{
     const receipt=row.lastCheck;
     if(receipt?.status!=='exited'||!receipt.head||receipt.head!==status.head||!receipt.paths)throw Error('Run a fresh local check on this clean commit first.');
@@ -151,6 +152,12 @@ module.exports = function workspace(services) {
   async function handle(input,auto,checkGoal){
     input=validateCommand(input);
     if(input.action==='history-delete')return deleteHistory(input);
+    if(input.action==='inline-preview-close'){
+      if(typeof input.url!=='string'||!/^rivytt-preview:\/\/[0-9a-f-]{36}\/index\.html$/.test(input.url))
+        throw Error('Invalid app preview');
+      services.inlinePreview?.close(input.url);
+      return;
+    }
     if(!input.id||['list','new','import'].includes(input.action))return execute(input,auto,checkGoal);
     const row=conversations.get(input.id);
     if(input.action==='permissions-set'){
@@ -680,10 +687,18 @@ module.exports = function workspace(services) {
       window.setTitle('Checked private preview · '+browserProof.after.assets.slice(0,12));
       return view(row);
     }
-    if (action === 'preview-app') {
+    if (action === 'preview-app'||action==='inline-preview') {
       if (!row.browserApp || !row.run || busy.has(row.id)) throw new Error('Select a verified browser app run');
-      const bundle = await operation({ action: 'browser-preview', path: row.run.path,template:row.draft?.template,assets:row.draft?.assets,projects:services.projects });
       const run=row.run;
+      const available=()=>row.delivery?.state==='complete'&&row.delivery.id===input.deliveryId&&
+        row.run===run&&conversations.rows.includes(row)&&view(row).folderApplication?.state!=='restored';
+      if(action==='inline-preview'&&!available())throw Error('The saved preview is unavailable');
+      const request=action==='inline-preview'?++inlineRequest:0;
+      const bundle = await operation({ action: 'browser-preview', path: run.path,template:row.draft?.template,assets:row.draft?.assets,projects:services.projects });
+      if(action==='inline-preview'){
+        if(request!==inlineRequest||!available())throw Error('The saved preview changed');
+        return services.inlinePreview.open(bundle);
+      }
       await services.previewApp(bundle,png=>{
         if(row.run!==run)return;
         captures.delete(row.id);captures.set(row.id,png);

@@ -2,7 +2,7 @@ const {randomUUID}=require('node:crypto');
 const types={'index.html':'text/html','styles.css':'text/css','app.js':'text/javascript'};
 const hotTypes={'index.html':'text/html','styles.css':'text/css','main.ts':'text/javascript','@vite/client':'text/javascript','@vite/env':'text/javascript'};
 const scheme='rivytt-preview';
-function grant(bundle,now=Date.now,api){
+function grant(bundle,now=Date.now,api,embedded=false){
   const origin=scheme+'://'+randomUUID();
   const assets=new Map();
   function replace(bundle){
@@ -64,9 +64,34 @@ function grant(bundle,now=Date.now,api){
     const {body,type}=asset(url);
     return new Response(method==='HEAD'?null:body,{headers:{
       'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
-      'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'; connect-src "+(api&&!api.next?"'self'":"'none'")
+      'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; "+
+        (embedded?'':"frame-ancestors 'none'; ")+"connect-src "+(api&&!api.next?"'self'":"'none'")
     }});
   }};
+}
+function inlinePreview(clearStorage=()=>{}){
+  let current,timer;
+  function close(url){
+    if(!current||url!==undefined&&current.url!==url)return;
+    clearTimeout(timer);
+    const access=current;
+    current=undefined;
+    access.revoke();clearStorage(access.url.slice(0,-'/index.html'.length));
+  }
+  return {
+    open(bundle){
+      const access=grant(bundle,Date.now,undefined,true);
+      close();
+      current=access;
+      timer=setTimeout(()=>close(access.url),900000);
+      timer.unref();
+      return access.url;
+    },
+    close,
+    allows:url=>Boolean(current?.allowed(url)),
+    page:url=>current?.url===url&&Boolean(current.allowed(url)),
+    respond:request=>current?.respond(request)??new Response(null,{status:403})
+  };
 }
 async function captureElement(contents,x,y){
   if(!Number.isInteger(x)||!Number.isInteger(y))throw Error('Invalid point');
@@ -169,4 +194,4 @@ async function previewApp(BrowserWindow,bundle,probe=false,attach,log=()=>{},api
     }
   }catch(error){if(!preview.isDestroyed())preview.destroy();throw error;}
 }
-module.exports={scheme,grant,previewApp,captureElement};
+module.exports={scheme,grant,inlinePreview,previewApp,captureElement};

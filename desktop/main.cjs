@@ -10,6 +10,9 @@ const { join, dirname } = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const previewService=require('./preview.cjs');
+const inlinePreview=previewService.inlinePreview(origin=>{
+  void session.defaultSession.clearStorageData({origin}).catch(()=>{});
+});
 require('electron').protocol.registerSchemesAsPrivileged([previewService.scheme,'rivytt-voice'].map(scheme=>({scheme,privileges:{standard:true,secure:true,supportFetchAPI:true}})));
 app.setName('Rivytt');
 const root = join(__dirname, '..');
@@ -272,6 +275,7 @@ function registerDesktopActions() {
     onChange:id=>{if(!window.isDestroyed())window.webContents.send('desktop:conversation-changed',id);},
     resourceUsage:()=>app.getAppMetrics().find(metric=>metric.pid===window.webContents.getOSProcessId())?.memory.workingSetSize*1024||undefined,
     previewApp: (bundle,attach,log,api,hidden,viewport) => previewService.previewApp(BrowserWindow,bundle,false,attach,log,api,hidden,viewport),
+    inlinePreview,
     projects: join(app.getPath('userData'), 'projects'),
     chooseProject: async kind => {
       if(kind==='create'){
@@ -543,7 +547,9 @@ async function start() {
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   session.defaultSession.on('will-download', event => event.preventDefault());
+  session.defaultSession.protocol.handle(previewService.scheme, inlinePreview.respond);
   session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
+    if(details.url.startsWith(previewService.scheme+':'))return callback({cancel:!inlinePreview.allows(details.url)});
     const localFiles = ['welcome.html', 'setup.js', 'setup.css'].map(name => pathToFileURL(join(__dirname, name)).href);
     const collect = directory => { if (existsSync(directory)) for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name); if (entry.isDirectory()) collect(path); else localFiles.push(pathToFileURL(path).href);
@@ -579,9 +585,12 @@ async function start() {
   ipcMain.on('desktop:dialog-ready', event => { if(dialogCaller(event))dialogs.publish(); });
   ipcMain.on('desktop:dialog-answer', (event, answer) => { if(dialogCaller(event))dialogs.respond(answer); });
   window.webContents.on('did-start-navigation', (details, _url, isInPlace, isMainFrame) => {
-    if((details.isMainFrame??isMainFrame)&&!(details.isSameDocument??isInPlace))dialogs.cancel();
+    if((details.isMainFrame??isMainFrame)&&!(details.isSameDocument??isInPlace)){dialogs.cancel();inlinePreview.close();}
   });
-  window.webContents.on('render-process-gone', () => { dialogs.cancel(); diagnostics.lifecycle('renderer-gone'); });
+  window.webContents.on('render-process-gone', () => { dialogs.cancel();inlinePreview.close();diagnostics.lifecycle('renderer-gone'); });
+  window.webContents.on('will-frame-navigate', event => {
+    if(!event.isMainFrame&&!inlinePreview.page(event.url))event.preventDefault();
+  });
   window.on('unresponsive', () => diagnostics.lifecycle('renderer-unresponsive'));
   window.webContents.setWindowOpenHandler(({url}) => {
     if (window.webContents.getURL() === workspacePage && /^https?:\/\//i.test(url)) {
@@ -799,6 +808,7 @@ app.on('before-quit', event => {
   diagnostics.lifecycle('shell-quit');
   event.preventDefault();
   quitting = true;
+  inlinePreview.close();
   dialogs.cancel();
   stopWorkspace?.();
   tray?.destroy();tray=undefined;

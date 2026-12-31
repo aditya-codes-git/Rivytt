@@ -72,6 +72,32 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
         const regenerated=await ev('window.rivyttDesktop.workspace('+JSON.stringify({action:'delivery-preview',id:s.id,deliveryId:row().delivery.id})+')');
         assert.ok(regenerated?.startsWith('data:image/png;base64,'));
         assert.deepEqual(fs.readFileSync(screenshot),first);
+        const before=require('electron').BrowserWindow.getAllWindows().length;
+        await click('[aria-label=Delivery] button[aria-expanded=false]');
+        await wait('document.querySelector(".chat-app-preview")?.src.startsWith("rivytt-preview:")');
+        let frame;
+        for(let i=0;i<50&&!frame;i++){
+          frame=wc.mainFrame.frames.find(item=>item.url.startsWith('rivytt-preview:'));
+          if(!frame)await delay(100);
+        }
+        assert.ok(frame,'Missing embedded app frame');
+        const inside=code=>bounded(frame.executeJavaScript(code),'interacting with app in chat');
+        assert.equal(await inside('typeof window.rivyttDesktop'),'undefined');
+        assert.equal(await inside('(()=>{try{return Boolean(parent.document);}catch(error){return error.name;}})()'),'SecurityError');
+        assert.equal(await inside('fetch("http://127.0.0.1:9/").then(()=>false,()=>true)'),true);
+        assert.equal(await inside('document.querySelector("#task-count").textContent'),'0 remaining');
+        assert.equal(await inside(`(()=>{
+          const field=document.querySelector('#task-input');
+          field.value='Try inside Rivytt';
+          document.querySelector('#task-save').click();
+          document.querySelector('[data-toggle]').click();
+          document.querySelector('#filter-completed').click();
+          return document.querySelector('#task-list').innerText.includes('Try inside Rivytt')&&
+            document.querySelector('#task-count').textContent==='0 remaining';
+        })()`),true);
+        assert.equal(require('electron').BrowserWindow.getAllWindows().length,before);
+        await click('[aria-label=Delivery] button[aria-expanded=true]');
+        await wait('!document.querySelector(".chat-app-preview")');
       }
       assert.equal(await ev('document.querySelectorAll("#main-panel-Chat article.message.system, #main-panel-Chat .message-meta, #main-panel-Chat .message-avatar, #main-panel-Chat [aria-label=Permission]").length'),0);
       assert.ok(await ev('document.querySelector("#main-panel-Chat").getClientRects().length>0&&document.querySelector("#workspace-inspector").inert'));
@@ -89,7 +115,7 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     }
     if(s.live)assert.equal(row().turn.provider,s.live);
     const {attempts,corrected,revision:hash}=row().draft.appContract;report[kind]={attempts,corrected,hash};
-    await click('[aria-label=Delivery] .primary');
+    await ev('[...document.querySelectorAll("[aria-label=Delivery] button")].find(button=>button.textContent==="Open app").click();true');
     const windows=require('electron').BrowserWindow;
     let preview;
     for(let i=0;i<100&&!preview;i++){
