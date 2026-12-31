@@ -1,5 +1,6 @@
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 const state=process.argv[2];
+if(process.argv.includes('models')){console.log('gemini-fixture-low\tFixture Gemini (Low)\ngemini-fixture-high\tFixture Gemini (High)');process.exit(0);}
 if(process.argv.includes('--version')){console.log('1.6.3');process.exit(0);}
 if(process.argv.includes('login')){console.log('Signed in as '+(process.argv.includes('--other')?'other':'fixture')+'@example.invalid (Google OAuth).');process.exit(0);}
 for(const name of ['CODEX_HOME','OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY'])if(process.env[name])throw Error('Unexpected credential environment');
