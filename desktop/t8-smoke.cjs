@@ -244,6 +244,24 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    key('Right');
    await wait('document.activeElement.getAttribute("aria-valuetext")==="High"');
    await shot('antigravity-effort');
+   const slider=await ev(`(()=>{
+     const track=document.querySelector('.effort-track').getBoundingClientRect();
+     return {left:track.left,width:track.width,y:Math.round(track.y+track.height/2),
+       panelLeft:document.querySelector('#account-picker-panel').getBoundingClientRect().left};
+   })()`);
+   const dragX=Math.round(slider.left+slider.width*.3);
+   wc.sendInputEvent({type:'mouseDown',x:Math.round(slider.left+slider.width),y:slider.y,button:'left',clickCount:1});
+   wc.sendInputEvent({type:'mouseMove',x:dragX,y:slider.y});
+   await wait(`(()=>{
+     const slider=document.querySelector('.effort-slider');
+     return slider.dataset.dragging==='true'&&Math.abs(parseFloat(slider.style.getPropertyValue('--effort-position'))-30)<2
+       &&document.querySelector('#provider-effort').innerText.includes('High');
+   })()`);
+   wc.sendInputEvent({type:'mouseUp',x:dragX,y:slider.y,button:'left',clickCount:1});
+   await wait('document.querySelector("#provider-effort").innerText.includes("Low")');
+   assert.ok(Math.abs((await ev('document.querySelector("#account-picker-panel").getBoundingClientRect().left'))-slider.panelLeft)<1);
+   key('Right');
+   await wait('document.activeElement.getAttribute("aria-valuetext")==="High"');
    key('Escape');
    await wait('!document.querySelector("#effort-menu")&&document.querySelector("#provider-effort").innerText.includes("High")');
    await keyTarget('#account-search');

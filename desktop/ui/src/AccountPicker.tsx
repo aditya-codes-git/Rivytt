@@ -9,6 +9,55 @@ const stroke={width:15,height:15,viewBox:'0 0 24 24',fill:'none',stroke:'current
 const check=<svg {...stroke}><path d="m5 12 4 4L19 6"/></svg>;
 const effortOrder=['none','minimal','low','medium','high','xhigh','max'];
 
+function EffortSlider({levels,effort,model,onChange}:{levels:string[];effort:string;model:string;onChange:(value:string)=>void}){
+  const drag=useRef<number|null>(null);
+  const track=useRef<HTMLDivElement>(null);
+  const [position,setPosition]=useState<number|null>(null);
+  const last=levels.length-1;
+  const selected=Math.max(0,levels.indexOf(effort));
+  const progress=last?(position??selected/last):0;
+  const preview=position===null?effort:levels[Math.round(progress*last)];
+  function point(event:React.PointerEvent<HTMLInputElement>){
+    const rect=(track.current??event.currentTarget).getBoundingClientRect();
+    return Math.max(0,Math.min(1,(event.clientX-rect.left)/Math.max(1,rect.width)));
+  }
+  function cancel(){drag.current=null;setPosition(null);}
+  function cancelPointer(event:React.PointerEvent<HTMLInputElement>){
+    if(drag.current===event.pointerId)cancel();
+  }
+  return <div id="effort-menu" role="group" aria-label="Reasoning effort">
+    <div className="effort-heading">
+      <div><strong>{effortName(preview)}</strong><span>{model}</span></div>
+      <button type="button" aria-label="Reset effort" title="Reset effort" onClick={()=>onChange('')}>
+        <svg {...stroke}><path d="M4 11a8 8 0 1 1 2 6m-2-11v5h5"/></svg>
+      </button>
+    </div>
+    <div className="effort-slider" data-dragging={position!==null} style={{'--effort-position':`${progress*100}%`} as React.CSSProperties}>
+      <div ref={track} className="effort-track" aria-hidden="true"><i className="effort-fill"/><i className="effort-thumb"/></div>
+      <input type="range" min={0} max={Math.max(1,last)} value={selected}
+        aria-label={`Reasoning effort for ${model}`} aria-valuetext={effortName(preview)}
+        onPointerDown={event=>{
+          if(event.button!==0||!event.isPrimary)return;
+          event.preventDefault();
+          event.currentTarget.focus({preventScroll:true});
+          event.currentTarget.setPointerCapture(event.pointerId);
+          drag.current=event.pointerId;
+          setPosition(point(event));
+        }}
+        onPointerMove={event=>{if(drag.current===event.pointerId)setPosition(point(event));}}
+        onPointerUp={event=>{
+          if(drag.current!==event.pointerId)return;
+          const next=levels[Math.round(point(event)*last)];
+          cancel();
+          onChange(next);
+        }}
+        onPointerCancel={cancelPointer} onLostPointerCapture={cancelPointer}
+        onChange={event=>{if(drag.current===null)onChange(levels[event.currentTarget.valueAsNumber]||levels[0]);}}
+        onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();onChange(levels[selected]);}}}/>
+    </div>
+  </div>;
+}
+
 export function AccountPicker({profiles,value,onChange,disabled,onManage,models=[],model='',effort='',onModel,onEffort,connection,onRetry}:{
   profiles:Profile[];value:string;onChange:(id:string)=>void;disabled:boolean;onManage:()=>void;
   models?:ProviderCapabilities['models'];model?:string;effort?:string;onModel?:(id:string)=>void;onEffort?:(effort:string)=>void;
@@ -28,7 +77,6 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,models=
   const effortModel=current||(!model&&selected?.provider==='antigravity'?models.find(item=>item.efforts.length):undefined);
   const levels=[...(effortModel?.efforts||[])].sort((a,b)=>effortOrder.indexOf(a)-effortOrder.indexOf(b));
   const shownEffort=effort||(selected?.provider==='antigravity'?effortModel?.efforts[0]||'':'');
-  const effortIndex=Math.max(0,levels.indexOf(shownEffort));
   function chooseEffort(next:string){
     if(!effortModel)return;
     if(!current&&next)onModel?.(effortModel.id);
@@ -54,7 +102,8 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,models=
       if(!rect.width){dismiss(false);return;}
       const above=rect.top-54,below=innerHeight-rect.bottom-14;
       const up=above>=Math.min(350,below);
-      const left=Math.max(8,Math.min(rect.right-menu.offsetWidth+12,innerWidth-menu.offsetWidth-8));
+      // Effort text changes the button width. Keep the picker anchored to its fixed edge.
+      const left=Math.max(8,Math.min(rect.left,innerWidth-menu.offsetWidth-8));
       menu.style.left=left+'px';
       menu.style.bottom=up?innerHeight-rect.top+6+'px':'auto';
       menu.style.top=up?'auto':rect.bottom+6+'px';
@@ -167,25 +216,7 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,models=
         </button></div>}
         {!term&&selected&&model&&!current&&<p className="picker-capability" role="status">Selected model unavailable. Choose a listed model.</p>}
       </div>
-      {submenu&&effortModel&&levels.length>0&&<div id="effort-menu" role="group" aria-label="Reasoning effort">
-        <div className="effort-heading">
-          <div><strong>{effortName(shownEffort)}</strong><span>{effortModel.name}</span></div>
-          <button type="button" aria-label="Reset effort" title="Reset effort" onClick={()=>chooseEffort('')}>
-            <svg {...stroke}><path d="M4 11a8 8 0 1 1 2 6m-2-11v5h5"/></svg>
-          </button>
-        </div>
-        <div className="effort-slider">
-          <div className="effort-track" aria-hidden="true">
-            {levels.map((level,index)=><i key={level} style={{left:(levels.length===1?0:index/(levels.length-1)*100)+'%'}}/>)}
-            <i className="effort-thumb" style={{left:(levels.length===1?0:effortIndex/(levels.length-1)*100)+'%'}}/>
-          </div>
-          <input type="range" min={0} max={Math.max(1,levels.length-1)} value={effortIndex}
-            aria-label={`Reasoning effort for ${effortModel.name}`} aria-valuetext={effortName(shownEffort)}
-            onChange={event=>chooseEffort(levels[event.currentTarget.valueAsNumber]||levels[0])}
-            onClick={()=>{if(!current||!shownEffort)chooseEffort(levels[effortIndex]);}}
-            onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();chooseEffort(levels[effortIndex]);}}}/>
-        </div>
-      </div>}
+      {submenu&&effortModel&&levels.length>0&&<EffortSlider key={effortModel.id} levels={levels} effort={shownEffort} model={effortModel.name} onChange={chooseEffort}/>}
     </div>}
   </div>;
 }
