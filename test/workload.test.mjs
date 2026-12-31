@@ -39,7 +39,7 @@ test('cancel 10k discovery, then service both projects without returning stale c
  const call=workspace({conversations,core,operation:(m,o)=>core.execute(m,o)});
  const index=id=>({version:1,action:'context-index',id,requestId:randomUUID(),query:''});
  const lookup=index(a.id);
- const rejected=assert.rejects(call(lookup),/cancel|interrupt|stopped/i);
+ const rejected=assert.rejects(call(lookup),/abort|cancel|interrupt|stopped/i);
  await delay(180);
  const start=performance.now();
  await call({version:1,id:a.id,requestId:lookup.requestId,action:'context-cancel'});
