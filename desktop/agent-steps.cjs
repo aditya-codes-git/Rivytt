@@ -6,7 +6,40 @@ const maxSteps=12,deadlineMs=210000;
 // Preserve v1 IDs 5-8 for repairs of workers 1-4.
 const workerIds=Object.freeze([1,2,3,4,9,10]);
 const repairIds=workerIds.map(n=>n+4);
+const reviewIds=Object.freeze([15,16]);
 const repairClause='n IN ('+repairIds.join(',')+')';
+const reviewClause='n IN ('+reviewIds.join(',')+')';
+
+function teamGrant(plan,workers){
+ const allowed=plan.workers.flatMap((model,i)=>model?[{
+   n:workerIds[i],account:digest(workers[i].account),repair:plan.repairs[i]
+ }]:[]);
+ return {allowed,reviewer:digest(workers[plan.reviewer.index].account),rounds:plan.reviewer.rounds};
+}
+
+// Check the durable scope, independently of the child running the model.
+function authorizeLease(summary,existing,step){
+ const grant=summary.teamGrant;
+ const {n,account,kind}=step;
+ if(!grant){
+   if(kind==='review')throw Error('No review grant.');
+   return;
+ }
+ if(!Number.isInteger(summary.budget)||existing.length>=summary.budget)throw Error('Team request budget exhausted.');
+ if(kind==='review'){
+   const index=reviewIds.indexOf(n);
+   const reviews=existing.filter(row=>row.kind==='review');
+   if(account!==grant.reviewer||index>=grant.rounds||index!==reviews.length||
+      (index===1&&JSON.parse(reviews[0].outcome||'{}').status!=='corrected')||
+      existing.some(row=>!row.finished)||
+      grant.allowed.some(worker=>!existing.some(row=>row.n===worker.n&&JSON.parse(row.outcome).status==='verified')))
+     throw Error('Unverified or unauthorized team review.');
+   return;
+ }
+ const repair=kind==='repair-worker';
+ if(existing.some(row=>row.kind==='review')||!grant.allowed.some(worker=>worker.account===account&&
+   worker.n===(repair?n-4:n)&&(!repair||worker.repair)))throw Error('Worker outside the reserved team.');
+}
 function journal(db){
  db.exec(`CREATE TABLE IF NOT EXISTS agent_steps_v1(
    task TEXT NOT NULL,goal TEXT NOT NULL,n INTEGER NOT NULL,kind TEXT NOT NULL,input TEXT NOT NULL,
@@ -21,8 +54,8 @@ function journal(db){
    instruction TEXT NOT NULL,PRIMARY KEY(task,goal,revision),UNIQUE(task,goal,request)) STRICT`);
  const corrections=db.prepare('SELECT request,instruction FROM agent_corrections_v1 WHERE task=? AND goal=? ORDER BY revision');
  db.exec('CREATE TEMP TABLE sealed_goals(task TEXT,goal TEXT,PRIMARY KEY(task,goal))');
- const workers=db.prepare("SELECT n,CASE WHEN "+repairClause+" THEN 'repair-worker' ELSE 'worker' END AS kind,input,started,finished,outcome FROM worker_leases_v1 WHERE task=? AND goal=? ORDER BY n");
- const find=db.prepare("SELECT state FROM goals_v1 WHERE task=? AND id=?");
+ const workers=db.prepare("SELECT n,CASE WHEN "+reviewClause+" THEN 'review' WHEN "+repairClause+" THEN 'repair-worker' ELSE 'worker' END AS kind,input,started,finished,outcome FROM worker_leases_v1 WHERE task=? AND goal=? ORDER BY n");
+ const find=db.prepare("SELECT state,summary FROM goals_v1 WHERE task=? AND id=?");
  const list=db.prepare("SELECT n,kind,input,started,finished,outcome FROM agent_steps_v1 WHERE task=? AND goal=? ORDER BY n");
  return (task,goal,step)=>{
    if(!step)return list.all(task,goal).concat(workers.all(task,goal)).map(r=>({...r,outcome:r.outcome?JSON.parse(r.outcome):{status:'unconfirmed'}}));
@@ -45,19 +78,21 @@ function journal(db){
      db.prepare('INSERT INTO agent_corrections_v1 VALUES(?,?,?,?,?)').run(task,goal,rows.length+1,step.request,step.instruction);
      return true;
    }
-   if(kind==='worker'||kind==='repair-worker'){
-     const repair=kind==='repair-worker';
+   if(kind==='worker'||kind==='repair-worker'||kind==='review'){
+     const repair=kind==='repair-worker',review=kind==='review';
      const {account}=step;
-     if(find.get(task,goal)?.state!=='reserved'||!Number.isInteger(n)||!(repair?repairIds:workerIds).includes(n)||
+     const reservation=find.get(task,goal);
+     if(reservation?.state!=='reserved'||!Number.isInteger(n)||!(review?reviewIds:repair?repairIds:workerIds).includes(n)||
        ![account,input].every(v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v)))throw Error('Invalid worker lease.');
      if(outcome){
-       if(!repair&&db.prepare('SELECT 1 FROM worker_leases_v1 WHERE task=? AND goal=? AND n=? AND finished IS NULL')
+       if(!review&&!repair&&db.prepare('SELECT 1 FROM worker_leases_v1 WHERE task=? AND goal=? AND n=? AND finished IS NULL')
          .get(task,goal,n+4))throw Error('Repair still holds the worker lease.');
-       if(!['verified','blocked','failed','interrupted'].includes(outcome.status)||JSON.stringify(outcome).length>1024||
+       if(!(review&&n===reviewIds[0]&&outcome.status==='corrected')&&!['verified','blocked','failed','interrupted'].includes(outcome.status)||JSON.stringify(outcome).length>1024||
          !db.prepare('UPDATE worker_leases_v1 SET finished=?,outcome=? WHERE task=? AND goal=? AND n=? AND account=? AND input=? AND finished IS NULL')
          .run(Date.now(),JSON.stringify(outcome),task,goal,n,account,input).changes)throw Error('Stale worker result.');
      }else{
-       const active=db.prepare("SELECT w.account FROM worker_leases_v1 w JOIN goals_v1 g ON w.task=g.task AND w.goal=g.id WHERE w.n IN ("+workerIds.join(",")+") AND w.finished IS NULL AND g.state='reserved'").all();
+       authorizeLease(JSON.parse(reservation.summary),workers.all(task,goal),step);
+       const active=db.prepare("SELECT w.account FROM worker_leases_v1 w JOIN goals_v1 g ON w.task=g.task AND w.goal=g.id WHERE w.n IN ("+workerIds.concat(reviewIds).join(",")+") AND w.finished IS NULL AND g.state='reserved'").all();
        if(repair){
          const parent=db.prepare('SELECT account,finished FROM worker_leases_v1 WHERE task=? AND goal=? AND n=?').get(task,goal,n-4);
          const prior=db.prepare('SELECT 1 FROM worker_leases_v1 WHERE task=? AND goal=? AND '+repairClause).get(task,goal);
@@ -67,7 +102,8 @@ function journal(db){
      }
      return true;
    }
-   if(find.get(task,goal)?.state!=='reserved'||!Number.isInteger(n)||n<1||n>maxSteps||
+   const reservation=find.get(task,goal);
+   if(reservation?.state!=='reserved'||JSON.parse(reservation.summary).teamGrant||!Number.isInteger(n)||n<1||n>maxSteps||
      !Object.hasOwn(limits,kind)||!/^[a-f0-9]{64}$/.test(input))throw Error('Invalid or stale tool reservation.');
    const rows=list.all(task,goal),last=rows.at(-1);
    if(rows.length&&Date.now()-rows[0].started>=deadlineMs)throw Error('Tool budget exhausted.');
@@ -105,4 +141,4 @@ function tools(record,signal){
    return value;
  };
 }
-module.exports={journal,tools,limits,workerIds};
+module.exports={journal,tools,limits,workerIds,reviewIds,teamGrant};

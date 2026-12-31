@@ -973,6 +973,10 @@ module.exports = function workspace(services) {
       row.turn={version:1,id:turn.id,startedAt:Date.now(),steerable:turn.steerable,profile:input.profile,accountName:routeNames?routeNames.join(' · ')||'Local checks':profile?.name||'Selected account',provider:routeProvider,status:'waiting',stage:'Preparing approved context',output:'buffered',continuity:'reconstructed',model:'Provider default'};
       const options={signal:turn.controller.signal,onProgress:event=>{
         if(turns.get(row.id)!==turn||turn.cancelled)return;
+        if(auto?.graph){
+          try{checkGoal();}
+          catch{turn.revoked=true;turn.cancelled=true;turn.controller.abort();return;}
+        }
         if(recipient&&(!profiles()[input.profile]||recipientFor(input.profile,profiles()[input.profile]).generation!==recipient.generation)){
           turn.cancelled=true;turn.controller.abort();services.retireContext?.(row.id);return;
         }
@@ -1100,6 +1104,11 @@ module.exports = function workspace(services) {
           if(auto?.follow){
             if(!result.appContract)throw Error('No verified revision. Saved app retained.');
             delete row.run;delete row.folderRun;delete row.delivery;
+          }
+          if(auto?.graph?.plan){
+            const history=await services.core.goal({op:'goal-history',task:row.id});
+            if(turn.cancelled)throw Error('Combined review interrupted.');
+            result.team=require('./delivery.cjs').teamReceipt(result,auto.graph,history.find(r=>r.requestId===turn.id));
           }
           if(auto?.proposed){checkGoal();row.selection=auto.proposed.selection;row.executionGrant=auto.proposed.grant;}
           if(lead&&!auto?.graph)delete row.leadCheckpoint;

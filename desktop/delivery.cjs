@@ -3,7 +3,33 @@ const {setTimeout:delay}=require('node:timers/promises');
 const {hash}=require('./goals.cjs');
 
 function scope(row){
-  return hash([row.id,row.project,row.revision,row.contextRevision,row.draft?.hash,row.draft?.plan,row.draft?.base,row.draft?.directory]);
+  return hash([row.id,row.project,row.revision,row.contextRevision,row.draft?.hash,row.draft?.plan,row.draft?.base,row.draft?.directory,
+    ...(row.draft?.team?[row.draft.team]:[])]);
+}
+
+// Bind the final plan to the last durable review, including the actual text.
+// An earlier pass or a review of a superseded proposal cannot authorize delivery.
+function teamReceipt(result,graph,record){
+  const {plan,reviewProof:proof}=result;
+  const expected=graph.plan.reviewer;
+  const steps=record?.steps||[];
+  const reviews=steps.filter(step=>step.kind==='review');
+  const last=reviews.at(-1)?.outcome;
+  const files=plan?.tasks.flatMap(task=>task.edits.map(edit=>({path:edit.path,text:edit.after})));
+  const paths=graph.lead.checkpoint.parts.map(p=>p.path);
+  if(!files||!proof||proof.version!==1||record?.state!=='reserved'||steps.length>graph.plan.budget||
+     !reviews.length||reviews.length!==proof.rounds||reviews.length>expected.rounds||
+     steps.some(step=>!step.finished)||last.status!=='verified'||last.model!==expected.model||
+     last.effort!==expected.effort||last.provider!==(graph.workers[expected.index].provider||'codex')||
+     last.artifact!==proof.candidate||hash(files)!==last.artifact||
+     hash(files.map(file=>file.path))!==hash(paths)||proof.checks!==paths.length+1||
+     hash(plan.finalChecks)!==hash(graph.checks)||
+     !Array.isArray(proof.corrected)||proof.corrected.some(path=>!paths.includes(path))||
+     Boolean(proof.corrected.length)!==(reviews.length===2))throw Error('Combined review does not match the final changes.');
+  return {candidate:last.artifact,reviewer:last.model,effort:last.effort,provider:last.provider,
+    files:files.length,checks:proof.checks,calls:steps.length,corrected:proof.corrected,
+    repairs:steps.filter(step=>step.kind==='repair-worker').length,
+    accounts:new Set(graph.workers.filter((_,i)=>graph.plan.workers[i]).map(p=>p.account)).size};
 }
 
 async function checkPreview(services,edits,extra=[]){
@@ -30,6 +56,7 @@ function controller({services,runtime,view,invoke,notify}){
   function begin(row,id){
     if(!row.draft?.plan||row.importedScheduler||row.delivery?.state==='running')throw Error('Select a local draft.');
     row.delivery={id,scope:scope(row),state:'running',stage:'Preparing private workspace',
+      ...(row.draft.team&&{team:row.draft.team}),
       starter:!!(row.draft.browserApp&&!row.draft.template&&row.draft.folderDirectory)};
   }
   const save=row=>{services.conversations.save();notify(row.id);};
@@ -136,4 +163,4 @@ function controller({services,runtime,view,invoke,notify}){
   }
   return {begin,enqueue,stop(row){row.delivery.stop=true;save(row);}};
 }
-module.exports={controller,checkPreview};
+module.exports={controller,checkPreview,teamReceipt};

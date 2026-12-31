@@ -14,3 +14,4 @@ The composer currently sends a hard account pin. The graph handles two to six co
 ## Progress
 
 - Phase 1 backend complete. Separate lead and pin, mapping across test folders, scoped handoffs, provider models and review budgets. Targeted routing, intent, permission, graph and schema checks passed. Composer switch and installed demo follow review integration. Preserve existing uncommitted UI tooling.
+- Phase 2 complete. Core reserves scoped workers, one optional unit correction and up to two reviews. The scheduler receives the exact checked candidate. Nineteen focused tests, typecheck and three Docker fault cases passed with offline protocol peers (unit fault, combined defect and forbidden test edit).

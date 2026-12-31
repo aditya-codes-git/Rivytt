@@ -100,7 +100,7 @@ function goalLedger(db){
       const prior=get();
       return prior?prior.digest===digest?'duplicate':'conflict':null;
     }
-    if(op==='goal-history')return db.prepare('SELECT revision,summary,state FROM goals_v1 WHERE task=? ORDER BY revision DESC LIMIT 12').all(task).map(r=>({...JSON.parse(r.summary),revision:r.revision,state:r.state}));
+    if(op==='goal-history')return db.prepare("SELECT revision,json_remove(summary,'$.teamGrant') AS summary,state FROM goals_v1 WHERE task=? ORDER BY revision DESC LIMIT 12").all(task).map(r=>({...JSON.parse(r.summary),revision:r.revision,state:r.state}));
     if(op==='goal-permissions'){
       const grant=db.prepare('SELECT scope,remaining,expires FROM goal_grants_v1 WHERE project=? AND remaining>0 AND expires>?').get(project,Date.now());
       if(!grant)return null;
@@ -258,7 +258,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           if(capacity.size)lines.push('Resume after capacity loss. The unavailable account is excluded. Approve these exact recipients and files before any new call.');
           const reviewer=plan&&all[plan.reviewer.key];
           if(plan)lines.push('Review combined edits with '+reviewer.name+' · '+modelLabel(plan.reviewer)+'. Share the goal and resulting source for '+selection.writePaths.join(', ')+'. Up to '+plan.budget+' calls total including corrections and review.');
-          goal.graph={lead,workers,route,lines,plan,reviewer,capabilities:workers.map(w=>hash([w.capabilities,w.available])),identities:route.owners.map(key=>recipientFor(key,all[key]).generation)};
+          goal.graph={lead,workers,route,lines,plan,checks:selection.checks,capabilities:workers.map(w=>hash([w.capabilities,w.available])),identities:route.owners.map(key=>recipientFor(key,all[key]).generation)};
           goal.proposed={grant,selection};
           brief.mode=goal.mode='plan';
           brief.paths=selection.writePaths;
@@ -364,6 +364,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
       const summary={...(input.permissionMode&&{permissionMode:input.permissionMode}),...(goal.deliver&&{delivery:'private-checks-v1'}),intent:brief.intent,reason:brief.reason,account:brief.account,criterion:brief.criterion,
         constraint:brief.constraint,checks:brief.checks,paths:brief.paths,requestId:id,objective:input.text.trim().slice(0,180),
         at:Date.now(),...(goal.graph&&{assignments:goal.graph.lines}),budget:goal.graph?.plan?.budget??(goal.graph?goal.graph.lead.checkpoint.slots.filter(slot=>!slot).length+(goal.graph.lead.checkpoint.parts.some(part=>part.runtime)?1:0):goal.agent?3:goal.appContract?2:decision==='remember'?5:1),scope};
+      if(goal.graph?.plan)summary.teamGrant=require('./agent-steps.cjs').teamGrant(goal.graph.plan,goal.graph.workers);
       const reserved=await call('goal-reserve',{scope,id,digest,summary,decision});
       if(reserved==='duplicate')return {reason:'Goal already recorded. Check history before sending another request.'};
       if(reserved!=='new')throw Error('Goal ID or approval expired. Review again.');
