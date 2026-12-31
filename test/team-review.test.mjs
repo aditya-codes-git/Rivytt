@@ -95,6 +95,9 @@ test('a failing combination is repaired, retested and reviewed against the exact
  const proof=teamReceipt({...result.draft,reviewProof:result.reviewProof},graph,receipt);
  assert.deepEqual(proof.corrected,['a.cjs']);
  assert.equal(proof.calls,4);
+ const swapped=structuredClone(receipt);
+ swapped.steps[0].outcome.model='different';
+ assert.throws(()=>teamReceipt({...result.draft,reviewProof:result.reviewProof},graph,swapped),/does not match/);
  result.draft.plan.tasks[0].edits[0].after='stale';
  assert.throws(()=>teamReceipt({...result.draft,reviewProof:result.reviewProof},graph,receipt),/does not match/);
 });

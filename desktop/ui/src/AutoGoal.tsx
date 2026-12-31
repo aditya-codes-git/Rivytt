@@ -3,7 +3,7 @@ import type {WorkspaceCommand} from './turn-command.generated';
 import type {Conversation} from './types';
 type Goal={intent:string;criterion:string;account?:string;constraint?:string;reason?:string;checks?:string[];paths?:string[]};
 type Step={n:number;kind:string;started:number;finished?:number;outcome:{status:string;action?:string;files?:number;counts?:{tests:number;pass:number};requestBytes?:number;adapterMs?:number;overlapMs?:number;hostCpuMs?:number;hostPeakKiB?:number}};
-const toolNames:Record<string,string>={inspect:'Inspect snapshot',apply:'Prepare private edits',provider:'Agent',search:'Search approved sources',read:'Read approved source',check:'Independent check'};
+const toolNames:Record<string,string>={inspect:'Inspect snapshot',apply:'Prepare private edits',provider:'Agent',search:'Search approved sources',read:'Read approved source',check:'Independent check',worker:'Worker','repair-worker':'Worker correction',review:'Combined review'};
 type Receipt=Goal&{revision:number;objective:string;state:string;assignments?:string[];steps?:Step[]};
 export const goalCall=<T,>(command:Extract<WorkspaceCommand,{action:'goal-submit'|'goal-preview'|'goal-history'|'goal-revoke'|'goal-permissions'}>)=>window.rivyttDesktop.workspace(command) as Promise<T>;
 export type Submission={localPreview?:boolean;conversation?:Conversation;profile?:string;reason?:string};

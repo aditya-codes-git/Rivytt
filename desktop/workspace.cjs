@@ -77,10 +77,10 @@ module.exports = function workspace(services) {
       throw Error('This correction belongs to a different turn, account or context. Review it locally.');
   }
   const decisions=new Map();
-  function askInChat(row,title,details,remember=false){
+  function askInChat(row,title,details,remember=false,overview){
     if(decisions.has(row.id))throw Error('A decision is already pending.');
     return new Promise(resolve=>{
-      const prompt={nonce:randomUUID(),title,details,remember};
+      const prompt={nonce:randomUUID(),title,details,remember,...(overview&&{overview})};
       const timer=setTimeout(()=>settle('cancel'),300000);
       timer.unref();
       function settle(answer){

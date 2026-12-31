@@ -343,6 +343,12 @@ details[open]>summary::before{transform:translateY(-65%) rotate(135deg)}
 }
 .chat-delivery .actions { margin-block-end: 0; }
 .chat-delivery [role="alert"] { overflow-wrap: anywhere; }
+.team-disclosure p { white-space: pre-line; overflow-wrap: anywhere; }
+.team-disclosure details { margin-block: 10px 16px; }
+.team-disclosure summary { cursor: pointer; width: fit-content; }
+.team-disclosure details p { border-inline-start: 2px solid var(--line); padding-inline-start: 14px; font-size: .9em; }
+.team-result { display: grid; gap: 3px; margin-block: 10px; overflow-wrap: anywhere; }
+.team-result span { color: var(--muted); font-size: .9em; }
 .run-history { padding-inline-start: 1.5em; overflow-wrap: anywhere; }
 .run-history > li { margin-block-end: .75em; }
 .chat-delivery-preview {

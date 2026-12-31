@@ -42,10 +42,11 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
  const samples=new Map(),usage=new Map();
  // Measure adapter calls only. Local checks can overlap without any provider work.
  const activeCalls=new Set();
- function finishCall(key,started,bytes){
+ function finishCall(key,started,bytes,i){
    activeCalls.delete(started);
    const end=performance.now();
-   usage.set(key,{requestBytes:bytes,adapterMs:Math.round(end-started.at),
+   usage.set(key,{...(message.team&&{provider:owner(i).provider||'codex',...message.team.workers[i]}),
+     requestBytes:bytes,adapterMs:Math.round(end-started.at),
      overlapMs:Math.round(started.overlap+[...activeCalls].reduce((total,other)=>{
        const shared=end-Math.max(started.at,other.at);
        other.overlap+=shared;
@@ -164,7 +165,7 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
          emit({stage:label(i)+' · paused. No automatic retry.'});
        }
        return;
-     }finally{finishCall(key,started,bytes);}
+     }finally{finishCall(key,started,bytes,i);}
      if(!repair&&!after.length)samples.set(i,{key:routeMatch(worker,parts[i]),ms:usage.get(key).adapterMs,bytes});
      if(repair)samples.delete(i);
      guard();

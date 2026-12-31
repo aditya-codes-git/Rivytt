@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync,readFileSync,writeFileSync,mkdirSync,unlinkSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import Conversations from '../desktop/conversations.cjs';
+import {goal,projectFixture,fixtureProfiles} from './team-fixture.mjs';
+import {diagnose,runCandidate} from '../desktop/isolated-check.mjs';
+
+const [route,installed,...args]=process.argv.slice(2);
+const live=args.includes('--live');
+assert.ok(['codex','antigravity','mixed'].includes(route));
+if(live)assert.ok(installed&&installed!=='--dev'&&process.env.RIVYTT_TEAM_CALLS==='5','Use an installed candidate and a fresh five-call limit.');
+const root=mkdtempSync(join(tmpdir(),'rv-prompt-')),dir=join(root,'smoke-user-data');
+console.log(root);
+mkdirSync(dir);
+const project=join(root,'checkout'),unchanged=projectFixture(project);
+const result=join(root,'result.json'),config=join(root,'setup.json');
+const read=path=>JSON.parse(readFileSync(path,'utf8'));
+const selected=route==='mixed'?['codex','antigravity']:[route];
+function subscriptions(){
+ const saved=Object.values(read(join(process.env.APPDATA,'Rivytt','profiles.json')));
+ return Object.fromEntries(selected.map(provider=>{
+   const p=saved.filter(item=>item.account&&item.provider===provider&&(provider!=='codex'||item.credentials==='file')).at(-1);
+   if(!p)throw Error('Connect a '+provider+' subscription.');
+   const {account,launcher,credentials,home}=p;
+   return [provider,{account,launcher,provider,credentials,home,name:provider==='codex'?'ChatGPT lead':'Antigravity worker'}];
+ }));
+}
+const store=join(dir,'conversations-v1.json');
+const conversations=new Conversations(store);
+const row=conversations.create(project);
+row.title='Fix checkout totals';
+conversations.save();
+const profiles=join(dir,'profiles.json');
+writeFileSync(config,JSON.stringify({teamDemo:true,id:row.id,goal,route,live}));
+writeFileSync(profiles,JSON.stringify(live?subscriptions():fixtureProfiles(dir,selected,route==='mixed'?'integration':'clean')));
+const env={...process.env,RIVYTT_DESKTOP_SMOKE:result,RIVYTT_WORKSPACE_SMOKE:'1',
+ RIVYTT_DESKTOP_SETUP_FIXTURE:config,RIVYTT_CHECK_DOCKER:'1'};
+for(const key of Object.keys(env))if(/API_?KEY|GOOGLE_APPLICATION_CREDENTIALS|OPENAI_ACCESS_TOKEN|CODEX_HOME/i.test(key))delete env[key];
+try{
+ const dev=!installed||installed==='--dev';
+ const processResult=spawnSync(dev?resolve('node_modules/electron/dist/electron.exe'):installed,dev?['desktop/main.cjs']:[],{
+   env,timeout:live?1000000:290000,windowsHide:true,stdio:'ignore'});
+ if(processResult.error)throw processResult.error;
+ const report=read(result);
+ console.log(JSON.stringify(report));
+ assert.ok(report.passed);
+ assert.ok(dev||report.packaged);
+ if(!live){
+   const trace=readFileSync(join(dir,'requests.jsonl'),'utf8').trim().split('\n').map(JSON.parse);
+   assert.deepEqual([...new Set(trace.map(request=>request.provider))].sort(),selected.sort());
+   assert.equal(trace.length,report.team.calls);
+   if(route==='mixed')assert.deepEqual(report.team.corrected,['ui.cjs']);
+ }
+ // A separate unseen set of inputs. Never execute generated JavaScript on the host.
+ const saved=read(store).conversations[0];
+ const files=saved.draft.plan.tasks.flatMap(t=>t.edits.map(({path,after})=>({path,text:after})));
+ const probe={path:'extra.test.cjs',text:"require('node:test')('new inputs',()=>{const a=require('node:assert/strict'),total=require('./service.cjs'),label=require('./ui.cjs');for(const [p,n] of [[1,1],[4,0],[7,9],[123,45]]){a.equal(total(p,n),p*n);a.equal(label(total(p,n)),p*n===1?'1 cent':(p*n)+' cents')}});"};
+ const signal=AbortSignal.timeout(60000);
+ const extra=await runCandidate([probe,...files],probe.path,await diagnose(signal),signal,true);
+ assert.equal(extra.status,'exited');
+ console.log('Unseen Docker cases passed. Original checkout unchanged.');
+}finally{
+ unlinkSync(profiles);
+ unchanged();
+}

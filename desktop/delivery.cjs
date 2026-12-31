@@ -1,6 +1,7 @@
 const {readdirSync}=require('node:fs');
 const {setTimeout:delay}=require('node:timers/promises');
 const {hash}=require('./goals.cjs');
+const {workerIds}=require('./agent-steps.cjs');
 
 function scope(row){
   return hash([row.id,row.project,row.revision,row.contextRevision,row.draft?.hash,row.draft?.plan,row.draft?.base,row.draft?.directory,
@@ -15,11 +16,18 @@ function teamReceipt(result,graph,record){
   const steps=record?.steps||[];
   const reviews=steps.filter(step=>step.kind==='review');
   const last=reviews.at(-1)?.outcome;
+  const validWorkers=graph.plan.workers.every((setting,i)=>{
+    const attempts=steps.filter(step=>step.n===workerIds[i]||step.n===workerIds[i]+4);
+    if(!setting)return attempts.length===0;
+    return attempts.some(step=>step.kind==='worker')&&attempts.every(({outcome})=>
+      outcome?.status==='verified'&&outcome.provider===(graph.workers[i].provider||'codex')&&
+      outcome.model===setting.model&&outcome.effort===setting.effort);
+  });
   const files=plan?.tasks.flatMap(task=>task.edits.map(edit=>({path:edit.path,text:edit.after})));
   const paths=graph.lead.checkpoint.parts.map(p=>p.path);
   if(!files||!proof||proof.version!==1||record?.state!=='reserved'||steps.length>graph.plan.budget||
      !reviews.length||reviews.length!==proof.rounds||reviews.length>expected.rounds||
-     steps.some(step=>!step.finished)||last.status!=='verified'||last.model!==expected.model||
+     !validWorkers||steps.some(step=>!step.finished)||last?.status!=='verified'||last.model!==expected.model||
      last.effort!==expected.effort||last.provider!==(graph.workers[expected.index].provider||'codex')||
      last.artifact!==proof.candidate||hash(files)!==last.artifact||
      hash(files.map(file=>file.path))!==hash(paths)||proof.checks!==paths.length+1||

@@ -250,22 +250,34 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           const lead=prepareLead(input.text.trim(),parts,grant,primary,primary,prior,workers,plan);
           const lines=parts.map(({path,after,check,request},i)=>{
             const reads=after.map(j=>parts[j].path);
-            const who=slots[i]?'Local recheck only · '+slots[i].name:workers[i].name+' ('+route.owners[i]+')'+(plan?' · '+modelLabel(plan.workers[i]):'');
+            const who=slots[i]?'Local recheck only · '+slots[i].name:workers[i].name+
+              (plan?' ('+(workers[i].provider==='antigravity'?'Antigravity':'Codex')+') · '+modelLabel(plan.workers[i]):' ('+route.owners[i]+')');
+            if(plan)return [path+' · '+who,'Check '+check+(reads.length?' · Receives '+reads.join(', '):'')].join('\n');
             return [path+' · '+who+' · '+route.reasons[i],request,
               'Check '+check+(reads.length?' · Receive verified edits from '+reads.join(', '):'')].join('\n');
           });
-          lines.push('Integrate only after '+selection.checks.at(-1)+' passes. '+slots.filter(s=>!s).length+' initial requests for this approval. Previously interrupted requests may have consumed quota. No history or test bodies shared.');
+          if(plan)lines.push('Final check · '+selection.checks.at(-1)+(prior?'. Earlier attempts may have used quota.':''));
+          else lines.push('Integrate only after '+selection.checks.at(-1)+' passes. '+slots.filter(s=>!s).length+' initial requests for this approval. Previously interrupted requests may have consumed quota. No history or test bodies shared.');
           if(capacity.size)lines.push('Resume after capacity loss. The unavailable account is excluded. Approve these exact recipients and files before any new call.');
           const reviewer=plan&&all[plan.reviewer.key];
           if(plan)lines.push('Review combined edits with '+reviewer.name+' · '+modelLabel(plan.reviewer)+'. Share the goal and resulting source for '+selection.writePaths.join(', ')+'. Up to '+plan.budget+' calls total including corrections and review.');
-          goal.graph={lead,workers,route,lines,plan,checks:selection.checks,capabilities:workers.map(w=>hash([w.capabilities,w.available])),identities:route.owners.map(key=>recipientFor(key,all[key]).generation)};
+          const identities=route.owners.map(key=>recipientFor(key,all[key]).generation);
+          goal.graph={lead,workers,route,lines,plan,checks:selection.checks,identities,
+            capabilities:workers.map(w=>hash([w.capabilities,w.available]))};
+          if(plan){
+            const names=[...new Set([...workers.filter((_,i)=>!slots[i]),reviewer].map(p=>p.name))];
+            goal.graph.overview=names.join(' + ')+' · Up to '+plan.budget+' requests\n'+
+              'Share this goal and scoped files for private edits and review. Tests stay local. Your folder stays unchanged.';
+          }
           goal.proposed={grant,selection};
           brief.mode=goal.mode='plan';
           brief.paths=selection.writePaths;
           brief.checks=selection.checks;
           if(!plan&&parts.some(part=>part.runtime))lines.push('Run frozen baseline and integration checks locally. At most one repair request may go to the same approved account after a failing check.');
           brief.criterion='Verify each task privately, then rerun all checks together.';
-          scope=goal.scope=hash([base,lead.approval,route,plan]);
+          // Remember only the exact source snapshot, per-file recipients, read
+          // edges, models and budget. Each request still gets a new plan digest.
+          scope=goal.scope=plan?hash([base,grant,identities,route.owners,parts.map(p=>p.after),plan]):hash([base,lead.approval,route]);
         }else if(row.leadCheckpoint?.auto||row.executionGrant?.splitBase){
           brief.reason='Restate all modules to revise the graph, or start a new task.';
         }
@@ -354,7 +366,9 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           (goal.mode==='ask'?!!row.contextGrant:!!row.executionGrant);
         decision=input.policy!=='ask'&&(promptOnly||scoped||goal.agent&&row.executionGrant&&hash(row.executionGrant)===hash(goal.proposed?.grant))?'once':goal.expenses?(await prompt('Allow change with '+goal.account+'?',details)?'once':'cancel'):
           goal.graph?.plan&&rule?'reuse':
-          goal.graph?.plan&&cross&&askInChat?await askInChat(row,'Share scoped work with this team?', [row.project,...goal.graph.lines].join('\n\n'),canRemember):
+          goal.graph?.plan&&askInChat&&(cross||!automatic)?
+            await askInChat(row,cross?'Share this task with the team?':'Allow private edits and review?',
+              [row.project,...goal.graph.lines].join('\n\n'),canRemember,goal.graph.overview):
           goal.graph?(await prompt('Approve private assignments once?', [row.project,...goal.graph.lines].join('\n\n'))?'once':'cancel'):
           rule&&input.policy!=='ask'?'reuse':await allow('Allow '+goal.intent+' with '+goal.account+'?',details,canRemember);
         if(!canRemember&&decision==='remember')decision='once';
