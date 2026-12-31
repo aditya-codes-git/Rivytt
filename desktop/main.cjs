@@ -527,6 +527,7 @@ async function start() {
       offscreen: workspaceSmoke,
       preload: join(__dirname, 'preload.cjs'),
     } });
+  if (!smokeFile) window.maximize();
   diagnostics.lifecycle('shell-ready');
   ipcMain.on('desktop:renderer-error', (event, input) => {
     if (event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame &&

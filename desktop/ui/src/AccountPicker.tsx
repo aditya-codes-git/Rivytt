@@ -111,7 +111,6 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,models=
       className="account-picker-trigger" aria-haspopup="dialog" aria-expanded={open} aria-keyshortcuts="Control+Shift+M"
       aria-controls={open?'account-picker-panel':undefined} disabled={disabled} onClick={()=>open?dismiss():setOpen(true)}>
       {selected?icon(selected):<svg {...stroke}><path d="M12 3v4M8 12v2m8-2v2M3 12H1m22 0h-2"/><rect x="3" y="7" width="18" height="13" rx="4"/></svg>}
-      {selected&&peers.length>1&&<b className="account-number" aria-hidden="true">{peers.indexOf(selected)+1}</b>}
       <span>{label}</span>{current&&effort&&<small>{effortName(effort)}</small>}
       {selected&&<span className="sr-only">{selected.name}</span>}
     </button>
