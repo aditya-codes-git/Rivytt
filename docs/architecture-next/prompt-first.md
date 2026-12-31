@@ -1,0 +1,16 @@
+# One prompt to a verified result
+
+Baseline eeae212. Keep the existing Electron composer, project index, permission policy, subscription adapters, Core leases, graph checkpoints, isolated checks, scheduler and delivery controller. Keep discussion, single-file repairs, browser starters and manual controls. No second agent loop.
+
+The composer currently sends a hard account pin. The graph handles two to six colocated modules but rejects most explicit models. The adapter forwards one model to every worker. Combined checks stop on a defect and the final policy checks file integrity without a semantic review.
+
+| Phase | Visible demo | Acceptance |
+| --- | --- | --- |
+| 1. Discover and route | Ask for a change spanning tested modules. See the selected lead and eligible helper in the assignment details. Repeat with a single account. | A selected lead differs from an exclusive pin. Only independent work fans out. Honor explicit constraints, known capacity, account identity, existing context, exclusions and dependency order. No source goes to a new recipient silently. No provider calls for discovery. |
+| 2. Verify and repair | Two unit checks pass but the combined behavior fails. A reviewer corrects it, all checks rerun, then the reviewer checks the exact result. | Use an eligible model on an authorized account. Bound and reserve every request. Reject extra paths, tools, unsafe output, stale inputs, unverified changes and repeated failures. Keep tests, logs, secrets and unrelated files local. Preserve cancellation and resumable verified work. |
+| 3. Deliver in chat | Send one prompt through the normal composer. Inspect the concise result, files, reviewer and checks without opening a dashboard. | One submission, one result. No routine gates after authorization. Show private versus applied state accurately. Preserve permission choices, keyboard use, both themes and existing app previews. Never publish externally. |
+| 4. Installed verification | Use the same disposable two-module project in the installed app with ChatGPT alone, Antigravity alone and both. | Check actual worker and review receipts, expected outputs, combined tests, unchanged original files, bounded calls and no API keys. Distinguish offline evidence from live results. Stop live work on capacity or integrity failures. |
+
+## Progress
+
+- Audit complete. Docker Desktop started. Preserve existing uncommitted UI tooling. Start with the goal coordinator and graph discovery.
