@@ -42,20 +42,23 @@ dialog.settings-page[open]::backdrop {
 }
 .settings-page button:hover:enabled {background:color-mix(in srgb,currentColor 12%,transparent)}
 .settings-page :is(button,select,input,summary):focus-visible {outline:2px solid currentColor;outline-offset:-2px}
-.settings-rail {display:flex;flex-direction:column;gap:4px;min-height:0;padding-inline:8px;color:var(--rail-text)}
+.settings-rail {display:flex;flex-direction:column;gap:14px;min-height:0;padding:10px 12px 6px;color:var(--rail-text)}
 .settings-rail button {
   display:flex;
   justify-content:flex-start;
-  gap:10px;
+  align-items:center;
+  gap:12px;
   width:100%;
   text-align:left;
-  min-height:32px;
-  font-size:14px;
+  min-height:38px;
+  padding:8px 10px;
+  font-size:13px;
   background:transparent;
 }
-.settings-rail .settings-brand {display:flex;align-items:center;gap:7px;min-height:24px;width:fit-content;padding:0 6px 3px;font-weight:600}
+.settings-rail .settings-brand {display:flex;align-items:center;gap:9px;min-height:26px;width:fit-content;padding:0 8px;font-weight:600}
 .settings-brand img {height:18px;width:18px}
-.settings-nav {display:flex;flex-direction:column;gap:2px;min-height:0;overflow:auto;scrollbar-width:thin}
+.settings-nav {display:flex;flex-direction:column;gap:5px;min-height:0;overflow:auto;scrollbar-width:thin}
+.settings-nav button svg {flex-shrink:0}
 .settings-nav button[aria-current="page"] {background:color-mix(in srgb,currentColor 11%,transparent)}
 .settings-rail .settings-back {margin-top:auto;flex-shrink:0}
 .settings-page .settings-search {
@@ -63,7 +66,7 @@ dialog.settings-page[open]::backdrop {
   align-items:center;
   gap:7px;
   margin:0;
-  padding:0 8px;
+  padding:0 10px;
   background:color-mix(in srgb,currentColor 5%,transparent);
   border:1px solid color-mix(in srgb,currentColor 8%,transparent);
   border-radius:10px;
@@ -72,7 +75,7 @@ dialog.settings-page[open]::backdrop {
 .settings-search svg {width:15px;height:15px;flex-shrink:0}
 .settings-search:focus-within {outline:1px solid currentColor}
 .settings-page .settings-search input {
-  background:none;color:inherit;outline:none;border:0;padding:4px 0;min-width:0;min-height:26px;font-size:13px;
+  background:none;color:inherit;outline:none;border:0;padding:6px 0;min-width:0;min-height:32px;font-size:13px;font-weight:400;
 }
 .settings-page .settings-search input::placeholder {color:var(--chrome-muted);opacity:1}
 .settings-surface {
@@ -82,12 +85,12 @@ dialog.settings-page[open]::backdrop {
   display:grid;
   grid-template-rows:auto minmax(0,1fr);
 }
-.settings-surface>header {display:flex;justify-content:space-between;align-items:center;padding:4px 8px 4px 18px}
+.settings-surface>header {display:flex;justify-content:space-between;align-items:center;padding:12px 16px 10px 24px}
 .settings-surface>header button {width:28px;height:28px;padding:0;background:transparent;color:var(--muted)}
 .settings-surface h1 {font-size:16px;font-weight:600;margin:0;line-height:1.4}
 .settings-scroll {overflow:auto;scrollbar-width:thin;scrollbar-gutter:stable both-edges;overscroll-behavior:contain}
 .settings-scroll:focus-visible {outline:1px solid var(--line);outline-offset:-1px}
-.settings-content {max-width:1152px;padding:24px;margin:auto;overflow-wrap:anywhere}
+.settings-content {max-width:1040px;padding:24px 32px 32px;margin:auto;overflow-wrap:anywhere}
 .settings-content>p[role=status] {margin:0 0 16px;color:var(--muted)}
 .settings-group+.settings-group {margin-top:38px}
 .settings-group h2 {font-size:14px;font-weight:600;margin:0 16px 12px;line-height:1.4}
@@ -210,11 +213,12 @@ dialog.settings-page[open]::backdrop {
 }
 @media(max-width:740px){
   dialog.settings-page[open] {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:6px;padding:3px 6px 6px}
-  .settings-rail {display:grid;grid-template-columns:auto minmax(0,1fr);padding:0}
+  .settings-rail {display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px;padding:0}
   .settings-rail .settings-brand {display:none}
   .settings-rail .settings-back {grid-row:1;grid-column:1}
   .settings-nav {grid-column:1/-1;flex-direction:row;overflow-x:auto;scrollbar-width:thin}
   .settings-nav button {flex:0 0 auto;width:auto;white-space:nowrap}
+  .settings-surface>header {padding:6px 8px 6px 14px}
   .settings-scroll {scrollbar-gutter:auto}
   .settings-content {padding:10px}
   .settings-group+.settings-group {margin-top:22px}
