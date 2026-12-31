@@ -63,7 +63,9 @@
 #account-picker-panel .picker-providers button{width:30px;height:30px;justify-content:center;padding:5px}
 #account-picker-panel .picker-providers button:last-child{margin-left:auto}
 #account-picker-panel .picker-providers img{width:24px;height:24px;background:transparent;padding:0}
-#account-picker-panel #provider-model{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;border:0;padding:4px 0}
+#account-picker-panel .picker-scroll>:not(#provider-model){flex-shrink:0}
+#account-picker-panel #provider-model{display:flex;flex-direction:column;gap:2px;min-height:min(96px,30vh);overflow-y:auto;scrollbar-width:thin;border:0;padding:4px 0}
+#account-picker-panel #provider-model:has(button:only-of-type){min-height:0}
 #account-picker-panel #provider-model .picker-section-label{display:none}
 #account-picker-panel #provider-model button{min-height:32px}
 #account-picker-panel .account-picker-options{border-top:1px solid var(--picker-line);padding-top:3px}
