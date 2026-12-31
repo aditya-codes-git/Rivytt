@@ -22,7 +22,7 @@ function classify(raw){
   const text=intentText(raw);
   const forbidden=/\b(?:no (?:file |code )?(?:edits?|changes?|writes?|code|coding|implementation)|(?:don't|dont|do not|never|without|avoid|stop|not yet|no need to)\b|read[ -]only|(?:discuss|explain|analysis|review|plan|advice|suggestions?) only|just (?:tell|explain|discuss|review))\b/.test(text);
   const local=/\b(?:offline only|local[- ]only|no (?:cloud|providers?|models?|ai|network)|(?:don't|do not|dont|never) (?:send|share|upload|use))\b/.test(text);
-  const thenAct=/^(?:please )?(?:review|inspect|analyse|analyze|check|test|plan)\b.*(?:\band (?:then )?|\bthen )(?:(?:please )?)(?:build|create|implement|fix|repair|add|update|change|refactor)\b/.test(text);
+  const thenAct=/^(?:please )?(?:review|inspect|analyse|analyze|check|test|plan)\b.*(?:\band (?:then )?|\bthen )(?:please )?(?:build|create|implement|fix|repair|add|update|change|refactor)\b/.test(text);
   const plan=!thenAct&&/^(?:please )?(?:(?:give|show|write|make|create|prepare) (?:me )?(?:an? |the )?(?:implementation |migration |project |step-by-step )?)?(?:plan(?:ning)?|roadmap|architecture|propose|design document|outline|strategy|steps to)\b/.test(text);
   const question=!thenAct&&/^(?:please )?(?:what|which|how|why|when|where|is|does|explain|discuss|review|summari[sz]e|describe|tell me|compare|show me|inspect|analyse|analyze|can you explain)\b/.test(text);
   const destructive=/\b(?:delet\w*|remove|wipe|drop|purge|destroy|reset|overwrite|discard|uninstall|deploy|publish|push|commit|merge|force|clean up|credentials?|secrets?)\b/.test(text);
@@ -270,7 +270,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
             brief.checks=[template==='vite'?'Build and task persistence':'HTTP response and health endpoint'];
             scope=goal.scope=hash([base,template]);
           }else if(!contract&&!/\b(web|browser|html|website|landing page|portfolio|app|page|game)\b/i.test(input.text)||
-             /\b(database|backend|server|api|react|vite|next\.?js|python|postgres|payment|native|full[- ]?stack|auth\w*)\b/i.test(stack))
+             /\b(database|backend|server|api|react|vite|next\.?js|python|postgres|payment|native|ios|android|mobile app|full[- ]?stack|auth\w*)\b/i.test(stack))
             brief.reason='This starter needs a standalone HTML, CSS and JavaScript app. Describe the app without a backend or framework.';
         }else if(info.discussionOnly||info.dirty&&!isRepair(input.text)||!info.checks?.length){
           brief.reason='Use a clean project snapshot with an independent check, or choose files and a check in Context.';
@@ -330,7 +330,8 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           row.contextGrant?.note&&goal.mode==='ask'?'Includes the approved note.':'',
           canRemember&&'A saved decision applies only to this project, account, scope and route. Revoke it in Auto.'].filter(Boolean).join('\n');
         // Send authorizes the chosen recipient for the prompt. New disclosures still require consent.
-        const promptOnly=input.deliver&&!goal.ranges&&!goal.graph&&!goal.proposed&&!brief.paths.length&&!row.contextGrant&&(goal.mode==='ask'||!row.executionGrant);
+        const promptOnly=input.deliver&&!goal.ranges&&!goal.graph&&!goal.proposed&&!brief.paths.length&&
+          !(goal.mode==='ask'?row.contextGrant:row.executionGrant);
         const scoped=input.deliver&&!goal.ranges&&!goal.graph&&!goal.proposed&&
           (goal.mode==='ask'?!!row.contextGrant:!!row.executionGrant);
         decision=input.policy!=='ask'&&(promptOnly||scoped||goal.agent&&row.executionGrant&&hash(row.executionGrant)===hash(goal.proposed?.grant))?'once':goal.expenses?(await prompt('Allow change with '+goal.account+'?',details)?'once':'cancel'):

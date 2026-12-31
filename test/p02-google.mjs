@@ -11,7 +11,9 @@ if(process.argv.includes('--phase1')){
  const answer=input.includes('agent.protocol')?await (await import('./phase1-fixture.mjs')).peer(input,state+'.count'):{answer:'56 cents'};
  console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify(answer)}}));
 }else if(process.argv.includes('--phase2-todo')){
- const response=(await import('./phase2-fixture.mjs')).proposal(input);
+ const {tasks:[{edits}]}=(await import('./phase2-fixture.mjs')).proposal(input);
+ const [html,css,js,readme]=edits.map(edit=>edit.after);
+ const response={html,css,js,readme};
  console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify(response)}}));
 }else if(process.argv.includes('--delivery')){
  if(!input.includes('personal expense tracker from scratch'))throw Error('Unexpected prompt');
