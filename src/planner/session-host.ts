@@ -62,7 +62,7 @@ export class CodexSessionHost {
     this.child.stdout.on('data',chunk=>this.receive(chunk));
     await this.rpc('initialize',{clientInfo:{name:'rivytt',title:'Rivytt',version:appVersion}});
     this.send({method:'initialized',params:{}});timing('auth-start');await this.identity();timing('auth-ready');
-    const response=await this.rpc('model/list',{limit:100,includeHidden:false});
+    const response=await this.rpc('model/list',{limit:100,includeHidden:false},25000);
     if(!Array.isArray(response?.data))throw new Error('Invalid provider model catalog');
     const models=response.data.filter((model:any)=>!model.hidden&&typeof model.model==='string'&&/^[\w.-]{1,100}$/.test(model.model)).map((model:any)=>({id:model.model,name:String(model.displayName||model.model).slice(0,100),efforts:(model.supportedReasoningEfforts||[]).map((option:any)=>option.reasoningEffort).filter((effort:any)=>typeof effort==='string'&&/^(none|minimal|low|medium|high|xhigh)$/.test(effort))}));
     if(response.nextCursor)throw new Error('Provider catalog requires unsupported pagination');
@@ -174,10 +174,22 @@ export class CodexSessionHost {
     for(const request of this.requests.values()){clearTimeout(request.timer);request.reject(error);}this.requests.clear();this.active?.fail(error);
     void this.close();
   }
-  async close():Promise<void>{
+  async close({graceful=false}={}):Promise<void>{
     this.closed=true;this.disposing??=(async()=>{
       for(const request of this.requests.values()){clearTimeout(request.timer);request.reject(new Error('Provider connection closed'));}this.requests.clear();
-      const child=this.child;if(child?.pid&&child.exitCode===null&&child.signalCode===null)this.unresolved=!(await terminateTree(child.pid));
+      const child=this.child;
+      if(graceful&&child?.pid&&child.exitCode===null&&child.signalCode===null){
+        await new Promise<void>(resolve=>{
+          const done=()=>{clearTimeout(timer);child.removeListener('exit',done);resolve();};
+          const timer=setTimeout(done,1000);
+          child.once('exit',done);
+          child.stdin.end();
+        });
+      }
+      if(child?.pid&&child.exitCode===null&&child.signalCode===null){
+        const stopped=await terminateTree(child.pid);
+        this.unresolved=!stopped&&child.exitCode===null&&child.signalCode===null;
+      }
       if(this.directory)try{rmSync(this.directory,{recursive:true,force:true,maxRetries:5});}catch{/* Temporary scratch may require later cleanup. */}
     })();return this.disposing;
   }

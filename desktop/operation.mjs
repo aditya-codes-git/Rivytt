@@ -116,7 +116,7 @@ process.on('message', async message => {
       else {
         native??=new CodexSessionHost(message.profile,message.profile.launcher||findCodex());
         result=await native.capabilities();
-        await native.close();
+        await native.close({graceful:true});
         if(native.unresolved)throw new Error('Model discovery process did not stop cleanly');
         native=undefined;
       }
