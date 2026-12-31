@@ -55,7 +55,7 @@
 :root[data-effects=off] #account-picker-panel.account-picker-panel{animation:none}
 
 /* Compact agent-first model menu. Connection diagnostics remain accessible below. */
-#account-picker-panel.account-picker-panel{width:min(320px,calc(100vw - 16px))}
+#account-picker-panel.account-picker-panel{width:min(380px,calc(100vw - 16px))}
 #account-picker-panel:popover-open{display:block}
 #account-picker-panel .picker-scroll{display:flex;flex-direction:column;max-height:var(--available)}
 #account-picker-panel .picker-search{order:-5;padding:5px 8px 8px}
@@ -63,7 +63,7 @@
 #account-picker-panel .picker-providers button{width:30px;height:30px;justify-content:center;padding:5px}
 #account-picker-panel .picker-providers button:last-child{margin-left:auto}
 #account-picker-panel .picker-providers img{width:24px;height:24px;background:transparent;padding:0}
-#account-picker-panel #provider-model{order:-3;border:0;padding:4px 0}
+#account-picker-panel #provider-model{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;border:0;padding:4px 0}
 #account-picker-panel #provider-model .picker-section-label{display:none}
 #account-picker-panel #provider-model button{min-height:32px}
 #account-picker-panel .account-picker-options{border-top:1px solid var(--picker-line);padding-top:3px}

@@ -243,7 +243,15 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    key('Space');await wait('document.activeElement.id==="account-search"');
    await wc.insertText('fixture gemini');key('Return');
    await wait('document.activeElement.id==="account"&&document.querySelector("#account").innerText.includes("Fixture Gemini")');
-   await ev('document.querySelector("#account").click();true');await click('Use automatic selection');
+   await ev('document.querySelector("#account").click();true');
+   await wait('document.querySelector("#provider-model")');
+   assert.equal(await ev(`(()=>{
+     const picker=document.querySelector('#account-picker-panel');
+     const account=picker?.querySelector('[aria-label="Agent account"]');
+     const models=picker?.querySelector('#provider-model');
+     return !!(account&&models&&(account.compareDocumentPosition(models)&Node.DOCUMENT_POSITION_FOLLOWING)&&!picker.textContent.includes('Use automatic selection'));
+   })()`),true);
+   key('Escape');
    phases.push('provider search and arrow navigation, Escape restores focus, Enter selects');
 
    await command('local-draft',{id,revision:row.revision,check:'pricing.test.cjs',

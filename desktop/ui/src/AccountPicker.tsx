@@ -8,8 +8,8 @@ const effortName = (id:string) => ({xhigh:'Extra high',minimal:'Minimal'} as Rec
 const stroke={width:15,height:15,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true} as const;
 const check=<svg {...stroke}><path d="m5 12 4 4L19 6"/></svg>;
 
-export function AccountPicker({profiles,value,onChange,disabled,onManage,automatic,models=[],model='',effort='',onModel,onEffort,connection,onRetry}:{
-  automatic?:boolean;profiles:Profile[];value:string;onChange:(id:string)=>void;disabled:boolean;onManage:()=>void;
+export function AccountPicker({profiles,value,onChange,disabled,onManage,models=[],model='',effort='',onModel,onEffort,connection,onRetry}:{
+  profiles:Profile[];value:string;onChange:(id:string)=>void;disabled:boolean;onManage:()=>void;
   models?:ProviderCapabilities['models'];model?:string;effort?:string;onModel?:(id:string)=>void;onEffort?:(effort:string)=>void;
   onRetry?:()=>void;connection?:ProviderCapabilities|null;
 }) {
@@ -21,7 +21,7 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,automat
   const term=query.trim().toLowerCase();
   const matches=models.filter(item=>(item.name+' '+item.id).toLowerCase().includes(term));
   const current=models.find(item=>item.id===model);
-  const title=selected?[provider(selected),selected.name,current?.name,effort].filter(Boolean).join(' · '):value?'Account unavailable':automatic?'Auto account':'Choose agent';
+  const title=selected?[provider(selected),selected.name,current?.name,effort].filter(Boolean).join(' · '):value?'Account unavailable':'Choose agent';
   const label=current?.name||(selected?provider(selected):title);
   const dismiss=(focus=true)=>{
     setSubmenu(false);setOpen(false);setQuery('');
@@ -87,7 +87,7 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,automat
       if(term&&matches.length===1)chooseModel(matches[0].id);
     }else if(e.key==='ArrowRight'&&e.target===effortButton.current){
       e.preventDefault();setSubmenu(true);
-    }else if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    }else if((e.key==='ArrowDown'||e.key==='ArrowUp')&&!(e.target instanceof HTMLSelectElement)){
       const selector=submenu?'#effort-menu button':'.picker-scroll button:not(.picker-providers button)';
       const buttons=Array.from(panel.current!.querySelectorAll<HTMLButtonElement>(selector));
       if(!buttons.length)return;
@@ -119,6 +119,11 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,automat
             <img src={'./providers/'+kind+'.png'} alt=""/>
           </button>;
         })}<button type="button" aria-label="Manage accounts" onClick={manage}><svg {...stroke}><path d="M4 7h16M4 17h16M9 4v6m6 4v6"/></svg></button></div>
+        {selected&&<div className="picker-account-footer">
+          <label>Account <select aria-label="Agent account" value={value} onChange={event=>{onChange(event.target.value);setQuery('');}}>
+            {peers.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+          </select></label>
+        </div>}
         {selected&&!models.length&&!term&&<div className="picker-catalog-state" role="status">
           <p>{connection?.reason||'Loading available models…'}</p>
           {connection&&<button type="button" onClick={onRetry}>Retry model discovery</button>}
@@ -138,12 +143,6 @@ export function AccountPicker({profiles,value,onChange,disabled,onManage,automat
           Effort<small>{effortName(effort)}</small><svg {...stroke}><path d="m9 6 6 6-6 6"/></svg>
         </button></div>}
         {!term&&selected&&model&&!current&&<p className="picker-capability" role="status">Selected model unavailable. Choose a listed model or Provider default.</p>}
-        {!term&&(peers.length>1||automatic&&value)&&<div className="picker-rule picker-account-footer">
-          {peers.length>1&&<label>Account <select aria-label="Agent account" value={value} onChange={event=>onChange(event.target.value)}>
-            {peers.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
-          </select></label>}
-          {automatic&&value&&<button type="button" onClick={()=>chooseAccount('')}>Use automatic selection</button>}
-        </div>}
       </div>
       {submenu&&current&&<div id="effort-menu" role="group" aria-label="Reasoning effort">
         {['',...current.efforts].map(id=><button key={id} type="button" data-effort={id} aria-pressed={effort===id} onClick={()=>{onEffort?.(id);dismiss();}}>

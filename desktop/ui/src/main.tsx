@@ -88,7 +88,7 @@ function App() {
   const homePermissionChosen=useRef(false);
   const steering=useRef(false);
   const canSteer=conversation?.busy&&conversation.turn?.status==='waiting'&&conversation.turn.steerable;
-  const autoPin=auto?(conversation?localStorage.getItem('rivytt-account:'+conversation.id)||'':profile):'';
+  const autoPin=auto?(conversation&&localStorage.getItem('rivytt-account:'+conversation.id)||profile):'';
   const [dictating,setDictating]=useState(false);
   const [verifiedRepair,setVerifiedRepair]=useState<{task:string;id:string}|null>(null);
   const voiceOwner=useRef('');
@@ -464,6 +464,11 @@ function App() {
     const explicitAccount=auto?autoPin:profile;
     if(explicitAccount&&!profiles.some(item=>item.id===explicitAccount)){
       setNotice('Selected account unavailable. Choose an account before sending.');
+      document.getElementById('account')?.focus();
+      return;
+    }
+    if(!explicitAccount&&!conversation.importedScheduler){
+      setNotice('Choose an account before sending.');
       document.getElementById('account')?.focus();
       return;
     }
@@ -930,7 +935,7 @@ function App() {
                 <Button icon="settings" onClick={()=>void dictate('settings')}>Voice setup</Button>
                 {auto&&conversation&&<button type="button" aria-expanded={optionsVisible} onClick={()=>setOptionsTask(optionsVisible?'':conversation.id)}>{optionsVisible?'Hide task options':'Task options'}</button>}
               </Flyout>
-            <AccountPicker profiles={profiles} automatic={auto} value={auto?autoPin:profile} connection={capabilities} disabled={working} onManage={()=>setModal('accounts')}
+            <AccountPicker profiles={profiles} value={auto?autoPin:profile} connection={capabilities} disabled={working} onManage={()=>setModal('accounts')}
               models={(auto?autoPin===profile:mode==='ask')?capabilities?.models:undefined} model={model} effort={effort} onRetry={()=>retryCatalog(v=>v+1)} onModel={value=>{setConnected(true);localStorage.setItem('rivytt-connected','on');setModel(value);setEffort('');}} onEffort={value=>setEffort(value as SendCommand['effort'])}
               onChange={id=>{
                 if(conversation){
