@@ -90,10 +90,10 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
      assert.equal(await ev('document.querySelector("#composer").value'),'What is a leap year?');
      await ev('document.querySelector("#account").click();true');
      await wait('document.activeElement.id==="account-search"');
-     assert.equal(await ev('document.querySelectorAll("#account-picker-panel [role=option]").length'),expected);
+     assert.equal(await ev('document.querySelectorAll(".picker-providers button[aria-pressed]:enabled").length'),expected);
+     assert.equal(await ev('document.querySelector(".account-picker-options")'),null);
      if(expected){
-       await ev('document.querySelector("[data-profile=codex]").click();true');
-       await ev('document.querySelector("#account").click();true');
+       await ev('document.querySelector("[aria-label=\\"Select Codex\\"]").click();true');
        await wait('document.querySelector("[data-model=fixture-model]")');
        assert.equal(await ev("localStorage.getItem('rivytt-connected')"),'off');
        await shot('provider-model');
@@ -231,20 +231,18 @@ module.exports=async({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversatio
    assert.equal(row.messages.length,0);
    phases.push('focused home, 200% zoom, cancel and offline transcript handoff');
 
-   const initialPin=await ev('localStorage.getItem("rivytt-account:"+ '+JSON.stringify(id)+')');
    await keyTarget('#account');key('Space');
    await wait('document.activeElement.id==="account-search"');
-   await wc.insertText('fixture google');
-   await wait('document.querySelectorAll("#account-picker-panel [role=option]").length===1');
-   assert.ok(await ev('(()=>{const pane=document.querySelector(".picker-scroll");return pane.scrollWidth<=pane.clientWidth+1})()'));
-   key('Down');await wait('document.activeElement.dataset.profile==="google"');
-   await wait('document.querySelector(".picker-details")?.textContent.includes("Buffered reply")');
+   await ev('document.querySelector("[aria-label=\\"Select Antigravity\\"]").click();true');
+   await wait('document.querySelector("[data-model=gemini-fixture]")');
+   await keyTarget('#account-search');
+   await wc.insertText('fixture gemini');
+   key('Down');await wait('document.activeElement.dataset.model==="gemini-fixture"');
    await shot('model-picker');
    key('Escape');await wait('document.activeElement.id==="account"&&!document.querySelector("#account-picker-panel")');
-   assert.equal(await ev('localStorage.getItem("rivytt-account:"+ '+JSON.stringify(id)+')'),initialPin);
    key('Space');await wait('document.activeElement.id==="account-search"');
-   await wc.insertText('fixture google');key('Return');
-   await wait('document.activeElement.id==="account"&&document.querySelector("#account").getAttribute("aria-label").includes("Fixture Google")');
+   await wc.insertText('fixture gemini');key('Return');
+   await wait('document.activeElement.id==="account"&&document.querySelector("#account").innerText.includes("Fixture Gemini")');
    await ev('document.querySelector("#account").click();true');await click('Use automatic selection');
    phases.push('provider search and arrow navigation, Escape restores focus, Enter selects');
 

@@ -11,7 +11,27 @@ const ownedChatHelpers=new Set();
 let operationQuarantined=false;
 const acquire=require('./admission.cjs')();
 const passiveOperations=new Set(['regression-scope','repository-report','repository-report-scope','repository','chat-capabilities','context-index','context-suggest','context-preview','context-current','context-citation','context-approve','context-execution-approve']);
-async function operation(message,options={}) {
+const catalogs=new Map();
+const catalogLifetime=5*60*1000;
+function operation(message,options={}) {
+  if(message.action!=='chat-capabilities')return dispatch(message,options);
+  const key=createHash('sha256').update(JSON.stringify(message.profile)).digest('hex');
+  const cached=catalogs.get(key);
+  if(cached&&cached.expires>Date.now())return cached.promise;
+  const entry={expires:Infinity,promise:undefined};
+  entry.promise=dispatch({...message,sessionId:'model-catalog'},options).then(result=>{
+    if(result.models?.length)entry.expires=Date.now()+catalogLifetime;
+    else if(catalogs.get(key)===entry)catalogs.delete(key);
+    return result;
+  },error=>{
+    if(catalogs.get(key)===entry)catalogs.delete(key);
+    throw error;
+  });
+  for(const [account,catalog] of catalogs)if(catalog.expires<=Date.now())catalogs.delete(account);
+  catalogs.set(key,entry);
+  return entry.promise;
+}
+async function dispatch(message,options={}) {
   const sourceStatus=message.action==='source-control'&&message.input?.command==='status';
   const release=await acquire(message.repository||message.sessionId||'desktop',passiveOperations.has(message.action)||sourceStatus,options.signal);
   const started=performance.now(),stages=[];
@@ -136,6 +156,7 @@ async function operation(message,options={}) {
 }
 
 function retire(id){
+  if(id===undefined)catalogs.clear();
   for(const entry of chatHosts.values()){
     if(id!==undefined&&entry.sessionId!==id)continue;
     clearTimeout(entry.timer);entry.retiring=true;

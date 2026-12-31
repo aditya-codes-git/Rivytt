@@ -169,10 +169,21 @@ function App() {
   },[conversation?.viewSequence,conversation?.turn?.output,conversation?.busy]);
   const [capabilities,setCapabilities]=useState<ProviderCapabilities|null>(null),[model,setModel]=useState(''),[effort,setEffort]=useState<SendCommand['effort']|''>('');
   const [connected,setConnected]=useState(localStorage.getItem('rivytt-connected')!=='off');
-  useEffect(()=>{setModel('');setEffort('');setCapabilities(null);},[profile]);
-  useEffect(()=>{if((auto?profile!==autoPin:mode!=='ask')||!profile||conversation?.importedScheduler||loading||conversation?.busy)return;let stopped=false;
-    void turnCall<ProviderCapabilities>({version:1,action:'provider-capabilities',id:conversation?.id,profile,requestId:crypto.randomUUID()}).then(value=>{if(!stopped)setCapabilities(value);},()=>{if(!stopped)setCapabilities({version:1,transport:'unknown',continuity:'reconstructed',versionLabel:'unknown',models:[],reason:'Connection unavailable'});});
-    return()=>{stopped=true;};},[auto,autoPin,mode,connected,profile,conversation?.id,Boolean(loading),conversation?.busy,pinVersion]);
+  const catalogAccount=profiles.find(item=>item.id===(auto?autoPin:profile));
+  const catalogKey=catalogAccount?JSON.stringify([catalogAccount.id,catalogAccount.verifiedAt]):'';
+  const [catalogRetry,retryCatalog]=useState(0);
+  useEffect(()=>{setModel('');setEffort('');},[catalogKey]);
+  useEffect(()=>{
+    setCapabilities(null);
+    if(!catalogAccount||conversation?.importedScheduler||!auto&&mode!=='ask')return;
+    let disposed=false;
+    void turnCall<ProviderCapabilities>({version:1,action:'provider-capabilities',profile:catalogAccount.id,requestId:crypto.randomUUID()}).then(value=>{
+      if(!disposed)setCapabilities(value);
+    },()=>{
+      if(!disposed)setCapabilities({version:1,transport:'unknown',continuity:'reconstructed',versionLabel:'unknown',models:[],reason:'Could not load models. Retry, or check this account in Settings.'});
+    });
+    return()=>{disposed=true;};
+  },[catalogKey,catalogRetry,Boolean(conversation?.importedScheduler),auto||mode==='ask']);
   const [sidebarCollapsed,setSidebarCollapsed] = useState(localStorage.getItem('rivytt-sidebar-collapsed')==='true');
   const [sidebarView,setSidebarView]=useState<'projects'|'source'>('projects'),[sourceWorking,setSourceWorking]=useState(false);
   useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem('rivytt-theme',theme);void api.windowTheme(theme).catch(error=>setNotice(cleanError(error)));},[theme]);
@@ -920,13 +931,14 @@ function App() {
                 {auto&&conversation&&<button type="button" aria-expanded={optionsVisible} onClick={()=>setOptionsTask(optionsVisible?'':conversation.id)}>{optionsVisible?'Hide task options':'Task options'}</button>}
               </Flyout>
             <AccountPicker profiles={profiles} automatic={auto} value={auto?autoPin:profile} connection={capabilities} disabled={working} onManage={()=>setModal('accounts')}
-              models={(auto?autoPin===profile:mode==='ask')?capabilities?.models:undefined} model={model} effort={effort} onRetry={()=>{setCapabilities(null);refreshPin(v=>v+1);}} onModel={value=>{setConnected(true);localStorage.setItem('rivytt-connected','on');setModel(value);setEffort('');}} onEffort={value=>setEffort(value as SendCommand['effort'])}
+              models={(auto?autoPin===profile:mode==='ask')?capabilities?.models:undefined} model={model} effort={effort} onRetry={()=>retryCatalog(v=>v+1)} onModel={value=>{setConnected(true);localStorage.setItem('rivytt-connected','on');setModel(value);setEffort('');}} onEffort={value=>setEffort(value as SendCommand['effort'])}
               onChange={id=>{
                 if(conversation){
                   if(id)localStorage.setItem('rivytt-account:'+conversation.id,id);
                   else localStorage.removeItem('rivytt-account:'+conversation.id);
                 }
-                if(auto){refreshPin(v=>v+1);}else localStorage.setItem('rivytt-last-account',id);
+                if(auto)refreshPin(v=>v+1);
+                localStorage.setItem('rivytt-last-account',id);
                 if(profile!==id){setCapabilities(null);setModel('');setEffort('');setProfile(id);}
               }}/>
             <span className="tool-spacer"/>
