@@ -103,9 +103,27 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
       await click('button[aria-label="Show browser"]');
       await wait('!document.querySelector("#project-browser").hidden');
       assert.equal((await previewFrame()).url,frame.url);
-      await ev(separator+'.dispatchEvent(new KeyboardEvent("keydown",{key:"End",bubbles:true}));true');
-      await click('button[aria-label="Details"]');
-      const option='[...document.querySelectorAll(\'.flyout-overlay[aria-label="Details"] button\')].find(item=>item.textContent==="Checks")';
+      const trigger='button[aria-label="Details"]';
+      const menu='.flyout-overlay[aria-label="Details"]';
+      for(const [theme,key] of [['light','End'],['dark','Home']]){
+        await ev('document.documentElement.dataset.theme='+JSON.stringify(theme)+';'+separator+
+          '.dispatchEvent(new KeyboardEvent("keydown",{key:'+JSON.stringify(key)+',bubbles:true}));true');
+        await delay(100);
+        await click(trigger);
+        await wait('document.querySelector('+JSON.stringify(menu)+')');
+        await delay(150);
+        const fit=await ev('(()=>{const t=document.querySelector('+JSON.stringify(trigger)+'),'+
+          'm=document.querySelector('+JSON.stringify(menu)+'),r=t.getBoundingClientRect(),p=m.getBoundingClientRect(),'+
+          'h=t.closest(".conversation-head").getBoundingClientRect(),text=t.querySelector("span").getBoundingClientRect(),'+
+          'icon=t.querySelector("svg").getBoundingClientRect();return {width:r.width,'+
+          'fits:text.left>=r.left&&icon.right<=r.right&&icon.left>=text.right&&r.right<=h.right-8,'+
+          'aligned:Math.abs(r.right-p.right)<=1&&p.top>=r.bottom&&p.bottom<=innerHeight,rows:m.querySelectorAll("button").length}})()');
+        assert.ok(fit.fits&&fit.aligned&&fit.width>60&&fit.rows>=8,JSON.stringify({theme,...fit}));
+        await wc.sendInputEvent({type:'keyDown',keyCode:'Escape'});
+        await wait('!document.querySelector('+JSON.stringify(menu)+')&&document.activeElement.matches('+JSON.stringify(trigger)+')');
+      }
+      await click(trigger);
+      const option='[...document.querySelectorAll(\'.flyout-overlay[aria-label="Details"] button\')].find(item=>item.textContent.trim()==="Checks")';
       await wait('Boolean('+option+')');
       const hit=await ev('(()=>{const b='+option+',r=b.getBoundingClientRect(),x=Math.floor(r.left+r.width/2),y=Math.floor(r.top+r.height/2);return {x,y,reachable:b.contains(document.elementFromPoint(x,y))}})()');
       assert.equal(hit.reachable,true,'Details option is clipped or covered');

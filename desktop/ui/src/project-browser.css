@@ -47,7 +47,20 @@
 .project-browser-split[data-browser=true]:not([data-expanded=true]){grid-template-columns:minmax(0,1fr)}
 .project-browser-split>.pane-resizer.browser{display:none}
 }
-.app .conversation-head>.conversation-details{flex:0 0 auto;margin-inline-start:auto}
-.app .conversation-details>.menu-trigger{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:29px;padding:4px 8px;border-radius:7px;color:var(--muted);white-space:nowrap}
+.app .conversation-head>.conversation-details{flex:none}
+.app .conversation-details>.menu-trigger{width:auto;height:30px;gap:5px;padding-inline:8px;border-radius:7px;color:var(--muted);white-space:nowrap}
+.conversation-details>.menu-trigger svg{flex:none;transition:transform 130ms var(--ease)}
+.conversation-details>.menu-trigger[aria-expanded=true] svg{transform:rotate(180deg)}
 .app .conversation-details>.menu-trigger:hover:enabled,.app .conversation-details>.menu-trigger[aria-expanded=true]{color:var(--ink);background:var(--row-active)}
-.app>.flyout-overlay{z-index:90;min-width:176px}
+.app>.flyout-overlay{z-index:90}
+.app>.flyout-overlay[aria-label="Details"]{width:208px;max-width:calc(100vw - 12px);min-width:0;gap:0;border-radius:10px}
+.app>.flyout-overlay[aria-label="Details"] button{min-height:30px;border-radius:6px}
+.app>.flyout-overlay[aria-label="Details"] svg{flex:none;color:var(--muted)}
+.app>.flyout-overlay[aria-label="Details"] [role=separator]{height:1px;margin:4px 3px;background:var(--line)}
+@media(min-width:851px){
+ .app .project-browser-split[data-browser=true]:not([data-expanded=true])>.conversation-panel{border-inline-end:0;border-start-end-radius:0;border-end-end-radius:0}
+ .project-browser-split[data-browser=true]:not([data-expanded=true])>.project-browser{margin-block-start:4px;border-block-start:1px solid var(--chrome-line)}
+ .project-browser-split[data-browser=true]:not([data-expanded=true]) .project-browser-tabs{min-height:42px}
+ .project-browser-split[data-browser=true]:not([data-expanded=true]) .task-breadcrumb>.project-picker{max-width:min(160px,40%)}
+}
+@media(prefers-reduced-motion:reduce){.conversation-details>.menu-trigger svg{transition:none}}

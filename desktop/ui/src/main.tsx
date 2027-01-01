@@ -55,7 +55,7 @@ const label = (value?:string) => (value || 'Waiting').replaceAll('_',' ').replac
 const emptySelection:Selection = {readPaths:[],writePaths:[],checks:[],newPaths:[]};
 const paths:Record<string,string> = {
   back:'m15 5-7 7 7 7',forward:'m9 5 7 7-7 7',search:'M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',board:'M3 3h7v7H3V3Zm11 0h7v7h-7V3ZM3 14h7v7H3v-7Zm11 0h7v7h-7v-7Z',
-  menu:'M4 6h16M4 12h16M4 18h16',
+  menu:'M4 6h16M4 12h16M4 18h16',down:'m6 9 6 6 6-6',
   plus:'M12 5v14M5 12h14', chat:'M4 4h16v12H9l-5 4V4Z', folder:'M3 6h7l2 2h9v12H3V6Z',
   agent:'M8 4h8v4h4v12H4V8h4V4Zm0 9h.01M16 13h.01M8 17h8', file:'M6 3h8l4 4v14H6V3Zm8 0v5h4M9 12h6M9 16h6',
   check:'m5 12 4 4L19 6', settings:'M4 7h16M4 17h16M8 4v6M16 14v6', close:'m6 6 12 12M6 18 18 6',
@@ -845,21 +845,26 @@ function App() {
       <header className="conversation-head"><div className="task-breadcrumb"><Button className="project-picker" icon="folder" onClick={()=>setProjectPicker('browse')} disabled={working}>{conversation?.name||'Choose project'}</Button><span className="breadcrumb-divider">/</span><h1 title={conversation?.title}>{centerView==='Board'?'Task board':conversation?.title.split(/(?<=[.!?])\s|\n/)[0]||'Your workspace'}</h1>{repo?.branch&&centerView!=='Chat'&&<span className="branch-label" title={repo.branch}><Icon name="branches" size={14}/>{repo.branch.replace(/^refs\/heads\//,'')}</span>}</div>
         {centerView!=='Chat'&&<Button onClick={()=>openCenter('Chat')}>Back to chat</Button>}
         {conversation&&!conversation.standalone&&centerView!=='Board'&&
-          <Flyout label="Details" align="end" overlay className="conversation-details" trigger={<><span>Details</span><Icon name="menu" size={15}/></>}>
-            <button type="button" onClick={()=>openCenter('Changes')}>Changes</button>
-            <button type="button" onClick={()=>openCenter('Checks')}>Checks</button>
+          <Flyout label="Details" align="end" overlay className="conversation-details" trigger={<><span>Details</span><Icon name="down" size={14}/></>}>
+            <Button icon="branches" onClick={()=>openCenter('Changes')}>Changes</Button>
+            <Button icon="check" onClick={()=>openCenter('Checks')}>Checks</Button>
             {!conversation.importedScheduler&&<>
-              <button type="button" onClick={()=>openCenter('Workspace')}>Workspace</button>
-              <button type="button" onClick={()=>openPanel('Summary')}>Inspector</button>
-              <button type="button" onClick={()=>setQueueOpen(true)}>Queue{conversation.queue?.length?' ('+conversation.queue.length+')':''}</button>
+              <Button icon="panel" onClick={()=>openCenter('Workspace')}>Workspace</Button>
+              <Button icon="file" onClick={()=>openPanel('Summary')}>Inspector</Button>
             </>}
-            <button type="button" onClick={()=>openCenter('Board')}>Task board</button>
+            <div role="separator"/>
+            {!conversation.importedScheduler&&
+              <Button icon="clock" onClick={()=>setQueueOpen(true)}>{conversation.queue?.length?'Queue ('+conversation.queue.length+')':'Queue'}</Button>}
+            <Button icon="board" onClick={()=>openCenter('Board')}>Task board</Button>
+            {(conversation.previewReady&&delivery||!conversation.importedScheduler)&&<div role="separator"/>}
             {conversation.previewReady&&delivery&&<>
-              <button type="button" aria-label="Open app in a window" disabled={working} onClick={()=>void job('Opening preview...',async()=>{await call('preview-app',{id:conversation.id});})}>Open app in a window</button>
+              <Button icon="expand" disabled={working} onClick={()=>void job('Opening preview...',async()=>{await call('preview-app',{id:conversation.id});})}>Open app in a window</Button>
             </>}
-            {!conversation.importedScheduler&&<button type="button" onClick={()=>{openCenter('Chat');setCollapsedPreview('');setManualBrowser(conversation.id);}}>Open project browser</button>}
-            {conversation.folderApplication?.state==='complete'&&
-              <button type="button" disabled={working||!run?.git?.published} onClick={()=>void folderAction(true)}>Restore backup</button>}
+            {!conversation.importedScheduler&&<Button icon="panel" onClick={()=>{openCenter('Chat');setCollapsedPreview('');setManualBrowser(conversation.id);}}>Open project browser</Button>}
+            {conversation.folderApplication?.state==='complete'&&<>
+              <div role="separator"/>
+              <Button icon="history" disabled={working||!run?.git?.published} onClick={()=>void folderAction(true)}>Restore backup</Button>
+            </>}
           </Flyout>}
       </header>
       <div className="main-tabs" hidden={centerView==='Chat'||centerView==='Board'||conversation?.standalone} role="tablist" aria-label="Task views">{(['Chat','Changes','Checks',...(conversation&&!conversation.importedScheduler&&!conversation.standalone?['Workspace']:[])] as const).map(value=>{
