@@ -135,4 +135,4 @@ Read [account setup](docs/accounts.md), [Google integration](docs/antigravity.md
 
 ## Licensing
 
-This repository has no project-wide license yet. Maintainers must select one before broad public redistribution. Bundled fonts, icons, and dependencies retain their own notices under `desktop/ui/public/` and `desktop/renderer/`.
+Rivytt is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution. Third-party code, fonts, icons, and reference assets retain their respective licenses and notices.

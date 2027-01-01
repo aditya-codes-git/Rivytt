@@ -26,7 +26,9 @@ mkdirSync(join(app, 'runtime'));
 cpSync(process.execPath, join(app, 'runtime', 'node.exe'));
 const metadata = JSON.parse(readFileSync('package.json', 'utf8'));
 writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'rivytt', productName: 'Rivytt', version: metadata.version,
-  type: 'module', main: 'desktop/main.cjs' }, null, 2));
+  license: metadata.license, type: 'module', main: 'desktop/main.cjs' }, null, 2));
+cpSync('LICENSE', join(target, 'Rivytt-LICENSE.txt'));
+cpSync('NOTICE', join(target, 'Rivytt-NOTICE.txt'));
 const lock=JSON.parse(readFileSync('package-lock.json','utf8'));
 auditLock(lock.packages);
 const runtimeLocks=['vite-lock.json','stack-lock.json','next-lock.json'].map(name=>{
