@@ -114,7 +114,7 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     if(s.quietChat){
       assert.ok(await ev('window.fixtureComposer===document.querySelector("#composer")&&document.querySelector(".app").dataset.composerCentered==="false"'));
       const frame=await previewFrame();
-      assert.ok(await ev('document.querySelector(".chat-app-preview").getBoundingClientRect().bottom<=document.querySelector(".chat-delivery .actions").getBoundingClientRect().top'));
+      assert.equal(await ev('document.querySelectorAll(".chat-delivery .actions button").length'),0);
       if(kind==='todo'){
         const fs=require('node:fs'),join=require('node:path').join;
         const screenshot=join(row().draft.directory,'delivery-preview-1100.png');
