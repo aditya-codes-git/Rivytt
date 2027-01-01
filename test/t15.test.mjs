@@ -45,9 +45,7 @@ function setup(t,keys=['codex','antigravity']){
      }
      if(input.action==='prepare-wheel'){state.prepared=true;return true;}
      if(input.action==='repository')return inspectProject(project);
-     if(input.action==='context-suggest')return input.previous?
-       indexedSuggestions(project,input.query,input.excluded,input.recipient,undefined,input.previous):
-       suggestRanges(project,input.query,input.excluded);
+     if(input.action==='context-suggest')return indexedSuggestions(project,input.query,input.excluded,input.recipient,undefined,input.previous);
      if(input.action==='browser-edit-discovery')return discoverBrowserEdit(project,input.recipient,input.excluded);
      if(input.action==='context-approve')return approveContext(project,input.input,input.recipient,input.revision);
      if(input.action==='context-suggestion')return suggestContext(project,input.goal,input.excluded);
@@ -330,4 +328,7 @@ test('a changed or excluded source never reuses a prior disclosure',async t=>{
  assert.match(fresh.ranges[0].text,/newValue/);
  assert.notEqual(fresh.ranges[0].fileHash,previous.ranges[0].fileHash);
  assert.equal((await indexedSuggestions(f.project,'How does it work?',['app.js'],recipient,undefined,previous)).ranges.length,0);
+ writeFileSync(resolve(f.project,'.rivyttignore'),'private.js\n');
+ const changedPolicy=await indexedSuggestions(f.project,'Explain this app',[],recipient);
+ assert.notEqual(changedPolicy.binding.policyHash,fresh.binding.policyHash);
 });

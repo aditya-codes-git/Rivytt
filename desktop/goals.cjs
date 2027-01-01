@@ -368,8 +368,9 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           const ranges=suggestion.ranges.slice(0,3);
           if(ranges.length){
             brief.paths=ranges.map(r=>r.path+' L'+r.startLine+'–'+r.endLine);
-            scope=goal.scope=hash([base,ranges.map(r=>[r.path,r.fileHash,r.rangeHash])]);
+            scope=goal.scope=hash([base,suggestion.binding,ranges.map(r=>[r.path,r.fileHash,r.rangeHash])]);
             goal.ranges=ranges;
+            goal.contextBinding=suggestion.binding;
           }else if(overview||namesSource||previous){
             brief.reason='No eligible project sources found. The folder may be empty or its files excluded. No model request made.';
           }
@@ -430,7 +431,11 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           check();
           await operation({action:'prepare-wheel'});
         }
-        if(goal.ranges)goal.manifest=await operation({action:'context-approve',repository,input:{ranges:goal.ranges,excluded},recipient,revision:(row.contextRevision||0)+1});
+        if(goal.ranges){
+          goal.manifest=await operation({action:'context-approve',repository,input:{ranges:goal.ranges,excluded},recipient,revision:(row.contextRevision||0)+1});
+          if(goal.contextBinding&&(goal.manifest.branch!==goal.contextBinding.branch||goal.manifest.policyHash!==goal.contextBinding.policyHash))
+            throw Error('Project branch or source policy changed. Review the new scope.');
+        }
         check();
         const conversation=await dispatch({action:'send',model:input.model,effort:input.effort,version:1,id:task,requestId:id,profile:goal.profile,
           mode:goal.mode,text:input.text.trim()},goal,check);

@@ -58,7 +58,12 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     assert.equal(row().delivery.starter,false);
     assert.equal(row().messages.filter(message=>message.role==='user').length,3);
     assert.equal(readFileSync(join(row().project,'index.html'),'utf8'),original);
-    assert.ok(row().draft.plan.tasks[0].edits.some(edit=>edit.after.includes('id="theme-toggle"')));
+    const files=Object.fromEntries(row().draft.plan.tasks[0].edits.map(edit=>[edit.path,edit.after]));
+    const preview=await require('./preview.cjs').previewApp(require('electron').BrowserWindow,files,false,undefined,undefined,undefined,true,{width:390,height:800});
+    try{
+      const flipped=await preview.webContents.executeJavaScriptInIsolatedWorld(999,[{code:"(()=>{const b=document.getElementById('theme-toggle');b.click();return [document.documentElement.dataset.theme,getComputedStyle(document.documentElement).backgroundColor,localStorage.theme]})()"}]);
+      assert.deepEqual(flipped,['dark','rgb(18, 18, 18)','dark']);
+    }finally{preview.destroy();}
     assert.equal(report.dialogs,0);
     assert.equal(readFileSync(join(require('node:path').dirname(smokeFile),'google-count.txt'),'utf8'),'3');
     report.passed=true;

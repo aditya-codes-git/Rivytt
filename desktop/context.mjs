@@ -171,7 +171,7 @@ export async function indexedSuggestions(project,query,excluded=[],recipient,sig
     signal.throwIfAborted();
     try{
       const {sources}=validateContext(project,previous,recipient);
-      if(sources.length)return {ranges:sources};
+      if(sources.length)return {ranges:sources,binding:{branch:previous.branch,policyHash:previous.policyHash}};
     }catch{
       // Use current, filtered source for a changed file or branch. Old ranges are never resent.
       query=String(query)+' '+previous.ranges.slice(0,3).map(range=>range.path).join(' ');
@@ -184,7 +184,7 @@ export async function indexedSuggestions(project,query,excluded=[],recipient,sig
   const graph=await rankSources(index,scope,query,readForIndex,signal,contextLimits.searchBytes,versions);
   const result=rankRanges(index,query,graph.ranks,graph.nodes);
   if(branch!==branchFingerprint(index.root))throw Error('Branch changed during lookup. Try again.');
-  return {...result,indexStats:graph.stats,durationMs:Math.round(performance.now()-started)};
+  return {...result,binding:{branch,policyHash:index.policyHash},indexStats:graph.stats,durationMs:Math.round(performance.now()-started)};
 }
 
 export function suggestRanges(project,query,excluded=[]){
