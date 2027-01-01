@@ -32,9 +32,13 @@ function verifiedTarball(entry){
     address.pathname.endsWith('.tgz')&&/^sha512-[A-Za-z0-9+/]{86}==$/.test(entry.integrity);
 }
 
-export function auditLock(packages){
+export function auditLock(packages,workspace){
   for(const [path,entry] of Object.entries(packages)){
     if(path===''||verifiedTarball(entry))continue;
+    if(workspace&&packages['']?.workspaces?.includes(workspace.path)){
+      if(path===workspace.path&&entry.name===workspace.name&&!entry.resolved&&!entry.link)continue;
+      if(path==='node_modules/'+workspace.name&&entry.link===true&&entry.resolved===workspace.path&&packages[workspace.path]?.name===workspace.name)continue;
+    }
     const separator=path.lastIndexOf('/node_modules/');
     if(entry.inBundle===true&&entry.resolved===undefined&&separator>0){
       const parent=packages[path.slice(0,separator)];

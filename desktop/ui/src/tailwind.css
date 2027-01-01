@@ -1,0 +1,36 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "@fontsource-variable/outfit";
+@import "@fontsource/instrument-serif";
+
+@custom-variant dark (&:is(:root:not([data-theme=light]) *));
+
+@theme inline {
+    --color-foreground: var(--accent);
+    --color-background: var(--accent-ink);
+    --color-ring: var(--focus);
+    --animate-shine-sweep: shine-sweep 1.4s ease-in-out;
+    --font-outfit: Outfit;
+    --font-instrument: Instrument Serif;
+  @keyframes shine-sweep {
+  0% {
+    transform: translateX(-120%) skewX(-16deg);
+        }
+  100% {
+    transform: translateX(220%) skewX(-16deg);
+        }
+    }
+}
+
+.prestige-shine-button {
+  border-color: transparent;
+  border-radius: 9999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  padding: 0 1.5rem;
+}
+
+.prestige-shine-button:hover:enabled {
+  background: var(--accent);
+}

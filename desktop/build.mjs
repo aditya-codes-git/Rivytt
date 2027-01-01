@@ -30,7 +30,7 @@ writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'rivytt', produc
 cpSync('LICENSE', join(target, 'Rivytt-LICENSE.txt'));
 cpSync('NOTICE', join(target, 'Rivytt-NOTICE.txt'));
 const lock=JSON.parse(readFileSync('package-lock.json','utf8'));
-auditLock(lock.packages);
+auditLock(lock.packages,{name:'@rivytt/desktop-ui',path:'desktop/ui'});
 const runtimeLocks=['vite-lock.json','stack-lock.json','next-lock.json'].map(name=>{
   const bytes=readFileSync(join('desktop',name));
   const value=JSON.parse(bytes);

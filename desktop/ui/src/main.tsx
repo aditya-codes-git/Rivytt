@@ -9,6 +9,7 @@ import {watchTranscript} from './watch-transcript';
 import React, { useEffect, useRef, useState,useCallback } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Conversation, Desktop, Packet, Plan, Profile, Recent, Repository, Run, Selection,ProviderCapabilities } from './types';
+import './tailwind.css';
 import './theme.css';
 import './workspace.css';
 import './orchestrator-workspace.css';

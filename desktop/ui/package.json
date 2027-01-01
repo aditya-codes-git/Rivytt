@@ -1,0 +1,15 @@
+{
+  "name": "@rivytt/desktop-ui",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/outfit": "^6.0.1",
+    "@fontsource/instrument-serif": "^6.0.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "tailwindcss": "^4.3.5",
+    "vite": "8.4.5"
+  }
+}

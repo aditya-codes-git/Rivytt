@@ -13,6 +13,8 @@ copyFileSync('node_modules/react-dom/LICENSE', folder + '/licenses/ReactDOM-MIT.
 copyFileSync('desktop/ui/src/components/liquid-glass/LICENSE', folder + '/licenses/Liquid-Glass-MIT.txt');
 copyFileSync('node_modules/@ui-sdk/core/LICENSE', folder + '/licenses/UI-SDK-Apache-2.0.txt');
 copyFileSync('node_modules/tailwindcss/LICENSE', folder + '/licenses/Tailwind-CSS-MIT.txt');
+copyFileSync('node_modules/@fontsource-variable/outfit/LICENSE', folder + '/licenses/Outfit-OFL.txt');
+copyFileSync('node_modules/@fontsource/instrument-serif/LICENSE', folder + '/licenses/Instrument-Serif-OFL.txt');
 const notices=[],seen=new Set();
 function collectNotices(name,parent=resolve('.')) {
   const search=createRequire(join(parent,'package.json')).resolve.paths(name)||[];
