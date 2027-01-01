@@ -159,6 +159,8 @@ function App() {
   useEffect(()=>{localStorage.setItem('rivytt-navigation-width',String(navigationWidth));},[navigationWidth]);
   useEffect(()=>{localStorage.setItem('rivytt-details-width',String(detailsWidth));},[detailsWidth]);
   const sending=useRef(false);
+  const queueSubmission=useRef<{key:string;id:string;pending:boolean}|null>(null);
+  const [queueSubmitting,setQueueSubmitting]=useState(false);
   const scopeDirty=useRef(false),[contextDirty,setContextDirty]=useState(false),[citation,setCitation]=useState<ContextRange|null>(null);
   const markContextDirty=useCallback((value:boolean)=>{scopeDirty.current=value;setContextDirty(value);},[]);
   const activeRequest=useRef('');
@@ -215,6 +217,9 @@ function App() {
   useEffect(()=>{localStorage.setItem('rivytt-formatted',formatted?'on':'off');},[formatted]);
   const chatScroll=useRef(0);
   const selected = useRef<string|null>(null), scroller = useRef<HTMLDivElement>(null), nearBottom = useRef(true);
+  function acceptSnapshot(next:Conversation){
+    if(selected.current===next.id)setConversation(next);
+  }
   const openCitation=useCallback((messageId:string,sourceId:string)=>{const id=selected.current;if(!id)return;void contextCall<ContextRange>({version:1,action:'context-citation',id,messageId,sourceId}).then(value=>{if(selected.current===id)setCitation(value);},error=>setNotice(cleanError(error)));},[]);
   const refreshChats = async () => {
     const version=++listVersion.current;
@@ -341,7 +346,7 @@ function App() {
       if(trace&&!trace.received&&!trace.partial&&current.turn?.id===trace.requestId&&current.busy&&current.turn.output==='live'){
         trace.received=true;trace.record('partial-received');
       }
-      setConversation(current);
+      acceptSnapshot(current);
     });
     let listTimer:ReturnType<typeof setTimeout>|undefined;
     const refreshAttention=()=>{
@@ -463,8 +468,8 @@ function App() {
     return {record,painted};
   }
   async function send(correction?:{id:string;text:string},workerStop?:string){
-    const body=workerStop?'Stop '+workerStop:correction?.text??text;
-    if(canSteer&&conversation?.turn&&body.trim()&&!correction){
+    const body=workerStop?'Stop '+workerStop:correction?.text??composerText;
+    if(canSteer&&conversation?.turn&&body.trim()&&!correction&&(workerStop||selectedAccount===conversation.turn.profile)){
       if(steering.current)return;
       steering.current=true;
       try{
@@ -474,7 +479,25 @@ function App() {
       finally{steering.current=false;}
       return;
     }
-    if(workerStop||dictating||!body.trim()||sending.current||loading||conversation?.busy)return;
+    if(workerStop||dictating||!body.trim())return;
+    if(queueMode&&conversation&&!correction){
+      if(queueSubmission.current?.pending||scopeDirty.current)return;
+      if(!catalogAccount){setNotice('Choose an available account.');document.getElementById('account')?.focus();return;}
+      const id=conversation.id,options=model&&useNative?{model,effort:effort||undefined}:{};
+      const key=JSON.stringify([id,body,catalogAccount.id,options]);
+      const attempt={key,id:queueSubmission.current?.key===key?queueSubmission.current.id:crypto.randomUUID(),pending:true};
+      queueSubmission.current=attempt;setQueueSubmitting(true);
+      try{
+        const next=await api.workspace({version:1,action:'queue-submit',id,revision:conversation.queueRevision||0,
+          requestId:attempt.id,text:body,profile:catalogAccount.id,...options}) as Conversation;
+        if(selected.current===id){acceptSnapshot(next);setText(old=>old===body?'':old);}
+        if(localStorage.getItem('rivytt-draft:'+id)===body)localStorage.removeItem('rivytt-draft:'+id);
+        queueSubmission.current=null;
+      }catch(error){if(selected.current===id)setNotice(cleanError(error));}
+      finally{attempt.pending=false;setQueueSubmitting(false);}
+      return;
+    }
+    if(sending.current||loading||conversation?.busy)return;
     if(!conversation){setNotice('');setProjectPicker('send');return;}
     const explicitAccount=selectedAccount;
     if(explicitAccount&&!profiles.some(item=>item.id===explicitAccount)){
@@ -513,7 +536,7 @@ function App() {
             return;
           }
           if(result.conversation){
-            setConversation(result.conversation);
+            acceptSnapshot(result.conversation);
             requestAnimationFrame(()=>record('response-frame'));
             if(result.localPreview){setText(old=>old===body?'':old);}
             await refreshList();
@@ -656,6 +679,11 @@ function App() {
     }catch(error){setNotice(cleanError(error));}
   }
   const working=Boolean(decision||loading||conversation?.busy||sourceWorking||delivery?.state==='running');
+  const queued=conversation?.queue?.filter(item=>item.target)||[];
+  const queueMode=Boolean(conversation&&!conversation.standalone&&!conversation.importedScheduler&&
+    (conversation.busy||decision||delivery?.state==='running'||queued.length));
+  const steeringSelected=canSteer&&selectedAccount===conversation?.turn?.profile;
+  const composerText=waitingPrompt?.body===text?'':text;
   useEffect(()=>{
     const navigate=(event:KeyboardEvent)=>{
       if(!event.altKey||event.ctrlKey||event.metaKey||document.querySelector('dialog[open]')||working)return;
@@ -1004,7 +1032,7 @@ function App() {
             </div>
           </details>}
           <label className="sr-only" htmlFor="composer">Message Rivytt</label>
-          <textarea id="composer" value={waitingPrompt?'':text} onChange={event=>setText(event.target.value)} placeholder={canSteer?'Refine this repair at the next checkpoint':conversation?'Message Rivytt…':'Ask anything, or choose a project to start building'} maxLength={canSteer?512:4096} readOnly={working&&!canSteer} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing&&event.keyCode!==229){event.preventDefault();if(!event.repeat)void send();}}}/>
+          <textarea id="composer" value={composerText} onChange={event=>setText(event.target.value)} placeholder={steeringSelected?'Refine this repair at the next checkpoint':queueMode?'Queue a follow-up…':conversation?'Message Rivytt…':'Ask anything, or choose a project to start building'} maxLength={steeringSelected?512:4096} readOnly={working&&!queueMode&&!canSteer} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing&&event.keyCode!==229){event.preventDefault();if(!event.repeat)void send();}}}/>
           <div className="composer-toolbar">
             <Flyout label="Add" trigger={<Icon name="plus" size={16}/>} disabled={working}>
                 {localTask&&<Button icon="file" onClick={()=>openPanel('Context')}>Choose project context</Button>}
@@ -1013,7 +1041,7 @@ function App() {
                 <Button icon="settings" onClick={()=>void dictate('settings')}>Voice setup</Button>
                 {conversation?.turn&&!conversation.importedScheduler&&<Button onClick={()=>setResetFor(conversation.turn!.id)}>Reset chat thread</Button>}
               </Flyout>
-            <AccountPicker profiles={profiles} value={selectedAccount} connection={capabilities} disabled={working} onManage={()=>setModal('accounts')}
+            <AccountPicker profiles={profiles} value={selectedAccount} connection={capabilities} disabled={working&&!queueMode} onManage={()=>setModal('accounts')}
               models={capabilities?.models} model={model} effort={effort} onRetry={()=>retryCatalog(v=>v+1)} onModel={value=>{setConnected(true);localStorage.setItem('rivytt-connected','on');setModel(value);setEffort('');}} onEffort={value=>setEffort(value as SendCommand['effort'])}
               onChange={id=>{
                 if(conversation){
@@ -1036,13 +1064,15 @@ function App() {
             <button type="button" className="voice-open" aria-label="Dictate request" title="Dictate request" disabled={working||dictating} onClick={()=>void dictate('open')}>
               <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg>
             </button>
-            {canSteer&&text.trim()&&<Button className="primary" onClick={()=>void send()}>Queue correction</Button>}
+            {steeringSelected&&composerText.trim()&&<Button className="primary" onClick={()=>void send()}>Queue correction</Button>}
             {delivery?.state==='running'&&conversation?<Button className="stop-turn" icon="stop" disabled={delivery.stop||delivery.stage==='Saving new files'}
               onClick={()=>void call<Conversation>('interrupt',{version:1,id:conversation.id,turnId:delivery.id}).then(next=>{if(selected.current===next.id)setConversation(next);},error=>setNotice(cleanError(error)))}>{delivery.stop?'Stopping…':'Stop build'}</Button>:
-              conversation?.busy&&conversation.turn?<Button className="stop-turn" icon="stop" disabled={conversation.turn.status==='stopping'} onClick={()=>void interrupt()}>{conversation.turn.status==='stopping'?'Stopping…':'Stop response'}</Button>:
-              <button className="send-button" type="submit" title="Send message" disabled={working||dictating||!text.trim()||Boolean(conversation?.importedScheduler&&run?.localOnly)} aria-label="Send message"><Icon name="send"/></button>}
+              conversation?.busy&&conversation.turn?<Button className="stop-turn" icon="stop" disabled={conversation.turn.status==='stopping'} onClick={()=>void interrupt()}>{conversation.turn.status==='stopping'?'Stopping…':'Stop response'}</Button>:null}
+            {queueMode&&!steeringSelected?<button className="send-button" type="submit" title="Queue message" aria-label="Queue message" disabled={queueSubmitting||dictating||!composerText.trim()}><Icon name="send"/></button>:
+              !conversation?.busy&&delivery?.state!=='running'&&<button className="send-button" type="submit" title="Send message" disabled={working||dictating||!text.trim()||Boolean(conversation?.importedScheduler&&run?.localOnly)} aria-label="Send message"><Icon name="send"/></button>}
           </div>
         </div>
+        {queued.length>0&&<div className="composer-foot queue-progress"><Button onClick={()=>setQueueOpen(true)}>Follow-ups</Button><span role="status">{queued.length} · {queueStatus(queued[0],Boolean(decision))}</span></div>}
         {!conversation&&loading&&<div className="composer-foot" role="status">{loading}</div>}
         {centeredComposer&&!text.trim()&&!working&&!conversation?.standalone&&<div className="composer-suggestions" aria-label="Starter prompts">
           {([
@@ -1145,7 +1175,7 @@ function App() {
     </Modal>}
     {queueOpen&&conversation&&<FollowUps profile={profile} canSend={!scopeDirty.current&&Boolean(conversation.context?.recipient.id===profile||(!conversation.contextRequired&&repo?.empty))}
       correct={item=>{setQueueOpen(false);void send(item);}} key={conversation.id} current={conversation} blocked={working||!!text.trim()} close={()=>setQueueOpen(false)}
-      update={setConversation} useText={value=>{setCenterView('Chat');setText(value);setQueueOpen(false);}}
+      update={acceptSnapshot} useText={value=>{setCenterView('Chat');setText(value);setQueueOpen(false);requestAnimationFrame(()=>document.getElementById('composer')?.focus());}}
       forked={async id=>{setQueueOpen(false);await job('Opening checkpoint…',async()=>{await refreshList();await load(id);});}}/>}
     {help&&<Modal title="Quick guide" onClose={()=>setHelp(false)}>
       <p>Ask a question in a standalone session. Choose a project to work with files.</p>
@@ -1241,6 +1271,13 @@ createRoot(document.getElementById('root')!).render(<Boundary><App/></Boundary>)
 
 
 
+function queueStatus(item:NonNullable<Conversation['queue']>[number],decision=false){
+  if(item.state==='sending')return decision?'Needs approval':'Sending';
+  if(item.state==='uncertain')return 'Delivery uncertain';
+  if(item.state==='held')return 'Needs review';
+  return 'Queued';
+}
+
 function FollowUps({current,blocked,close,update,useText,forked,profile,correct,canSend}:{profile:string;canSend:boolean;correct:(item:{id:string;text:string})=>void;current:Conversation;blocked:boolean;close:()=>void;update:(v:Conversation)=>void;useText:(v:string)=>void;forked:(id:string)=>Promise<void>}){
   const [draft,setDraft]=useState(''),[editing,setEditing]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const list=current.queue||[],last=current.messages.at(-1);
@@ -1258,19 +1295,24 @@ function FollowUps({current,blocked,close,update,useText,forked,profile,correct,
   }
   const base={version:1,action:'queue',id:current.id,revision:current.queueRevision||0} as const;
   return <Modal title="Follow-up queue" busy={busy} onClose={close}>
-    {origin?<p><strong>{origin.accountName}</strong> · {origin.provider==='antigravity'?'Google replies arrive when complete.':'Live instruction changes are unavailable for this connection.'} Queue a correction for this turn or stop and edit your question. Nothing sends automatically.</p>:<p>Local drafts only. Review the account and context in the composer before sending.</p>}
-    <label>Follow-up<textarea rows={3} value={draft} maxLength={4096} onChange={e=>setDraft(e.target.value)}/></label>
-    <Button disabled={busy||!draft.trim()} onClick={()=>void act({...base,...(origin&&!editing?{turnId:origin.turnId,profile:origin.profile,contextRevision:origin.contextRevision}:{}),change:editing?'edit':'add',item:editing||undefined,text:draft})}>{editing?'Save edit':'Add to queue'}</Button>
+    <label>Local draft<textarea data-dialog-focus rows={3} value={draft} maxLength={4096} onChange={e=>setDraft(e.target.value)}/></label>
+    <Button disabled={busy||!draft.trim()} onClick={()=>void act({...base,...(origin&&!editing?{turnId:origin.turnId,profile:origin.profile,contextRevision:origin.contextRevision}:{}),change:editing?'edit':'add',item:editing||undefined,text:draft})}>{editing?'Save edit':'Save draft'}</Button>
     {editing&&<Button onClick={()=>{setEditing('');setDraft('');}}>Cancel edit</Button>}
     {error&&<p role="alert">{error}</p>}
-    <ol>{list.map(({id:item,text,origin:pin},i)=><li key={item}><p style={{overflowWrap:'anywhere'}}>{text}</p><div className="actions">
-      {pin?<><span>{pin.accountName} · {current.turn?.id!==pin.turnId||pin.contextRevision!==(current.contextRevision||0)?'Turn or context changed':pin.profile!==profile?'Select the original account':current.busy?'Waiting for this turn':canSend?'Ready for review':'Choose Ask and review context'}</span>
+    <ol>{list.map((entry,i)=>{const {id:item,text,origin:pin,target}=entry;
+      const inFlight=current.busy&&current.turn?.id===item||current.delivery?.state==='running'&&current.delivery.id===item;
+      return <li key={item}><p style={{overflowWrap:'anywhere'}}>{text}</p><div className="actions">
+      {target?<><span>{target.name} · {queueStatus(entry,Boolean(current.decision&&entry===list.find(row=>row.target)))}</span>
+        {entry.reason&&<p>{entry.reason}</p>}
+        {entry.canResume&&<Button disabled={busy} onClick={()=>void act({...base,change:'resume',item})}>Resume after interruption</Button>}
+        <Button disabled={busy||blocked||inFlight} onClick={()=>void act({...base,change:'cancel',item},text)}>Move to composer</Button>
+      </>:pin?<><span>{pin.accountName} · {current.turn?.id!==pin.turnId||pin.contextRevision!==(current.contextRevision||0)?'Turn or context changed':pin.profile!==profile?'Select the original account':current.busy?'Waiting for this turn':canSend?'Ready for review':'Choose Ask and review context'}</span>
         <Button disabled={busy||blocked||!!draft||!canSend||pin.profile!==profile||current.turn?.id!==pin.turnId||pin.contextRevision!==(current.contextRevision||0)} onClick={()=>correct({id:item,text})}>Send correction</Button></>:<Button disabled={busy||blocked||!!draft} onClick={()=>void act({...base,change:'cancel',item},text)}>Move to composer</Button>}
-      <Button disabled={busy||!!draft} onClick={()=>{setDraft(text);setEditing(item);}}>Edit</Button>
-      <Button disabled={busy||!i} onClick={()=>void act({...base,change:'up',item})}>Up</Button>
-      <Button disabled={busy||i===list.length-1} onClick={()=>void act({...base,change:'down',item})}>Down</Button>
-      <Button disabled={busy} onClick={()=>void act({...base,change:'cancel',item})}>Remove</Button>
-    </div></li>)}</ol>
+      {!target&&<><Button disabled={busy||!!draft} onClick={()=>{setDraft(text);setEditing(item);}}>Edit</Button>
+      <Button disabled={busy||!i||Boolean(list[i-1]?.target)} onClick={()=>void act({...base,change:'up',item})}>Up</Button>
+      <Button disabled={busy||i===list.length-1||Boolean(list[i+1]?.target)} onClick={()=>void act({...base,change:'down',item})}>Down</Button></>}
+      <Button disabled={busy||inFlight} onClick={()=>void act({...base,change:'cancel',item})}>Remove</Button>
+    </div></li>;})}</ol>
     {blocked&&<p>Wait for the current task and clear the composer before moving a draft.</p>}
     <h3>Checkpoint</h3><p>Start a separate task with the last eight messages for local reference. File approvals stay here.</p>
     <Button disabled={busy||current.busy||last?.role!=='assistant'||last.status!=='complete'||!!draft} onClick={()=>void act({version:1,action:'fork',id:current.id,checkpoint:last!.id})}>Fork latest reply</Button>

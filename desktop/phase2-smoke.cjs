@@ -215,6 +215,87 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     report.passed=true;
     writeFileSync(smokeFile,JSON.stringify(report));app.exit();return;
    }
+   if(s.kind==='queue-handoff'){
+    const {readFileSync,readdirSync,existsSync}=require('node:fs'),{join,dirname}=require('node:path');
+    const log=join(dirname(smokeFile),'calls.jsonl');
+    const calls=()=>existsSync(log)?readFileSync(log,'utf8').trim().split('\n').map(line=>JSON.parse(line)):[];
+    const command=data=>ev('window.rivyttDesktop.workspace('+JSON.stringify({version:1,id:s.id,...data})+')');
+    const choose=async provider=>{
+      await click('#account:enabled');
+      await click('button[aria-label="Select '+provider+'"]:enabled');
+      await click('#account[aria-expanded="true"]');
+      await wait('!document.querySelector("#account-picker-panel")');
+    };
+    const send=async(text,queued=false)=>{
+      await compose(text);
+      const selector='.send-button[aria-label="'+(queued?'Queue':'Send')+' message"]:enabled';
+      if(queued){
+        const button='document.querySelector('+JSON.stringify(selector)+')';
+        await wait(button);
+        await ev('(()=>{const button='+button+';button.click();button.click();})()');
+      }else await click(selector);
+      await wait('document.querySelector("#composer").value===""');
+    };
+    const waiting='document.querySelector(".queue-progress [role=status]")?.innerText';
+    report.stage=s.stage;
+    if(s.stage==='queue'){
+      await command({action:'permissions-set',mode:'full'});
+      await choose('Antigravity');
+      await send('Discuss an offline recipe organizer with ingredient search and favorites.');
+      await wait('document.querySelector('+JSON.stringify('button[aria-label="Stop response"]:enabled')+')');
+      for(let i=0;i<100&&calls().length===0;i++)await delay(50);
+      assert.equal(calls().length,1);
+      await send('Keep version one simple. Save recipes across reload, use neutral colors, and do not create files yet.',true);
+      for(const provider of ['Codex','Antigravity','Codex'])await choose(provider);
+      await send('Build it.',true);
+      await command({action:'queue-submit',profile:'revoked',text:'Discuss another recipe layout.',
+        requestId:require('node:crypto').randomUUID(),revision:row().queueRevision});
+      await wait(waiting+'?.includes("3 · Queued")');
+      assert.deepEqual(row().queue.map(item=>item.target.profile),['google','codex','revoked']);
+      assert.equal(calls().length,1);
+      assert.deepEqual(readdirSync(row().project),[]);
+      window.setSize(780,720);
+      for(const theme of ['light','dark']){
+        await ev('document.documentElement.dataset.theme='+JSON.stringify(theme));
+        await wait('document.documentElement.scrollWidth<=innerWidth');
+        await ev('document.querySelector(".queue-progress button").focus()');
+        await click('.queue-progress button');
+        await wait('document.activeElement===document.querySelector("dialog[open] textarea")');
+        await wait('document.querySelector("dialog[open]")?.innerText.includes("Fixture ChatGPT · Queued")');
+        await click('dialog[open] button[aria-label="Close dialog"]');
+        await wait('document.activeElement===document.querySelector(".queue-progress button")');
+      }
+      writeFileSync(log+'.release','release');
+      await wait(waiting+'?.includes("Needs approval")');
+      assert.equal(calls().length,2);
+      assert.equal(row().messages.filter(message=>message.role==='assistant'&&message.status==='complete').length,2);
+    }else if(s.stage==='resume'){
+      await wait(waiting+'?.includes("Needs approval")');
+      assert.equal(calls().length,2);
+      assert.equal(row().queue[0].target.profile,'codex');
+      await click('[aria-label="Permission"] summary');
+      await wait('document.querySelector("[aria-label=Permission]")?.innerText.includes("use neutral colors")');
+      await click('[aria-label="Permission"] .primary');
+      const frame=await previewFrame();
+      assert.equal(await frame.executeJavaScript('document.querySelector("h1").textContent'),'Recipes');
+      await wait(waiting+'?.includes("Needs review")');
+      assert.deepEqual(calls().map(call=>call.provider),['antigravity','antigravity','codex']);
+      await click('.queue-progress button');
+      await wait('document.querySelector("dialog[open]")?.innerText.includes("Account changed")');
+      await click('dialog[open] button[aria-label="Move to composer"]:enabled');
+      await wait('document.activeElement===document.querySelector("#composer") && document.querySelector("#composer").value==="Discuss another recipe layout."');
+    }else{
+      assert.equal(calls().length,3);
+      await wait('document.body.innerText.includes("Added recipe entry, ingredient search and persistent favorites.")');
+      assert.equal(row().messages.filter(message=>message.role==='user'&&message.text==='Build it.').length,1);
+      assert.equal(row().delivery.state,'complete');
+      assert.match(readFileSync(join(row().project,'index.html'),'utf8'),/<h1>Recipes<\/h1>/);
+      assert.equal(row().queue.length,0);
+    }
+    assert.equal(report.dialogs,0);
+    report.calls=calls().length;report.passed=true;
+    writeFileSync(smokeFile,JSON.stringify(report));app.exit();return;
+   }
    if(s.kind==='handoff'){
     const {readFileSync,readdirSync,unlinkSync}=require('node:fs'),{join}=require('node:path');
     const log=join(require('node:path').dirname(smokeFile),'calls.jsonl');

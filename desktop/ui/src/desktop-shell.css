@@ -190,6 +190,8 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .app .composer-toolbar :is(.composer-project,.project-origin .menu-trigger){border-radius:999px;background:var(--raised)}
 .app .composer-toolbar :is(.voice-open,.icon-only):hover:enabled,.menu-trigger:hover:enabled{background:var(--row-active);color:var(--ink)}
 .app .composer-foot{padding:0 12px;font-size:12px}
+.app .queue-progress{display:flex;justify-content:flex-start;gap:8px;align-items:center}
+.app .queue-progress>span{display:inline}
 .app .composer-context{margin:0;gap:8px}
 .app[data-home=true] .composer-foot{display:flex;align-items:center;justify-content:space-between}
 .app .composer-foot:not(:has(button,details,[role=status])){display:none}

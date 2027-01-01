@@ -19,8 +19,8 @@ module.exports=function changeQueue(store,row,input,active,origin){
       next.push({id:randomUUID(),text:input.text.trim(),...(origin?{origin}:{})});
     }else next[index]={...next[index],text:input.text.trim()};
   }else if(input.change==='cancel')next.splice(index,1);
-  else if(input.change==='up'&&index>0)[next[index-1],next[index]]=[next[index],next[index-1]];
-  else if(input.change==='down'&&index+1<next.length)[next[index+1],next[index]]=[next[index],next[index+1]];
+  else if(input.change==='up'&&index>0&&!next[index-1].target)[next[index-1],next[index]]=[next[index],next[index-1]];
+  else if(input.change==='down'&&index+1<next.length&&!next[index+1].target)[next[index+1],next[index]]=[next[index],next[index+1]];
   else throw Error('Invalid queue change');
   row.queue=next;row.queueRevision=revision+1;
   try{store.save();}catch(error){row.queue=before;row.queueRevision=revision;throw error;}

@@ -136,10 +136,20 @@ export type WorkspaceCommand = {
   "id": string;
 } | {
   "version": 1;
+  "action": "queue-submit";
+  "id": string;
+  "revision": number;
+  "requestId": string;
+  "text": string;
+  "profile": string;
+  "model"?: string;
+  "effort"?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+} | {
+  "version": 1;
   "id": string;
   "action": "queue";
   "revision": number;
-  "change": "add" | "edit" | "cancel" | "up" | "down";
+  "change": "add" | "edit" | "cancel" | "up" | "down" | "resume";
   "item"?: string;
   "text"?: string;
   "turnId"?: string;

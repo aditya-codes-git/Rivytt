@@ -33,6 +33,11 @@ export function ledger(root){
   if(op==='agent-steer')return agentStep(task,id,{kind:'steer',request:input.request,instruction:input.instruction});
   if(op==='goal-reserve-local')throw Error('Only the local automation controller may reserve this goal.');
   if(op==='goal-history')return goalCommand(input).map(g=>({...g,steps:agentStep(task,g.requestId)}));
+  if(op==='goal-status'){
+   const keys=[['chat',id],['draft',id],['draft',id+'-repair']].map(([kind,key])=>createHash('sha256').update(JSON.stringify([task,kind,key])).digest('hex'));
+   const effects=db.prepare("SELECT state FROM effects WHERE task=? AND id IN (?,?,?) AND state<>'intent'").all(task,...keys);
+   return {goal:goalCommand(input),dispatch:effects.find(row=>row.state==='unknown')?.state||effects[0]?.state};
+  }
   if(op.startsWith('goal-'))return goalCommand(input);
   if(op==='inspect')return db.prepare("SELECT action,at FROM effects WHERE task=? AND state='unknown' ORDER BY at DESC LIMIT 12").all(task);
   if(op==='intent'){

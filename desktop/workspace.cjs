@@ -33,7 +33,14 @@ module.exports = function workspace(services) {
   const turns=new Map();
   const lookups=new Map();
   const epoch=randomUUID(),viewSequences=new Map();
-  const notify=id=>services.onChange?.(id);
+  const notify=id=>{
+    services.onChange?.(id);
+    const row=conversations.rows.find(item=>item.id===id);
+    if(row)queuedTurns.schedule(row);
+  };
+  function wakeProjectQueue(project){
+    for(const row of conversations.rows)if(row.project===project)queuedTurns.schedule(row);
+  }
   async function githubLock(row,work,skip=false){
     if(row.importedScheduler||row.localOnly||projectBusy.has(row.project)||busy.has(row.id)||checks.has(row.id)){
       if(skip)return;
@@ -41,7 +48,7 @@ module.exports = function workspace(services) {
     }
     if(skip)return work();
     projectBusy.add(row.project);
-    try{return await work();}finally{projectBusy.delete(row.project);}
+    try{return await work();}finally{projectBusy.delete(row.project);wakeProjectQueue(row.project);}
   }
   const watcher=require('./github-watch.cjs').watchService({services,read:github,locked:githubLock,notify,
     owner:id=>id&&Object.hasOwn(profiles(),id)?recipientFor(id,profiles()[id]):undefined,interval:services.githubInterval});
@@ -117,6 +124,13 @@ module.exports = function workspace(services) {
   const goals=coordinator({...services,askInChat},recipientFor);
   const token=Symbol('local delivery');
   const delivery=require('./delivery.cjs').controller({services,runtime,view,notify,invoke:(input,guard)=>handle(input,token,guard)});
+  const {controller:queueController,pending:pendingQueue}=require('./queued-turns.cjs');
+  const queuedTurns=queueController({store:conversations,core:services.core,notify,
+    recipient:id=>Object.hasOwn(profiles(),id)?recipientFor(id,profiles()[id]):undefined,
+    permission:row=>conversations.rows.find(item=>item.project===row.project&&item.permissionPolicy)?.permissionPolicy.revision||'',
+    blocked:row=>busy.has(row.id)||preparing.has(row.id)||permissionOperations.has(row.id)||projectBusy.has(row.project)||row.delivery?.state==='running',
+    submit:(row,item,guard)=>handle({action:'goal-submit',version:1,id:row.id,deliver:true,policy:'auto',
+      text:item.text,requestId:item.id,pin:item.target.profile,model:item.target.model,effort:item.target.effort},undefined,undefined,guard)});
   let deletingHistory=false;
   async function deleteHistory(input){
     const {scope,id}=input;
@@ -158,7 +172,7 @@ module.exports = function workspace(services) {
       return deleted;
     }finally{deletingHistory=false;}
   }
-  async function handle(input,auto,checkGoal){
+  async function handle(input,auto,checkGoal,queueGuard){
     input=validateCommand(input);
     if(input.action==='history-delete')return deleteHistory(input);
     if(input.action==='inline-preview-close'){
@@ -169,6 +183,8 @@ module.exports = function workspace(services) {
     }
     if(!input.id||['list','new','import'].includes(input.action))return execute(input,auto,checkGoal);
     const row=conversations.get(input.id);
+    if(!auto&&!queueGuard&&['goal-submit','send'].includes(input.action)&&pendingQueue(row))
+      throw Error('The follow-up queue is active. Queue the message or review the first item.');
     if(input.action==='permissions-set'){
       if(input.version!==1)throw Error('Invalid permission command version');
       const mode=permissions.valid(input.mode);
@@ -201,16 +217,17 @@ module.exports = function workspace(services) {
         if(decision!=='once')throw Error('Action denied. No changes made.');
         permissionContext.state().approved=true;
       }
-      return await execute(input,auto,checkGoal);
+      return await execute(input,auto,checkGoal,queueGuard);
       }finally{
         if(tracked){
           const count=permissionOperations.get(row.id)-1;
           if(count)permissionOperations.set(row.id,count);else permissionOperations.delete(row.id);
+          wakeProjectQueue(row.project);
         }
       }
     });
   }
-  async function execute(input,auto,checkGoal) {
+  async function execute(input,auto,checkGoal,queueGuard) {
     const internal=auto===token;
     input = validateCommand(input);
     const { action } = input;
@@ -289,7 +306,7 @@ module.exports = function workspace(services) {
       if(action==='interrupt'&&input.turnId===row.delivery.id&&row.delivery.stage!=='Saving new files'){
         delivery.stop(row);return view(row);
       }
-      if(!['get','snapshot','repository','goal-history','goal-preview','goal-permissions','transcript-sync','provider-capabilities','review-packet'].includes(action))
+      if(!['get','snapshot','repository','goal-history','goal-preview','goal-permissions','transcript-sync','provider-capabilities','review-packet','queue','queue-submit'].includes(action))
         throw Error('Wait for delivery or stop it in chat.');
     }
     if(action==='finish-delivery'){
@@ -341,7 +358,7 @@ module.exports = function workspace(services) {
       return services.core.goal({op:'automation-create',task,project,binding,excluded,trigger:input.trigger,
         clock:input.clock,zone:input.zone,budget:input.budget,manifest:regression?regressionTool:reportTool});
     }
-    const localStack=['goal-submit','goal-preview'].includes(action)&&row.project&&!row.importedScheduler&&
+    const localStack=!queueGuard&&['goal-submit','goal-preview'].includes(action)&&row.project&&!row.importedScheduler&&
       /^(?:please )?(?:build|create) (?:an? )?expense tracker (?:using|with) react(?:,? express)? and sqlite[.!]?$/i.test(input.text.trim())&&
       readdirSync(row.project).length===0;
     if(localStack&&action==='goal-preview')
@@ -365,9 +382,21 @@ module.exports = function workspace(services) {
     if(action.startsWith('goal-')){
       if(action==='goal-submit'&&(busy.has(row.id)||preparing.has(row.id)||projectBusy.has(row.project)))throw Error('Wait for the current operation.');
       const mode=permissionContext.state()?.mode;
-      return goals(row,mode?{...input,policy:mode==='ask'?'ask':'auto',permissionMode:mode}:input,handle);
+      return goals(row,mode?{...input,policy:mode==='ask'?'ask':'auto',permissionMode:mode}:input,handle,queueGuard);
+    }
+    if(action==='queue-submit'){
+      await queuedTurns.add(row,input);
+      return view(row);
     }
     if(action==='queue'||action==='fork'){
+      const item=row.queue?.find(entry=>entry.id===input.item);
+      const running=pendingQueue(row);
+      if(item?.target){
+        if(input.revision!==(row.queueRevision||0))throw Error('Queue changed. Reopen to refresh.');
+        if(input.change==='resume'){queuedTurns.resume(row,item);return view(row);}
+        if(input.change!=='cancel')throw Error('Move the frozen message to the composer to change it.');
+        if(turns.get(row.id)?.id===item.id||row.delivery?.id===item.id&&row.delivery.state==='running')throw Error('Stop this message in chat before removing it.');
+      }
       let origin;
       if(action==='queue'&&input.change==='add'&&(input.turnId||turns.has(row.id)&&row.messages.at(-1)?.delivery)){
         if(!turns.has(row.id)||row.turn?.status!=='waiting'||!row.messages.at(-1)?.delivery||row.messages.at(-1).status!=='pending')
@@ -376,6 +405,7 @@ module.exports = function workspace(services) {
         checkCorrection(row,origin);
       }
       const changed=require('./task-queue.cjs')(conversations,row,input,busy.has(row.id)||preparing.has(row.id),origin);
+      if(item?.target&&item===running&&item.state==='sending'&&queuedTurns.active(row))decisions.get(row.id)?.settle('cancel');
       notify(changed.id);return view(changed);
     }
     if(action==='recovery')return services.core?.inspect(row.id)??[];
@@ -1283,7 +1313,10 @@ module.exports = function workspace(services) {
     throw new Error('Unknown workspace action');
   }
   handle.resumeDeliveries=async()=>{
-    for(const row of conversations.rows)if(row.delivery?.state==='running')delivery.enqueue(row);
+    for(const row of conversations.rows){
+      if(row.delivery?.state==='running')delivery.enqueue(row);
+      else queuedTurns.schedule(row);
+    }
   };
   handle.closeGithub=watcher.close;
   handle.hasActiveWork=()=>Boolean(busy.size||preparing.size||projectBusy.size||checks.size||turns.size||

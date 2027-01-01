@@ -714,6 +714,22 @@
       }
     }
   },
+  "queue-submit": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["version","action","id","revision","requestId","text","profile"],
+    "properties": {
+      "version": {"const":1},
+      "action": {"const":"queue-submit"},
+      "id": {"type":"string","minLength":1,"maxLength":128},
+      "revision": {"type":"integer","minimum":0},
+      "requestId": {"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+      "text": {"type":"string","minLength":1,"maxLength":4096},
+      "profile": {"type":"string","minLength":1,"maxLength":128},
+      "model": {"type":"string","pattern":"^[\\w.-]{1,100}$"},
+      "effort": {"enum":["none","minimal","low","medium","high","xhigh","max"]}
+    }
+  },
   "queue": {
     "type": "object",
     "additionalProperties": false,
@@ -746,7 +762,8 @@
           "edit",
           "cancel",
           "up",
-          "down"
+          "down",
+          "resume"
         ]
       },
       "item": {

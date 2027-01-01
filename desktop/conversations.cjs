@@ -20,7 +20,7 @@ module.exports = class Conversations {
       }
       for(const row of this.rows)if(row.lastCheck?.status==='pending')row.lastCheck.status='unconfirmed';
       for(const row of this.rows)if(row.turn){
-        if(['waiting','stopping'].includes(row.turn.status)){row.turn.status='interrupted';row.turn.stage='Connection interrupted. No automatic resend.';}
+        if(['waiting','stopping'].includes(row.turn.status)){row.turn.status='interrupted';row.turn.recovery=true;row.turn.stage='Connection interrupted. No automatic resend.';}
         row.turn.continuity='reconstructed';row.turn.output='buffered';
         if(row.providerBinding)row.providerBinding.available=false;
       }
@@ -88,7 +88,8 @@ module.exports = class Conversations {
     row.messages.push(message); row.updatedAt = Date.now(); this.save(); return message;
   }
   public(row) {
-    const { project, draft, run, pendingSubmission, folderRun, completedRuns,providerBinding,contextGrant,executionGrant,leadCheckpoint,routeHistory,routeSamples,teamSamples,graphNames,privateCopy,githubWatch,syncOrigin, ...view } = row;
+    const { project, draft, run, pendingSubmission, folderRun, completedRuns,providerBinding,contextGrant,executionGrant,leadCheckpoint,routeHistory,routeSamples,teamSamples,graphNames,privateCopy,githubWatch,syncOrigin,queuedCommands,queue, ...view } = row;
+    if(queue)view.queue=queue.map(({target,scope,permission,acceptedGrant,after,resumeAfter,...item})=>target?{...item,target:{profile:target.profile,name:target.name,model:target.model},canResume:Boolean(resumeAfter)}:item);
     const messages=row.messages.map(({contextReceipt,recipientId,recipientGeneration,contextKey,commandDigest,handoffOrigin,handoffIntent,...message})=>({...message,...(contextReceipt?{sources:contextReceipt.ranges.map(({id,path,startLine,endLine})=>({id,path,startLine,endLine}))}:{})}));
     return { ...view,...(githubWatch&&{githubWatch:{enabled:githubWatch.enabled,owner:githubWatch.owner,goal:githubWatch.goal,criterion:githubWatch.criterion,latest:githubWatch.latest,reason:githubWatch.reason}}),...(leadCheckpoint&&{leadResume:{auto:leadCheckpoint.auto,...(leadCheckpoint.auto&&{tasks:leadCheckpoint.parts.map((part,i)=>({
       path:part.path,check:part.check,after:part.after.map(j=>leadCheckpoint.parts[j].path),

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {appendFileSync} from 'node:fs';
+import {appendFileSync,existsSync} from 'node:fs';
+import {setTimeout as delay} from 'node:timers/promises';
 import {createInterface} from 'node:readline';
 import {browserProposal} from '../desktop/bootstrap.mjs';
 
@@ -33,6 +34,10 @@ if(process.argv.includes('app-server')){
   assert.doesNotMatch(JSON.stringify(context),/PRIVATE_CANARY/);
   if(prior)assert.doesNotMatch(JSON.stringify(context),/ASSISTANT_CANARY/);
   appendFileSync(log,JSON.stringify({provider,request,packet})+'\n');
+  if(process.argv.includes('--queue-fixture')&&request.startsWith('Discuss an offline recipe organizer')){
+    for(let i=0;i<600&&!existsSync(log+'.release');i++)await delay(50);
+    assert.ok(existsSync(log+'.release'),'Queue fixture was not released');
+  }
   let reply;
   if(request.startsWith('Discuss')||request.startsWith('Keep version')){
     reply=google?'We can plan a small recipe organizer. ASSISTANT_CANARY':'Planned a small recipe organizer. ASSISTANT_CANARY';
