@@ -851,6 +851,8 @@ function App() {
           <Flyout label="Details" align="end" overlay className="conversation-details" trigger={<><span>Details</span><Icon name="down" size={14}/></>}>
             <Button icon="branches" onClick={()=>openCenter('Changes')}>Changes</Button>
             <Button icon="check" onClick={()=>openCenter('Checks')}>Checks</Button>
+            {conversation.messages.some(message=>message.handoff)&&
+              <Button icon="history" onClick={()=>openPanel('Summary')}>Latest handoff</Button>}
             {!conversation.importedScheduler&&<>
               <Button icon="panel" onClick={()=>openCenter('Workspace')}>Workspace</Button>
               <Button icon="file" onClick={()=>openPanel('Summary')}>Inspector</Button>

@@ -133,7 +133,7 @@ export class CodexSessionHost {
     const selected=options.model?catalog.models.find(model=>model.id===options.model):undefined;
     if(options.model&&!selected)throw new Error('Selected model is unavailable');
     if(options.effort&&(!selected||!selected.efforts.includes(options.effort)))throw new Error('Selected effort is unavailable for this model');
-    const key=createHash('sha256').update(JSON.stringify({sources:context.sources,project:context.project,historyPolicyKey:context.historyPolicyKey,note:context.note,model:options.model,effort:options.effort})).digest('hex');
+    const key=createHash('sha256').update(JSON.stringify({sources:context.sources,project:context.project,historyPolicyKey:context.historyPolicyKey,note:context.note,model:options.model,effort:options.effort,projectHandoff:context.projectHandoff})).digest('hex');
     const warm=Boolean(this.thread&&this.contextKey===key);
     timing('auth-start');await this.identity();timing('auth-ready');
     if(options.signal.aborted)throw new Error('Request interrupted');

@@ -89,7 +89,7 @@ module.exports = class Conversations {
   }
   public(row) {
     const { project, draft, run, pendingSubmission, folderRun, completedRuns,providerBinding,contextGrant,executionGrant,leadCheckpoint,routeHistory,routeSamples,teamSamples,graphNames,privateCopy,githubWatch,syncOrigin, ...view } = row;
-    const messages=row.messages.map(({contextReceipt,recipientId,recipientGeneration,contextKey,commandDigest,...message})=>({...message,...(contextReceipt?{sources:contextReceipt.ranges.map(({id,path,startLine,endLine})=>({id,path,startLine,endLine}))}:{})}));
+    const messages=row.messages.map(({contextReceipt,recipientId,recipientGeneration,contextKey,commandDigest,handoffOrigin,handoffIntent,...message})=>({...message,...(contextReceipt?{sources:contextReceipt.ranges.map(({id,path,startLine,endLine})=>({id,path,startLine,endLine}))}:{})}));
     return { ...view,...(githubWatch&&{githubWatch:{enabled:githubWatch.enabled,owner:githubWatch.owner,goal:githubWatch.goal,criterion:githubWatch.criterion,latest:githubWatch.latest,reason:githubWatch.reason}}),...(leadCheckpoint&&{leadResume:{auto:leadCheckpoint.auto,...(leadCheckpoint.auto&&{tasks:leadCheckpoint.parts.map((part,i)=>({
       path:part.path,check:part.check,after:part.after.map(j=>leadCheckpoint.parts[j].path),
       name:leadCheckpoint.slots[i]?.name||graphNames?.[i],verified:!!leadCheckpoint.slots[i]}))}),goal:leadCheckpoint.goal,verified:leadCheckpoint.slots.filter(Boolean).length,total:leadCheckpoint.parts.length}}),messages, hasRun: Boolean(run), plan: draft ? { base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions } : undefined };

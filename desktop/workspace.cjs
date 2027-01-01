@@ -3,6 +3,7 @@ const { readFileSync, readdirSync, existsSync, lstatSync, writeFileSync } = requ
 const { createHash,randomUUID } = require('node:crypto');
 const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 const historyPacket=require('./context-history.cjs');
+const handoffs=require('./handoff.cjs');
 const { validateCommand } = require('./commands.cjs');
 const recipientFor=(id,profile)=>({id,name:profile.name||'Selected account',generation:createHash('sha256').update(JSON.stringify({provider:profile.provider||'codex',account:profile.account,home:profile.home,credentials:profile.credentials,launcher:profile.launcher})).digest('hex')});
 
@@ -1074,6 +1075,9 @@ module.exports = function workspace(services) {
         const contextKey=auto?'goal:'+auto.scope+':'+auto.intent+':'+(row.threadEpoch||''):partner?'split:'+input.requestId:input.mode==='ask'?chatKey(row):'execution:'+createHash('sha256').update(JSON.stringify(row.executionGrant||'none')).digest('hex');
         user.commandDigest=commandDigest;
         user.recipientId=recipient?.id;user.recipientGeneration=recipient?.generation;user.contextKey=contextKey;
+        if(auto&&recipient&&row.project&&!row.standalone){
+          user.handoffOrigin=handoffs.discussionKey(row);user.handoffIntent=auto.intent;
+        }
         if (row.title === 'New task') row.title = input.text.trim().slice(0, 100);
         pending = conversations.message(row, 'assistant', input.mode !== 'ask' ? 'Preparing a scoped plan…' : 'Thinking…');
         if(input.mode==='ask')pending.delivery={question:user.id,connection:'unconfirmed',partial:false};
@@ -1087,7 +1091,7 @@ module.exports = function workspace(services) {
           if(recipient&&(!profiles()[input.profile]||recipientFor(input.profile,profiles()[input.profile]).generation!==recipient.generation))
             throw Error('Account changed before dispatch.');
           if(partner&&profiles()[input.partner||input.profile]!==partner)throw Error('Second account changed before dispatch.');
-          return operation(request,options);
+          return operation({...request,...(auto?.handoff&&{handoff:auto.handoff})},options);
         },request.contract?.failure?input.requestId+'-repair':input.requestId);
         if (input.mode === 'ask') {
           const packet=historyPacket(row,recipient,contextKey,user.id);const manifest=auto?.manifest||row.contextGrant;
@@ -1187,6 +1191,8 @@ module.exports = function workspace(services) {
           pending.text=row.draft.appContract?.kind==='interaction'?'Primary action changed visible content at both widths. Check feature details in Open app.':row.draft.appContract?(row.draft.appContract.corrected?'Corrected '+row.draft.appContract.corrected+'. ':'')+'Interactions passed at 390 and 1100 px. Verifying the integrated app.':'Prepared '+row.draft.plan.tasks.length+(row.draft.plan.tasks.length===1?' task':' tasks')+' for local verification.';
         }
         pending.status = 'complete';
+        if(auto?.handoff)pending.handoff={recipient:recipient.name,turns:auto.handoff.items.length,bytes:auto.handoff.bytes,
+          revision:auto.handoff.binding.slice(0,12),messages:auto.handoff.items.map(item=>item.id),sources:auto.handoffSources};
         row.turn.status='complete';row.turn.stage='Response complete';
       } catch (error) {
         if(error.contextInvalid){delete row.leadCheckpoint;row.contextGrant=undefined;row.executionGrant=undefined;row.contextRequired=true;row.contextRevision=(row.contextRevision||0)+1;services.retireContext?.(row.id);}

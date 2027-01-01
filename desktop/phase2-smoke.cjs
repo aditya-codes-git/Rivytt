@@ -215,6 +215,88 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     report.passed=true;
     writeFileSync(smokeFile,JSON.stringify(report));app.exit();return;
    }
+   if(s.kind==='handoff'){
+    const {readFileSync,readdirSync,unlinkSync}=require('node:fs'),{join}=require('node:path');
+    const log=join(require('node:path').dirname(smokeFile),'calls.jsonl');
+    const calls=()=>readFileSync(log,'utf8').trim().split('\n').map(line=>JSON.parse(line));
+    const choose=async provider=>{
+      await click('#account:enabled');
+      await click('button[aria-label="Select '+provider+'"]:enabled');
+      await click('#account[aria-expanded="true"]');
+      await wait('!document.querySelector("#account-picker-panel")');
+    };
+    const send=async text=>{await compose(text);await click('.send-button:enabled');};
+    await ev('window.rivyttDesktop.workspace('+JSON.stringify({action:'permissions-set',version:1,id:s.id,mode:'full'})+')');
+    const [source,target]=s.providers;
+    report.step='Discuss requirements';
+    await choose(source);
+    for(const prompt of ['Discuss an offline recipe organizer with ingredient search and favorites.',
+      'Keep version one simple. Save recipes across reload, use neutral colors, and do not create files yet.']){
+      await send(prompt);
+      await wait('document.querySelector("#composer").value===""&&document.querySelector(".conversation-panel").getAttribute("aria-busy")==="false"');
+    }
+    assert.deepEqual(readdirSync(row().project),[]);
+    assert.equal(calls().length,2);
+    report.step='Cancel provider disclosure';
+    await choose(target);
+    await send('Build it.');
+    await click('[aria-label="Permission"] summary');
+    await wait('document.querySelector("[aria-label=Permission]")?.innerText.includes("ingredient search and favorites")');
+    await click('[aria-label="Permission"] button:last-child');
+    await wait('!document.querySelector("[aria-label=Permission]")&&document.querySelector(".conversation-panel").getAttribute("aria-busy")==="false"');
+    assert.equal(calls().length,2);
+    assert.deepEqual(readdirSync(row().project),[]);
+    report.step='Reject stale folder consent';
+    await send('Build it.');
+    await wait('document.querySelector("[aria-label=Permission]")');
+    const changed=join(row().project,'changed.txt');
+    writeFileSync(changed,'Synthetic edit while consent is open');
+    try{
+      await click('[aria-label="Permission"] .primary');
+      await wait('document.body.innerText.includes("The project changed after handoff approval.")');
+      assert.equal(calls().length,2);
+    }finally{unlinkSync(changed);}
+    report.step='Build recipe app';
+    await send('Build it.');
+    await click('[aria-label="Permission"] .primary');
+    const first=await previewFrame();
+    assert.equal(await first.executeJavaScript('document.querySelector("h1").textContent'),'Recipes');
+    assert.equal(await first.executeJavaScript('(()=>{document.querySelector("#recipe").value="Lemon pasta";document.querySelector("form button").click();return document.querySelector("#recipes").innerText.includes("Lemon pasta")})()'),true);
+    assert.equal(row().delivery.state,'complete');
+    assert.equal(calls().length,3);
+    if(source===target){
+      assert.equal(conversations.rows.length,1);
+      assert.equal(row().messages.filter(message=>message.role==='user').length,3);
+      assert.equal(report.dialogs,0);
+      report.handoff={source,target,calls:3,deniedCalls:0};report.passed=true;
+      writeFileSync(smokeFile,JSON.stringify(report));app.exit();return;
+    }
+    report.step='Switch back and edit the same folder';
+    const firstDelivery=row().delivery.id,firstUrl=first.url;
+    await choose(source);
+    await send('Rename the Recipes heading to My Recipes. Keep existing recipes.');
+    await click('[aria-label="Permission"] .primary');
+    await wait('document.querySelector(".chat-delivery")?.dataset.deliveryId!=='+JSON.stringify(firstDelivery)+
+      ' && document.querySelector(".chat-delivery")?.dataset.deliveryState==="complete"');
+    assert.match(readFileSync(join(row().project,'index.html'),'utf8'),/<h1>My Recipes<\/h1>/);
+    await wait('document.querySelector(".chat-app-preview")?.src && document.querySelector(".chat-app-preview").src!=='+JSON.stringify(firstUrl));
+    const updated=await previewFrame();
+    assert.equal(await updated.executeJavaScript('document.querySelector("h1").textContent'),'My Recipes');
+    assert.equal(await updated.executeJavaScript('document.querySelector("#recipes").innerText.includes("Lemon pasta")'),true);
+    assert.equal(conversations.rows.length,1);
+    assert.equal(row().completedRuns.length,1);
+    assert.equal(row().messages.filter(message=>message.role==='user').length,4);
+    assert.deepEqual(calls().map(call=>call.provider),[source,source,target,source].map(label=>label==='Codex'?'codex':'antigravity'));
+    report.step='Read handoff receipt';
+    await click('button[aria-label="Details"]');
+    await click('button[aria-label="Latest handoff"]');
+    await wait('document.querySelector("section[aria-label=\\"Latest handoff\\"]")?.innerText.includes("earlier user messages")');
+    await click('section[aria-label="Latest handoff"] summary');
+    await wait('document.querySelector("section[aria-label=\\"Latest handoff\\"]")?.innerText.includes("use neutral colors")');
+    assert.equal(report.dialogs,0);
+    report.handoff={source,target,calls:4,deniedCalls:0};report.passed=true;
+    writeFileSync(smokeFile,JSON.stringify(report));app.exit();return;
+   }
    if(s.kind==='followup'){
     const {readFileSync}=require('node:fs'),{join}=require('node:path');
     const original=readFileSync(join(row().project,'index.html'),'utf8');

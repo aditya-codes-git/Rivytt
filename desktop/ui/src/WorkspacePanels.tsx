@@ -12,6 +12,7 @@ export function TaskSummary({conversation,run,repo,profile,status,...actions}:Su
  const files=plannedFiles(conversation),checks=latestChecks(run),sources=[...new Set(conversation?.context&&profile&&conversation.context.recipient.id===profile.id?conversation.context.ranges.map(range=>range.path):[])];
  if(!conversation)return <section className="task-summary"><h2>Your workspace</h2><p>Open a project to see task details.</p></section>;
  const tasks=conversation.leadResume?.tasks;
+ const handoff=conversation.messages.findLast(message=>message.handoff)?.handoff;
  if(tasks&&!run)return <section className="task-summary">
   <h2>{conversation.title}</h2>
   <span className="summary-status" role="status">{conversation.leadResume?.verified}/{tasks.length} tasks verified</span>
@@ -28,6 +29,15 @@ export function TaskSummary({conversation,run,repo,profile,status,...actions}:Su
  </section>;
  return <section className="task-summary">
   <h2>{conversation.title}</h2><span className={'summary-status '+(run?.git?.published?'verified':'')} role="status">{status}</span>
+  {handoff&&<section aria-label="Latest handoff">
+    <h3>Latest handoff</h3>
+    <p>{handoff.recipient} received {handoff.turns} earlier user {handoff.turns===1?'message':'messages'} ({handoff.bytes} bytes).</p>
+    <p className="summary-caption">Project snapshot {handoff.revision}</p>
+    <details><summary>Shared requirements</summary>
+      <ul>{handoff.messages?.map(id=>{const message=conversation.messages.find(item=>item.id===id);return message&&<li key={id}>{message.text}</li>;})}</ul>
+      {handoff.sources?.length?<p>Project sources shared · {handoff.sources.join(', ')}</p>:null}
+    </details>
+  </section>}
   <dl className="summary-metadata"><div><dt>Provider</dt><dd>{profile?<><img src={'./providers/'+(profile.provider==='antigravity'?'google':'openai')+'.svg'} alt=""/>{profile.provider==='antigravity'?'Antigravity':'Codex'}</>:'Choose an account'}</dd></div><div><dt>Account</dt><dd>{profile?.name||'Not selected'}</dd></div><div><dt>Workspace</dt><dd>{run?(conversation.folderMode?'Private folder snapshot':'Private Git worktree'):'Not started'}</dd></div>{repo?.branch&&<div><dt>Branch</dt><dd title={repo.branch}>{repo.branch}</dd></div>}{conversation.turn&&conversation.turn.accountName!==profile?.name&&<div><dt>Last response</dt><dd>{conversation.turn.accountName}</dd></div>}</dl>
   <section><div className="panel-section-heading"><h3>Files</h3><button type="button" onClick={actions.onFiles}>View all</button></div>
    {files.length?<><p className="summary-caption">{run?.git?.published?'Published private result':'Planned changes'}</p>{files.slice(0,5).map(file=><button className="summary-file" key={file.path} type="button" onClick={actions.onChanges}><Glyph kind="file"/><span title={file.path}>{file.path}</span><small>{file.kind}</small></button>)}</>:sources.length?sources.slice(0,5).map(path=><button className="summary-file" key={path} type="button" onClick={actions.onContext}><Glyph kind="file"/><span title={path}>{path}</span><small>Approved</small></button>):<p className="summary-caption">No files shared.</p>}

@@ -1,6 +1,7 @@
 const {createHash}=require('node:crypto');
 const {readFileSync}=require('node:fs');
 const {join}=require('node:path');
+const handoffs=require('./handoff.cjs');
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const policyVersion=1;
 const buildRequest=/^(?:please )?(?:build|create|develop|make|implement|scaffold)\b/;
@@ -69,7 +70,10 @@ function resolveGoal(row,input,profiles,recipientFor){
   const expenses=/\bexpenses?\b/i.test(input.text)&&/\b(minimum|filter|at least)\b/i.test(input.text);
   const classifyText=expenses?input.text.replace(/\b(?:don't|don’t|do not) change my original files[.!]?\s*$/i,''):input.text;
   const incident=expenses&&/^when i\b[^?]*[.!] (?:please )?(?:fix|repair|correct) (?:it|this|the)\b/i.test(classifyText);
-  const result=classify(incident?'Repair '+classifyText:classifyText);
+  const classified=classify(incident?'Repair '+classifyText:classifyText);
+  const handoffBuild=input.deliver&&row.project&&handoffs.reference.test(input.text.trim())&&
+    (classified.intent==='change'||classified.reason==='What should change, and how should the result behave?');
+  const result=handoffBuild?{intent:'change',criterion:'Build the agreed requirements in the current folder and verify the result.'}:classified;
   const block=reason=>({...result,reason});
   if(result.reason)return result;
   if(row.importedScheduler)return block('Open a local project to work on its files.');
@@ -172,21 +176,25 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
       epochs.set(project,(epochs.get(project)||0)+1);
       return call('goal-revoke');
     }
-    if(!input.text.trim()||!(await import('../src/security.ts')).safeText(input.text))throw Error('Enter a request without credentials.');
+    const {safeText}=await import('../src/security.ts');
+    if(!input.text.trim()||!safeText(input.text))throw Error('Enter a request without credentials.');
     const epoch=epochs.get(project),goal=resolve(row,input);
     const {recipient,scope:base,...brief}=goal;
+    const handoff=recipient&&input.deliver&&handoffs.prepareHandoff(currentRow,recipient,goal.intent,input.text,safeText);
+    if(!brief.reason&&(handoff?.reason||goal.intent==='change'&&handoffs.reference.test(input.text.trim())&&!handoff))
+      brief.reason=handoff?.reason||'No eligible discussion is available for this build. Describe the app requirements in this chat.';
     if(goal.continuing)row={...currentRow,run:undefined,draft:undefined,executionGrant:undefined,leadCheckpoint:undefined,
       selection:{readPaths:[],writePaths:[],newPaths:[],checks:[],allowDelete:false}};
     let scope=base;
     const requirement=intentText(input.text);
     const contract=brief.intent==='change'&&input.deliver&&goal.mode==='build'&&require('./app-contract.cjs').select(input.text);
     const freshApp=buildRequest.test(requirement)&&/\bfrom scratch\b/.test(requirement);
-    const expenseGoal=!contract&&!(freshApp&&/\b(category|categories|date range)\b/.test(requirement))&&!brief.reason&&brief.intent==='change'&&/\bexpenses?\b/i.test(input.text)&&/\b(minimum|filter|at least)\b/i.test(input.text);
+    const expenseGoal=!handoff&&!contract&&!(freshApp&&/\b(category|categories|date range)\b/.test(requirement))&&!brief.reason&&brief.intent==='change'&&/\bexpenses?\b/i.test(input.text)&&/\b(minimum|filter|at least)\b/i.test(input.text);
     if(expenseGoal){
       brief.criterion='Check expense rows, inclusive minimum, visible label and totals on mobile and desktop.';
       brief.checks=['Offline Node API','Browser boundary cases'];
     }
-    if(!contract&&!freshApp&&!expenseGoal&&!brief.reason&&brief.intent==='change'&&isRepair(input.text)){
+    if(!handoff&&!contract&&!freshApp&&!expenseGoal&&!brief.reason&&brief.intent==='change'&&isRepair(input.text)){
       try{goal.flow=require('./browser-flow.cjs').compile(input.text);}
       catch(error){return {...brief,reason:error.message};}
       if(goal.flow){
@@ -203,6 +211,8 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
     const id=input.requestId,digest=hash([input.text,input.pin,...(input.lead?['lead',input.lead]:[]),...(input.deliver?['delivery-v1',input.policy,input.model,input.effort,input.permissionMode]:[])]);
     const check=()=>{
       if(goal.graph?.route.owners.some((key,i)=>!profiles()[key]||goal.graph.identities[i]!==recipientFor(key,profiles()[key]).generation||goal.graph.capabilities[i]!==hash([profiles()[key].capabilities,profiles()[key].available])))throw Error('Worker changed. Review the assignments again.');
+      if(goal.handoff&&handoffs.prepareHandoff(currentRow,recipient,goal.intent,input.text,safeText)?.digest!==handoff.digest)
+        throw Error('The discussion changed. Review the handoff again.');
       if(epochs.get(project)!==epoch||resolve(currentRow,input).scope!==base)throw Error('Goal scope changed. Review again.');
     };
     try{
@@ -253,7 +263,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           }
         }
       }
-      if(info&&!brief.reason&&!expenseGoal&&(row.leadCheckpoint?.auto||input.deliver&&info.checks?.length>=2||info.checks?.some((await import('./auto-graph.mjs')).integrationCheck))){
+      if(info&&!brief.reason&&!expenseGoal&&!handoff&&(row.leadCheckpoint?.auto||input.deliver&&info.checks?.length>=2||info.checks?.some((await import('./auto-graph.mjs')).integrationCheck))){
         const mapped=await operation({action:'auto-graph',repository,goal:input.text.trim(),recipient,excluded,allowUnitSuite:!!input.deliver});
         if(mapped){
           const {capacityAccounts}=await import('./auto-graph.mjs');
@@ -328,7 +338,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
             goal.appContract=undefined;
             brief.checks=[template==='vite'?'Build and task persistence':'HTTP response and health endpoint'];
             scope=goal.scope=hash([base,template]);
-          }else if(!contract&&!/\b(web|browser|html|website|landing page|portfolio|app|page|game)\b/i.test(input.text)||
+          }else if(!contract&&!handoff?.buildsPrior&&!/\b(web|browser|html|website|landing page|portfolio|app|page|game)\b/i.test(input.text)||
              /\b(database|backend|server|api|react|vite|next\.?js|python|postgres|payment|native|ios|android|mobile app|full[- ]?stack|auth\w*)\b/i.test(stack))
             brief.reason='This starter needs a standalone HTML, CSS and JavaScript app. Describe the app without a backend or framework.';
         }else if(info.discussionOnly||info.dirty&&!isRepair(input.text)||!info.checks?.length){
@@ -402,10 +412,19 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
       if(input.model&&!usesDefault&&goal.graph&&!goal.graph.plan)brief.reason='Choose a model through the project composer.';
       let decision='blocked';
       if(!brief.reason){
+        if(handoff){
+          const workspace=info||await operation({action:'repository',repository});
+          if(!workspace.base||workspace.dirty)return {reason:'Use a verified clean project to hand off this discussion.'};
+          const commit=savedFolderRun(currentRow)&&currentRow.delivery.commit;
+          const checkpoint=/^[a-f0-9]{40,64}$/.test(commit||'')?commit:undefined;
+          goal.handoff={binding:handoffs.binding(workspace),items:handoff.items,bytes:handoff.bytes,...(checkpoint&&{checkpoint})};
+          goal.handoffSources=[...new Set(brief.paths)];
+          scope=goal.scope=hash([scope,'handoff-v1',handoff.digest,goal.handoff.binding,checkpoint]);
+        }
         check();
         const trusted=input.deliver&&input.policy==='trusted'&&!goal.graph&&!goal.expenses&&!goal.proposed?.prepare;
         const cross=goal.graph?.route.owners.some((key,i)=>key!==goal.profile&&!goal.graph.lead.checkpoint.slots[i]);
-        const canRemember=input.policy!=='ask'&&(goal.mode==='ask'||trusted||!!goal.graph?.plan);
+        const canRemember=input.policy!=='ask'&&(goal.mode==='ask'||trusted||!!goal.graph?.plan||!!goal.handoff);
         if(trusted)scope=hash([scope,'trusted',goal.mode]);
         const rule=canRemember&&await call('goal-rule',{scope});
         goal.deliver=input.deliver===true&&brief.intent==='change';
@@ -421,7 +440,10 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           !(goal.mode==='ask'?row.contextGrant:row.executionGrant);
         const scoped=input.deliver&&!goal.ranges&&!goal.graph&&!goal.proposed&&
           (goal.mode==='ask'?!!row.contextGrant:!!row.executionGrant);
-        decision=input.policy!=='ask'&&(promptOnly||scoped||goal.agent&&row.executionGrant&&hash(row.executionGrant)===hash(goal.proposed?.grant))?'once':goal.expenses?(await prompt('Allow change with '+goal.account+'?',details)?'once':'cancel'):
+        decision=goal.handoff?rule?'reuse':await askInChat(row,'Share earlier requirements with '+goal.account+'?',
+          [details,...(goal.handoff.checkpoint?['Last verified save: '+goal.handoff.checkpoint]:[]),
+            'Earlier user messages to share:',...handoff.items.map(item=>item.text)].join('\n\n'),canRemember,'Continue in this folder with the selected account.'):
+          input.policy!=='ask'&&(promptOnly||scoped||goal.agent&&row.executionGrant&&hash(row.executionGrant)===hash(goal.proposed?.grant))?'once':goal.expenses?(await prompt('Allow change with '+goal.account+'?',details)?'once':'cancel'):
           goal.graph?.plan&&rule?'reuse':
           goal.graph?.plan&&askInChat&&(cross||!automatic)?
             await askInChat(row,cross?'Share this task with the team?':'Allow private edits and review?',
@@ -433,6 +455,11 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
         if(!canRemember&&decision==='remember')decision='once';
         if(!['once','remember','reuse'].includes(decision))return {reason:'Canceled. Nothing sent.'};
         check();
+        if(goal.handoff){
+          if(handoffs.binding(await operation({action:'repository',repository}))!==goal.handoff.binding)
+            return {reason:'The project changed after handoff approval. Review again.'};
+          check();
+        }
       }
       const summary={...(input.permissionMode&&{permissionMode:input.permissionMode}),...(goal.deliver&&{delivery:'private-checks-v1'}),intent:brief.intent,reason:brief.reason,account:brief.account,criterion:brief.criterion,
         constraint:brief.constraint,checks:brief.checks,paths:brief.paths,requestId:id,objective:input.text.trim().slice(0,180),

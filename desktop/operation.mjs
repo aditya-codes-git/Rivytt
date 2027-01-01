@@ -23,6 +23,7 @@ import { readEvidence } from '../src/git/quality.ts';
 import { createArchive, readArchive, restoreArchive } from '../src/ops/archive.ts';
 import { chatgptEnvironment } from '../src/codex-auth.ts';
 import { inspectProject, guidedScope, suggestContext,discoverRepair,executionContextGrant,validateExecutionContext } from './project.mjs';
+import handoffs from './handoff.cjs';
 import {browseContext,indexedSuggestions,previewRange,approveContext,validateContext,citationSource} from './context.mjs';
 import { projectRepository, snapshotFolder, validateFolderSnapshot, applyFolder } from './folder.mjs';
 import { sourceControl } from './source-control.mjs';
@@ -35,6 +36,17 @@ const timingStages=new Set(['auth-start','auth-ready','provider-start','provider
 import {webSeeds,webBundle} from './node-web.mjs';
 import {templates,templateScope,generateTemplate,buildTemplate} from './templates.mjs';
 let interaction;
+function validatedHandoff(message){
+  const packet=message.handoff;
+  if(!packet)return;
+  if(!message.repository||!Array.isArray(packet.items)||packet.items.length<1||packet.items.length>8||
+    packet.items.some(item=>typeof item.id!=='string'||typeof item.text!=='string'||!safeText(item.text))||
+    Buffer.byteLength(JSON.stringify(packet.items))>4160||
+    packet.checkpoint!==undefined&&!/^[a-f0-9]{40,64}$/.test(packet.checkpoint))throw Error('Invalid earlier requirements.');
+  if(handoffs.binding(inspectProject(message.repository))!==packet.binding)throw Error('The project changed after handoff approval. Review again.');
+  return {instruction:handoffs.instruction,priorUserMessages:packet.items.map(item=>item.text),
+    ...(packet.checkpoint&&{lastVerifiedSave:packet.checkpoint})};
+}
 function interact(bundle){
   return new Promise(resolve=>{
     const id=randomUUID();
@@ -127,7 +139,9 @@ process.on('message', async message => {
       const paths = [...new Set([...(message.selection?.readPaths ?? []), ...(message.selection?.writePaths ?? [])])];
       if(paths.length&&!message.contextManifest)throw new Error('Review discussion context and approve it for the selected account');
       const approved=message.contextManifest?validateContext(message.repository,message.contextManifest,message.recipient):{sources:[],note:''};
-      const context={ project: message.name, messages: message.messages,historyBudget:message.historyBudget,historyPolicyKey:message.contextGeneration||'legacy',brief: message.brief, sources:approved.sources,note:approved.note,execution: message.execution,citationFormat:'Reference supplied source IDs with Markdown links such as [S1](rivytt-source:S1). Never invent source IDs or paths.' };
+      const projectHandoff=validatedHandoff(message);
+      const context={ project: message.name, messages: message.messages,historyBudget:message.historyBudget,historyPolicyKey:message.contextGeneration||'legacy',brief: message.brief, sources:approved.sources,note:approved.note,execution: message.execution,citationFormat:'Reference supplied source IDs with Markdown links such as [S1](rivytt-source:S1). Never invent source IDs or paths.',
+        ...(projectHandoff&&{projectHandoff}) };
       if(!safeText(JSON.stringify(context)))throw new Error('Discussion context contains credential-like data. Review the selection.');
       if(timingEnabled)emit({timing:'context-ready'});
       if(message.profile.provider==='antigravity'){
@@ -284,6 +298,7 @@ process.on('message', async message => {
       result={file,directory,localBase,localSelection,base:draft.base,plan:draft.plan,intents:draft.intents,questions:[],request:goal,
         ...(info.kind==='folder'&&{folderDirectory:directory})};
     } else if (message.action === 'draft') {
+      const projectHandoff=validatedHandoff(message);
       if(!message.proposal&&!message.bootstrap&&message.selection)validateExecutionContext(message.repository,message.selection,message.executionGrant,message.recipient);
       if(message.selection?.checks?.some(path=>runtimeFor(path))&&!message.agentTask)
         throw Error('Choose Auto and describe a fix to verify Python or Go changes privately.');
@@ -308,6 +323,7 @@ process.on('message', async message => {
       } };
       const scope = parseScope(approvedScope, repo);
       const context={ ...planningContext(repo, message.goal, scope), conversation: message.history ?? [],
+        ...(projectHandoff&&{projectHandoff}),
         ...(message.bootstrap&&!t && { starterInstructions }) };
       if(message.browserEdit){
         context.instruction='Update the existing offline app in a single task. Edit only the necessary approved files. Keep the app offline and preserve existing behavior outside the request. Use the supplied browser check. Do not claim it exercises the new feature.';
@@ -333,7 +349,7 @@ process.on('message', async message => {
         if(review)return (await generateGoogle({...input,instruction:reviewInstruction+' '+finalReplyInstruction},reviewSchema,worker.account,
           {launcher:worker.launcher,model,effort,signal})).value;
         if(message.bootstrap&&!t&&!extra.length){
-          const result=await generateGoogle({request:input.request,...(message.contract&&{requirements:appContract.instructions(message.contract.kind),revision:input.revision,failedCheck:input.failedCheck}),
+          const result=await generateGoogle({request:input.request,...(input.projectHandoff&&{projectHandoff:input.projectHandoff}),...(message.contract&&{requirements:appContract.instructions(message.contract.kind),revision:input.revision,failedCheck:input.failedCheck}),
             instruction:'html is index.html, css is styles.css, js is app.js and readme is README.md. Use plain HTML, classic JS, localStorage, native controls. No URLs, dependencies, inline handlers or network. Link styles.css and defer app.js. Include lang, viewport and title. Use textContent for user data. Use short, clear functions without comments or indentation. Target 4500 bytes JS and 1500 bytes CSS. Minimize repetition. Include a form element, mobile layout and validation. Include short usage and test instructions in README. '+finalReplyInstruction},
             browserSchema,worker.account,{launcher:worker.launcher,model:message.model,effort:message.effort,signal,browserStarter:true,timeoutMs:195000});
           return browserProposal(result.value);
