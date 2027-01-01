@@ -10,7 +10,7 @@ const chatHosts=new Map();
 const ownedChatHelpers=new Set();
 let operationQuarantined=false;
 const acquire=require('./admission.cjs')();
-const passiveOperations=new Set(['regression-scope','repository-report','repository-report-scope','repository','chat-capabilities','context-index','context-suggest','context-preview','context-current','context-citation','context-approve','context-execution-approve']);
+const passiveOperations=new Set(['regression-scope','repository-report','repository-report-scope','repository','chat-capabilities','context-index','context-suggest','context-preview','context-current','context-citation','context-approve','context-execution-approve','browser-edit-discovery']);
 const catalogs=new Map();
 const catalogLifetime=5*60*1000;
 function operation(message,options={}) {
@@ -36,7 +36,7 @@ async function dispatch(message,options={}) {
   const release=await acquire(message.repository||message.sessionId||'desktop',passiveOperations.has(message.action)||sourceStatus,options.signal);
   const started=performance.now(),stages=[];
   const index=['context-index','context-suggest'].includes(message.action);
-  if(index)message={action:message.action,recipient:message.recipient&&{id:message.recipient.id,generation:message.recipient.generation},repository:message.repository,excluded:message.excluded,inventory:message.inventory,query:message.query,traceId:randomUUID()};
+  if(index)message={action:message.action,recipient:message.recipient&&{id:message.recipient.id,generation:message.recipient.generation},repository:message.repository,excluded:message.excluded,inventory:message.inventory,query:message.query,previous:message.action==='context-suggest'?message.previous:undefined,traceId:randomUUID()};
   const chat=message.action==='chat'&&Boolean(message.sessionId&&message.profile);
   const persistent=index||chat;
   const hostKey=index?'local-index':chat?createHash('sha256').update(JSON.stringify({session:message.sessionId,profile:message.profile})).digest('hex'):undefined;

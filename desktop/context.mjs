@@ -165,7 +165,18 @@ function rangeFrom(index,selection,id,loaded){
 export function previewRange(project,selection,excluded=[]){const index=contextIndex(project,excluded);if(!index.files.some(entry=>entry.path===selection?.path))throw Error('Source is excluded or uses different spelling');const file=readText(index.root,selection.path);if(selection.wholeFile&&file.bytes>8192)throw Error('Whole-file discussion is limited to 8 KiB per file');const startLine=selection.wholeFile?1:selection.startLine??1,endLine=selection.wholeFile?file.text.split('\n').length:selection.endLine??Math.min(file.text.split('\n').length,startLine+39);return {...rangeFrom(index,{...selection,startLine,endLine},'preview',file),policyHash:index.policyHash};}
 export function workingSourceHash(project,path){return readText(realpathSync(resolve(project)),path).fileHash;}
 
-export async function indexedSuggestions(project,query,excluded=[],recipient,signal=new AbortController().signal){
+export async function indexedSuggestions(project,query,excluded=[],recipient,signal=new AbortController().signal,previous){
+  if(previous&&previous.recipient?.id===recipient?.id&&previous.recipient?.generation===recipient?.generation&&
+    JSON.stringify(previous.excluded)===JSON.stringify(excluded)){
+    signal.throwIfAborted();
+    try{
+      const {sources}=validateContext(project,previous,recipient);
+      if(sources.length)return {ranges:sources};
+    }catch{
+      // Use current, filtered source for a changed file or branch. Old ranges are never resent.
+      query=String(query)+' '+previous.ranges.slice(0,3).map(range=>range.path).join(' ');
+    }
+  }
   const started=performance.now(),versions=new Map(),index=await browseContext(project,excluded,signal,versions);
   const branch=branchFingerprint(index.root);
   const scope=digest(JSON.stringify([index.root,branch,index.policyHash,recipient?.id,recipient?.generation||randomUUID()]));

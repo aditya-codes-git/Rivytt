@@ -41,6 +41,29 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
      await ev(`localStorage.setItem('rivytt-auto:'+ ${JSON.stringify(s.id)},'off');localStorage.setItem('rivytt-mode:'+ ${JSON.stringify(s.id)},'ask');true`);
    }
    await click('.project-group nav button:enabled');
+   if(s.kind==='followup'){
+    const {readFileSync}=require('node:fs'),{join}=require('node:path');
+    const original=readFileSync(join(row().project,'index.html'),'utf8');
+    const command=data=>ev('window.rivyttDesktop.workspace('+JSON.stringify({version:1,id:s.id,...data})+')');
+    await command({action:'permissions-set',mode:'full'});
+    await wait('document.querySelector("#account")?.innerText.includes("Gemini Hydrogen") && document.querySelector("#account")?.innerText.includes("Medium")');
+    const submit=async text=>{await compose(text);await click('.send-button:enabled');};
+    for(const [i,text] of ['Check what this folder has and explain how it works.','How does it keep them after closing?'].entries()){
+      await submit(text);
+      await wait('document.querySelectorAll(".message.assistant").length==='+String(i+1)+' && document.querySelector(".message.assistant:last-of-type")?.innerText.includes("keeps tasks")');
+    }
+    await submit('the current todolist is in light mode make a button at the top right which can make it switch between dark and light mode and keep the dark mode colors to be black grey and around that only dont introduce dark blue and all those sorts of colors please');
+    await wait('document.querySelector(".chat-delivery")?.innerText.includes("View changes")');
+    assert.equal(row().delivery.state,'complete');
+    assert.equal(row().delivery.starter,false);
+    assert.equal(row().messages.filter(message=>message.role==='user').length,3);
+    assert.equal(readFileSync(join(row().project,'index.html'),'utf8'),original);
+    assert.ok(row().draft.plan.tasks[0].edits.some(edit=>edit.after.includes('id="theme-toggle"')));
+    assert.equal(report.dialogs,0);
+    assert.equal(readFileSync(join(require('node:path').dirname(smokeFile),'google-count.txt'),'utf8'),'3');
+    report.passed=true;
+    writeFileSync(smokeFile,JSON.stringify(report));app.exit();return;
+   }
 
    async function send(goal,kind){
     const start=Date.now(),revision=row().revision;

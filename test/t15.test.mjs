@@ -9,8 +9,9 @@ import workspace from '../desktop/workspace.cjs';
 import Conversations from '../desktop/conversations.cjs';
 import {modelStore,verify} from '../desktop/voice-model.cjs';
 import {writeFileSync} from 'node:fs';
-import {suggestRanges,approveContext,validateContext} from '../desktop/context.mjs';
-import {discoverAgent,inspectProject,suggestContext,executionContextGrant,validateExecutionContext} from '../desktop/project.mjs';
+import {suggestRanges,indexedSuggestions,approveContext,validateContext} from '../desktop/context.mjs';
+import {discoverAgent,discoverBrowserEdit,inspectProject,suggestContext,executionContextGrant,validateExecutionContext} from '../desktop/project.mjs';
+import {starterCheck,starterSeeds} from '../desktop/bootstrap.mjs';
 import {todoGoal} from './phase2-fixture.mjs';
 
 test('intent boundaries across independent requests',()=>{
@@ -44,7 +45,10 @@ function setup(t,keys=['codex','antigravity']){
      }
      if(input.action==='prepare-wheel'){state.prepared=true;return true;}
      if(input.action==='repository')return inspectProject(project);
-     if(input.action==='context-suggest')return suggestRanges(project,input.query,input.excluded);
+     if(input.action==='context-suggest')return input.previous?
+       indexedSuggestions(project,input.query,input.excluded,input.recipient,undefined,input.previous):
+       suggestRanges(project,input.query,input.excluded);
+     if(input.action==='browser-edit-discovery')return discoverBrowserEdit(project,input.recipient,input.excluded);
      if(input.action==='context-approve')return approveContext(project,input.input,input.recipient,input.revision);
      if(input.action==='context-suggestion')return suggestContext(project,input.goal,input.excluded);
      if(input.action==='context-execution-approve')return executionContextGrant(project,input.selection,input.recipient);
@@ -284,4 +288,46 @@ test('Full access sends bounded folder context to the selected account without a
  assert.equal(model,'gemini-4-hydrogen');
  assert.equal(effort,'medium');
  assert.deepEqual(validateContext(f.project,contextManifest,recipient).sources.map(source=>source.path),['README.md']);
+});
+
+test('a folder discussion keeps its source scope, then routes the requested browser edit to a private draft',async t=>{
+ const f=setup(t);
+ const edit='the current todolist is in light mode make a button at the top right which can make it switch between dark and light mode and keep the dark mode colors to be black grey and around that only dont introduce dark blue and all those sorts of colors please';
+ for(const [path,text] of Object.entries({'README.md':'# Offline to-do list with localStorage','index.html':'<script src="app.js"></script>',
+   'app.js':'const items = [];','styles.css':'body { color: black; }','.env':'LOCAL_ONLY=1'}))
+   writeFileSync(resolve(f.project,path),text);
+ mkdirSync(resolve(f.project,'checks'));
+ writeFileSync(resolve(f.project,starterCheck),starterSeeds[starterCheck]);
+ await f.cmd('permissions-set',{mode:'full'});
+ const send=text=>f.cmd('goal-submit',{text,requestId:randomUUID(),lead:'antigravity',deliver:true});
+ await send('Check what this folder has and explain how it works.');
+ await send('How does it persist them?');
+ assert.equal(f.calls[1].action,'chat');
+ assert.equal(f.calls[1].contextGeneration,f.calls[0].contextGeneration);
+ assert.equal(f.calls[1].messages.length,3);
+ assert.equal(f.calls[1].contextManifest.ranges.length,3);
+ await send(edit);
+ assert.equal(f.calls[2].action,'draft');
+ assert.equal(f.calls[2].goal,edit);
+ assert.equal(f.calls[2].browserEdit,true);
+ assert.deepEqual(f.calls[2].selection.writePaths,['index.html','styles.css','app.js']);
+ assert.deepEqual(f.calls[2].selection.checks,[starterCheck]);
+ assert.equal(goals.classify('Add dark mode but do not edit any files.').intent,'ask');
+ assert.equal(goals.classify('Add dark mode but do not use cloud providers.').intent,'blocked');
+ assert.ok(discoverBrowserEdit(f.project,f.calls[2].recipient));
+ writeFileSync(resolve(f.project,starterCheck),starterSeeds[starterCheck]+'\n// Changed test');
+ assert.equal(discoverBrowserEdit(f.project,f.calls[2].recipient),null);
+});
+
+test('a changed or excluded source never reuses a prior disclosure',async t=>{
+ const f=setup(t),path=resolve(f.project,'app.js');
+ writeFileSync(path,'export const oldValue = 1;');
+ const recipient={id:'antigravity',generation:'fixture'};
+ const ranges=suggestRanges(f.project,'Explain this app').ranges;
+ const previous=approveContext(f.project,{ranges},recipient,1);
+ writeFileSync(path,'export const newValue = 2;');
+ const fresh=await indexedSuggestions(f.project,'How does it work?',[],recipient,undefined,previous);
+ assert.match(fresh.ranges[0].text,/newValue/);
+ assert.notEqual(fresh.ranges[0].fileHash,previous.ranges[0].fileHash);
+ assert.equal((await indexedSuggestions(f.project,'How does it work?',['app.js'],recipient,undefined,previous)).ranges.length,0);
 });

@@ -1,7 +1,7 @@
 import {runtimeFor,python,dependency,cachedWheel} from './runtime-adapters.mjs';
 import {posix} from 'node:path';
 import { projectRepository } from './folder.mjs';
-import { emptyProject } from './bootstrap.mjs';
+import {emptyProject,starterCheck,starterPaths,starterSeeds} from './bootstrap.mjs';
 import {suggestRanges,previewRange,contextIndex,workingSourceHash,checkSnapshot} from './context.mjs';
 import {gitLocation} from './source-control.mjs';
 import {createHash} from 'node:crypto';
@@ -99,6 +99,20 @@ export function suggestContext(project,goal,excluded=[]){
   return {selection:{readPaths:[...reads],writePaths,newPaths:[],checks:selected,allowDelete:false},
     discovery:{entries,references,omitted:ranked.omitted,unsearched:ranked.unsearched,dirty:info.dirty,
       manifests}};
+}
+
+// A generated offline app has one frozen check for the whole application.
+export function discoverBrowserEdit(project,recipient,excluded=[]){
+  const selection={readPaths:['README.md'],writePaths:starterPaths.filter(path=>path!=='README.md'),
+    checks:[starterCheck],newPaths:[],allowDelete:false};
+  try{
+    const [test,...files]=checkSnapshot(project,starterPaths,starterCheck,excluded);
+    if(test.text.replace(/\r\n/g,'\n')!==starterSeeds[starterCheck].replace(/\r\n/g,'\n'))return null;
+    const grant=executionContextGrant(project,selection,recipient);
+    if(files.some(file=>!grant.sources.some(source=>source.path===file.path&&source.ownerHash===file.fileHash&&
+      source.hash===createHash('sha256').update(file.text).digest('hex'))))return null;
+    return {selection,grant:{...grant,inferredCheckHash:test.fileHash},browser:true};
+  }catch{return null;}
 }
 
 // Keep automatic repair narrower than manual selection. Never execute an import to infer scope.

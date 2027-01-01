@@ -1,6 +1,6 @@
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 const state=process.argv[2];
-if(process.argv.includes('models')){console.log('gemini-fixture-low\tFixture Gemini (Low)\ngemini-fixture-high\tFixture Gemini (High)');process.exit(0);}
+if(process.argv.includes('models')){console.log(process.argv.includes('--browser-followup')?'gemini-4-hydrogen-medium\tGemini Hydrogen (Medium)':'gemini-fixture-low\tFixture Gemini (Low)\ngemini-fixture-high\tFixture Gemini (High)');process.exit(0);}
 if(process.argv.includes('--version')){console.log('1.6.3');process.exit(0);}
 if(process.argv.includes('login')){console.log('Signed in as '+(process.argv.includes('--other')?'other':'fixture')+'@example.invalid (Google OAuth).');process.exit(0);}
 for(const name of ['CODEX_HOME','OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY'])if(process.env[name])throw Error('Unexpected credential environment');
@@ -10,6 +10,26 @@ console.log(JSON.stringify({event:'init',init:{permission_mode:'strict'}}));
 if(process.argv.includes('--phase1')){
  const answer=input.includes('agent.protocol')?await (await import('./phase1-fixture.mjs')).peer(input,state+'.count'):{answer:'56 cents'};
  console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify(answer)}}));
+}else if(process.argv.includes('--browser-followup')){
+ const assert=(await import('node:assert/strict')).default;
+ const context=JSON.parse(JSON.parse(input).message.content.split('\n').at(-1));
+ assert.ok(process.argv.includes('gemini-4-hydrogen-medium'));
+ assert.doesNotMatch(input,/LOCAL_ONLY_MARKER|node:vm/);
+ assert.ok(context.sources.some(source=>source.path==='app.js'));
+ let response='The offline to-do app keeps tasks on this device.';
+ if(count===2)assert.equal(context.messages.length,3);
+ if(count===3){
+   const source=path=>context.sources.find(file=>file.path===path).text;
+   assert.match(context.request,/dont introduce dark blue/);
+   assert.equal(context.scope.writePaths.length,3);
+   response={version:1,questions:[],tasks:[{id:'theme',goal:'Add a dark mode toggle',acceptance:['Theme can be switched'],
+     readPaths:['index.html','app.js','styles.css'],checks:['checks/rivytt-browser.test.mjs'],dependsOn:[],edits:[
+       {path:'index.html',after:source('index.html').replace('<body>','<body><button id="theme-toggle" aria-label="Toggle dark mode">Theme</button>')},
+       {path:'styles.css',after:source('styles.css')+'\n#theme-toggle{position:absolute;right:1rem;top:1rem}html[data-theme="dark"]{background:#121212;color:#f5f5f5}'},
+       {path:'app.js',after:source('app.js')+'\n;document.documentElement.dataset.theme=localStorage.theme||"light";document.getElementById("theme-toggle").onclick=()=>{localStorage.theme=document.documentElement.dataset.theme=document.documentElement.dataset.theme==="dark"?"light":"dark"};'},
+     ]}]};
+ }
+ console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:typeof response==='string'?response:JSON.stringify(response)}}));
 }else if(process.argv.includes('--phase2-todo')){
  const {tasks:[{edits}]}=(await import('./phase2-fixture.mjs')).proposal(input);
  const [html,css,js,readme]=edits.map(edit=>edit.after);

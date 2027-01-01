@@ -1086,6 +1086,7 @@ module.exports = function workspace(services) {
             if(browserBaseline.proof.passed)throw Error('All expense browser checks already pass. No request sent.');
           }
           const request={ action: 'draft', traceId:input.requestId, repository: row.project, goal,steerable:turn.steerable,model:input.model,effort:input.effort, selection: auto?.proposed?.selection||row.selection,
+            browserEdit:auto?.proposed?.browser===true,
             team:auto?.graph?.plan,
             profile,recipient,partner,lead,recipe,repair:input.mode==='repair'||!!recipe||!!auto?.agent,workers:auto?.graph?.workers,agentTask:auto?.agent||auto?.graph?row.id:undefined,excluded:row.contextExcluded,executionGrant:auto?.proposed?.grant||row.executionGrant, proposal: input.proposal, history:recipient?historyPacket(row,recipient,contextKey).messages:[], projects: services.projects, template,bootstrap: input.mode === 'build'||!!template };
           const previous=auto?.follow?Object.fromEntries(row.draft.plan.tasks[0].edits.map(e=>[e.path,e.after])):undefined;

@@ -101,7 +101,7 @@ process.on('message', async message => {
       const index=await browseContext(message.repository,message.excluded,cancellation.signal),query=String(message.query||'').toLowerCase();
       const matching=index.files.filter(entry=>entry.path.toLowerCase().includes(query));
       result=message.inventory?workspaceMap(index):{files:matching.slice(0,100),total:index.files.length,matching:matching.length,omitted:index.omitted,durationMs:index.durationMs,limits:index.limits};
-    }else if(message.action==='context-suggest')result=await indexedSuggestions(message.repository,message.query,message.excluded,message.recipient,cancellation.signal);
+    }else if(message.action==='context-suggest')result=await indexedSuggestions(message.repository,message.query,message.excluded,message.recipient,cancellation.signal,message.previous);
     else if(message.action==='context-preview')result=previewRange(message.repository,message.range,message.excluded);
     else if(message.action==='context-current'){
       try{validateContext(message.repository,message.manifest,message.recipient);result=true;}
@@ -180,6 +180,9 @@ process.on('message', async message => {
       result=discoverRepair(message.repository,message.goal,message.recipient,message.excluded);
     } else if (message.action === 'context-suggestion') {
       result = suggestContext(message.repository, message.goal,message.excluded);
+    } else if (message.action === 'browser-edit-discovery') {
+      const {discoverBrowserEdit}=await import('./project.mjs');
+      result=discoverBrowserEdit(message.repository,message.recipient,message.excluded);
     } else if (message.action === 'run-info') {
       const run = readGitRun(message.path); result = { repository: run.repository, runId: run.runId, base: run.base,
         planHash: createHash('sha256').update(JSON.stringify(run.plan)).digest('hex') };
@@ -303,7 +306,10 @@ process.on('message', async message => {
       const scope = parseScope(approvedScope, repo);
       const context={ ...planningContext(repo, message.goal, scope), conversation: message.history ?? [],
         ...(message.bootstrap&&!t && { starterInstructions }) };
-      if(message.recipe||message.agentTask){
+      if(message.browserEdit){
+        context.instruction='Update the existing offline app in a single task. Edit only the necessary approved files. Keep the app offline and preserve existing behavior outside the request. Use the supplied browser check. Do not claim it exercises the new feature.';
+      }
+      if(message.recipe||message.agentTask||message.browserEdit){
         // Keep unrelated inventory, paths and conversation history local.
         context.inventory={paths:scope.readPaths,count:scope.readPaths.length};
         context.edges=context.edges.filter(edge=>scope.readPaths.includes(edge.to));
@@ -330,7 +336,7 @@ process.on('message', async message => {
           return browserProposal(result.value);
         }
         const instruction=agentActions?'Return one JSON action using agent.protocol. Only Rivytt can perform approved operations.':
-          (message.lead&&input.instruction)||'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.';
+          ((message.lead||message.browserEdit)&&input.instruction)||'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.';
         return (await generateGoogle({...input,instruction},agentActions?agentActionSchema:proposalSchema,worker.account,{launcher:worker.launcher,model,effort,signal})).value;
       };
       let draft,repairBase,reviewProof;
@@ -362,6 +368,7 @@ process.on('message', async message => {
             pinned.some(f=>repo.read(f.path).text!==f.text))throw Error('Visual scope changed before dispatch.');
         }
         const proposal=message.proposal??await ask(context,cancellation.signal);
+        if(message.browserEdit&&proposal?.tasks?.length>1)throw Error('The offline app update must be one scoped task.');
         if(message.bootstrap&&!t)validateStarterProposal(proposal,extra);
         if(message.follow&&proposal.tasks?.length){
           const task=proposal.tasks[0];
