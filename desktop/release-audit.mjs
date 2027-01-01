@@ -25,12 +25,23 @@ export function auditFile(root,path){
 
 
 
+function verifiedTarball(entry){
+  if(!entry||!URL.canParse(entry.resolved))return false;
+  const address=new URL(entry.resolved);
+  return address.origin==='https://registry.npmjs.org'&&!address.username&&!address.password&&!address.search&&!address.hash&&
+    address.pathname.endsWith('.tgz')&&/^sha512-[A-Za-z0-9+/]{86}==$/.test(entry.integrity);
+}
+
 export function auditLock(packages){
   for(const [path,entry] of Object.entries(packages)){
-    if(path==='')continue;
-    const address=new URL(entry.resolved);
-    if(address.origin!=='https://registry.npmjs.org'||address.username||address.password||address.search||address.hash||
-       !address.pathname.endsWith('.tgz')||!/^sha512-[A-Za-z0-9+/]{86}==$/.test(entry.integrity))
-      throw Error('Unverified package in release dependency inventory: '+path);
+    if(path===''||verifiedTarball(entry))continue;
+    const separator=path.lastIndexOf('/node_modules/');
+    if(entry.inBundle===true&&entry.resolved===undefined&&separator>0){
+      const parent=packages[path.slice(0,separator)];
+      const bundledName=path.slice(separator+'/node_modules/'.length);
+      // Bundled dependencies are covered by the integrity of the enclosing tarball.
+      if(verifiedTarball(parent)&&Array.isArray(parent.bundleDependencies)&&parent.bundleDependencies.includes(bundledName))continue;
+    }
+    throw Error('Unverified package in release dependency inventory: '+path);
   }
 }

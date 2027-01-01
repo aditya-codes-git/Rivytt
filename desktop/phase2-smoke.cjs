@@ -11,9 +11,9 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
  const ev=code=>bounded(wc.executeJavaScript(code,true),'reading chat');
  const report={packaged:app.isPackaged,dialogs:0,resume:s.resume};
  const wait=async expr=>{
-   const stop=Date.now()+(['browser-restart','chat-switch'].includes(s.kind)?14000:s.live?420000:s.repair?315000:160000);
+   const stop=Date.now()+(['browser-restart','chat-switch','notice-toast'].includes(s.kind)?14000:s.live?420000:s.repair?315000:160000);
    while(!await ev('Boolean('+expr+')')){
-     if(Date.now()>stop||row().turn?.status==='error'||conversations.rows.some(r=>r.delivery?.state==='attention')||report.dialogs)throw Error(expr);
+     if(Date.now()>stop||s.kind!=='notice-toast'&&row().turn?.status==='error'||conversations.rows.some(r=>r.delivery?.state==='attention')||report.dialogs)throw Error(expr);
      await delay(60);
    }
  };
@@ -42,13 +42,33 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
    throw Error('Missing embedded app frame');
  }
  try{
-   dialog.showMessageBox=async(_,options)=>{
+   if(s.kind!=='notice-toast')dialog.showMessageBox=async(_,options)=>{
      if(s.repair==='subset'&&['Apply verified changes to your folder?','Restore folder files from backup?'].includes(options.message))return {response:0};
      report.dialogs++;return {response:1};
    };
    if(s.kind==='todo'){
      conversations.message(row(),'assistant','Earlier read-only reply.','answer');
      await ev(`localStorage.setItem('rivytt-auto:'+ ${JSON.stringify(s.id)},'off');localStorage.setItem('rivytt-mode:'+ ${JSON.stringify(s.id)},'ask');true`);
+   }
+   if(s.kind==='notice-toast'){
+     const region='.rivytt-notice-toaster';
+     for(const [theme,project] of [['light','toast-light'],['dark','toast-dark']]){
+       report.step=theme+' project removal';
+       await ev('document.documentElement.dataset.theme='+JSON.stringify(theme)+';true');
+       await click('button[aria-label="Delete project '+project+'"]:enabled');
+       await click('.rivytt-confirmation[open] button[data-emphasis="danger"]');
+       report.step=theme+' toast placement';
+       const toast='document.querySelector('+JSON.stringify(region+' [data-glass-toast]:not([data-ending-style])')+')';
+       await wait(toast+'?.innerText.includes("Project removed from Rivytt.")');
+       await delay(500);
+       const geometry=await ev('(()=>{const t='+toast+',r=t.getBoundingClientRect();return {right:innerWidth-r.right,bottom:innerHeight-r.bottom,width:r.width,inline:!!document.querySelector(".conversation-head~.notice")}})()');
+       assert.ok(geometry.right>=10&&geometry.right<=28&&geometry.bottom>=10&&geometry.bottom<=30&&geometry.width<400&&!geometry.inline,JSON.stringify(geometry));
+       if(theme==='light')await click(region+' button[aria-label="Close"]');
+       report.step=theme+' toast dismissal';
+       await wait('!'+toast);
+     }
+     delete report.step;report.passed=true;
+     writeFileSync(smokeFile,JSON.stringify(report));app.quit();return;
    }
    if(s.kind==='chat-switch'){
      const buttons=s.titles.map(title=>'.project-group .session-row[title='+JSON.stringify(title)+']');
@@ -368,7 +388,8 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
    if(s.kind==='ledger'){await send('Add an Export CSV button for the currently filtered expenses. Include date, category, and amount. Keep all existing data and behavior. Verify that the export respects the active filters.','ledger-csv');assert.equal(row().messages.filter(m=>m.role==='user').length,2);}
    report.passed=true;
  }catch(error){
-   report.error=error.message;report.state=row().turn?.stage;
+   report.error=error.message;
+   if(s.kind!=='notice-toast')report.state=row().turn?.stage;
    if(s.kind==='chat-switch')report.detail=await ev('window.chatSwitchErrors').catch(e=>e.message);
    else if(!s.live)report.detail=await ev('document.body.innerText.slice(-800)').catch(e=>e.message);
  }

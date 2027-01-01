@@ -102,6 +102,11 @@ test('Core latches after six crashes and a new supervisor can reopen the profile
 test('package audit rejects credential assets and unpinned or foreign dependency archives',()=>{
  const root=directory(),integrity='sha512-'+'A'.repeat(86)+'==';
  auditLock({'node_modules/x':{resolved:'https://registry.npmjs.org/x/-/x-1.0.0.tgz',integrity}});
+ const archive={resolved:'https://registry.npmjs.org/x/-/x-1.0.0.tgz',integrity,bundleDependencies:['y']};
+ const bundled={'node_modules/x':archive,'node_modules/x/node_modules/y':{inBundle:true}};
+ auditLock(bundled);
+ assert.throws(()=>auditLock({...bundled,'node_modules/x/node_modules/z':{inBundle:true}}),/Unverified/);
+ assert.throws(()=>auditLock({...bundled,'node_modules/x':{...archive,integrity:undefined}}),/Unverified/);
  for(const address of ['https://example.invalid/x.tgz','https://example.invalid@registry.npmjs.org/x.tgz','https://registry.npmjs.org/x.tgz?build=1'])
    assert.throws(()=>auditLock({x:{resolved:address,integrity}}),/Unverified/);
  assert.throws(()=>auditLock({x:{resolved:'https://registry.npmjs.org/x.tgz',integrity:'missing'}}),/Unverified/);

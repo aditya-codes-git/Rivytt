@@ -10,6 +10,9 @@ copyFileSync('docs/design/assets/rivytt-glass-mark-concept.png', folder + '/rivy
 mkdirSync(folder + '/licenses', { recursive: true });
 copyFileSync('node_modules/react/LICENSE', folder + '/licenses/React-MIT.txt');
 copyFileSync('node_modules/react-dom/LICENSE', folder + '/licenses/ReactDOM-MIT.txt');
+copyFileSync('desktop/ui/src/components/liquid-glass/LICENSE', folder + '/licenses/Liquid-Glass-MIT.txt');
+copyFileSync('node_modules/@ui-sdk/core/LICENSE', folder + '/licenses/UI-SDK-Apache-2.0.txt');
+copyFileSync('node_modules/tailwindcss/LICENSE', folder + '/licenses/Tailwind-CSS-MIT.txt');
 const notices=[],seen=new Set();
 function collectNotices(name,parent=resolve('.')) {
   const search=createRequire(join(parent,'package.json')).resolve.paths(name)||[];

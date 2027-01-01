@@ -35,6 +35,7 @@ type SendCommand = Extract<TurnCommand, {action:'send'}>;
 type ProjectKind = 'folder'|'git'|'create'|'standalone';
 
 import {PrivateCheck} from './PrivateCheck';
+const NoticeToaster=React.lazy(()=>import('./NoticeToaster'));
 const api: Desktop = window.rivyttDesktop;
 const compactNavigation = window.matchMedia('(max-width: 900px)');
 const overlayInspector = window.matchMedia('(max-width: 1240px)');
@@ -780,6 +781,7 @@ function App() {
     return()=>{current=false;clearInterval(timer);};
   },[modal]);
   return <div className="app" data-home={!conversation&&centerView==='Chat'} data-composer-centered={centeredComposer} data-view={centerView} data-navigation-open={compact&&navigationOpen} style={{'--saved-nav-width':navigationWidth+'px','--saved-detail-width':detailsWidth+'px'} as React.CSSProperties} data-resizing={resizing} data-wide={wide} data-inspector={inspector} data-rail={compact?!navigationOpen:sidebarCollapsed} data-sidebar-collapsed={sidebarCollapsed} data-sidebar-view={sidebarView}>
+    <React.Suspense fallback={null}><NoticeToaster message={successNotice?notice:''}/></React.Suspense>
     <a className="skip" href="#composer">Skip to message</a>
     <header className="topbar"><div className="top-actions"><Button className="icon-only" icon="panel" aria-label={(compact?navigationOpen:!sidebarCollapsed)?'Collapse sidebar':'Expand sidebar'} aria-expanded={compact?navigationOpen:!sidebarCollapsed} aria-controls="project-sidebar" onClick={toggleNavigation}/><Button className="icon-only" icon="back" aria-label="Previous task" disabled={working||history.current.at<=0} onClick={()=>void moveHistory(-1)}/><Button className="icon-only" icon="forward" aria-label="Next task" disabled={working||history.current.at>=history.current.ids.length-1} onClick={()=>void moveHistory(1)}/></div>
       <Flyout label="View" trigger="View" align="below">
@@ -882,7 +884,7 @@ function App() {
           {name==='Changes'&&plannedFiles(conversation).length>0&&<span className="tab-count">{plannedFiles(conversation).length}</span>}
         </button>;
       })}</div>
-      {notice&&<div className={`notice ${successNotice?'':'error'}`} role={successNotice?'status':'alert'}><Icon name={successNotice?'check':'warning'}/>{notice}<Button className="icon-only" icon="close" aria-label="Dismiss notice" onClick={()=>setNotice('')}/></div>}
+      {notice&&!successNotice&&<div className="notice error" role="alert"><Icon name="warning"/>{notice}<Button className="icon-only" icon="close" aria-label="Dismiss notice" onClick={()=>setNotice('')}/></div>}
       <div className="message-scroll" id="main-panel-Chat" hidden={centerView!=='Chat'} role="tabpanel" aria-labelledby="main-tab-Chat" aria-live="polite" aria-relevant="additions" ref={scroller} onScroll={()=>{if(centerView!=='Chat')return;const node=scroller.current!;chatScroll.current=node.scrollTop;nearBottom.current=node.scrollHeight-node.scrollTop-node.clientHeight<100;if(nearBottom.current)setActivity(false);}}>
         {chatMessages.length>messageCount&&<Button onClick={()=>{const node=scroller.current,previous=node?.scrollHeight||0;setMessageCount(messageCount+100);requestAnimationFrame(()=>{if(node)node.scrollTop+=node.scrollHeight-previous;});}}>Load earlier messages</Button>}
         {conversation&&chatMessages.slice(-messageCount).map(message=><article key={message.id} className={`message ${message.role} ${message.status==='error'?'failed':''}`} data-message-kind={message.kind}>
