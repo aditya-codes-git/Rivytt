@@ -172,7 +172,7 @@ process.on('message', async message => {
       result=await prepareWheel(cancellation.signal);
     } else if(message.action==='auto-graph'){
       const {discoverGraph}=await import('./auto-graph.mjs');
-      result=discoverGraph(message.repository,message.goal,message.recipient,message.excluded);
+      result=discoverGraph(message.repository,message.goal,message.recipient,message.excluded,message.allowUnitSuite===true);
     } else if(message.action==='agent-discovery'){
       const {discoverAgent}=await import('./project.mjs');
       result=discoverAgent(message.repository,message.goal,message.recipient,message.excluded);

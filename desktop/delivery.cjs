@@ -29,12 +29,21 @@ function teamReceipt(result,graph,record){
      !reviews.length||reviews.length!==proof.rounds||reviews.length>expected.rounds||
      !validWorkers||steps.some(step=>!step.finished)||last?.status!=='verified'||last.model!==expected.model||
      last.effort!==expected.effort||last.provider!==(graph.workers[expected.index].provider||'codex')||
+     proof.model!==last.model||proof.provider!==last.provider||proof.effort!==last.effort||
      last.artifact!==proof.candidate||hash(files)!==last.artifact||
-     hash(files.map(file=>file.path))!==hash(paths)||proof.checks!==paths.length+1||
+     hash(files.map(file=>file.path))!==hash(paths)||proof.checks!==graph.checks.length||
+     ![paths.length,paths.length+1].includes(proof.checks)||
      hash(plan.finalChecks)!==hash(graph.checks)||
      !Array.isArray(proof.corrected)||proof.corrected.some(path=>!paths.includes(path))||
      Boolean(proof.corrected.length)!==(reviews.length===2))throw Error('Combined review does not match the final changes.');
   return {candidate:last.artifact,reviewer:last.model,effort:last.effort,provider:last.provider,
+    modules:files.map(({path},i)=>{
+      const setting=graph.plan.workers[i];
+      return {path,check:graph.checks[i],...(setting&&{provider:graph.workers[i].provider||'codex',...setting}),
+        repaired:steps.some(step=>step.kind==='repair-worker'&&step.n===workerIds[i]+4)};
+    }),
+    moduleChecksOnly:proof.checks===files.length,
+    ...(proof.checks>files.length&&{integration:graph.checks.at(-1)}),
     files:files.length,checks:proof.checks,calls:steps.length,corrected:proof.corrected,
     repairs:steps.filter(step=>step.kind==='repair-worker').length,
     accounts:new Set(graph.workers.filter((_,i)=>graph.plan.workers[i]).map(p=>p.account)).size};

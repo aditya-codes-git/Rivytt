@@ -39,11 +39,13 @@ function classify(raw){
 
 const isRepair=text=>/\b(fix|repair|debug|correct|failing|broken)\b/i.test(text);
 function providerConstraint(text){
-  const named=text.match(/\b(?:use|via|with|using|send to|only)\s+(?:only\s+)?(antigravity|google|chatgpt|codex)\b|\b(antigravity|google|chatgpt|codex)\s+only\b/i);
+  // Product requirements such as "sign in with Google" are not permission
+  // to send the prompt or source to another account.
+  const named=text.match(/\b(?:use|via|with|using|send to|only)\s+(?:only\s+)?(antigravity|chatgpt|codex)\b(?!\s+(?:login|sign[ -]?in|auth\w*|oauth|api|integration|button|sdk|extension)\b)|\b(antigravity|google|chatgpt|codex)\s+only\b|\b(?:use only|only use|send to)\s+(google)\b(?!\s+(?:login|sign[ -]?in|auth\w*|oauth|api|maps|drive|cloud|calendar)\b)/i);
   if(!named)return;
   const both=/\b(?:codex|chatgpt)\s+(?:and|\+)\s+(?:google|antigravity)\b|\b(?:google|antigravity)\s+(?:and|\+)\s+(?:codex|chatgpt)\b/i;
   if(both.test(text)&&!/\bonly\b/i.test(text))return;
-  return /^(google|antigravity)$/i.test(named[1]||named[2])?'antigravity':'codex';
+  return /^(google|antigravity)$/i.test(named[1]||named[2]||named[3])?'antigravity':'codex';
 }
 function requestsFilteredCsv(text){
   const [request,...requirements]=text.toLowerCase().trim().split(/[.!]\s+|[.!]$/).filter(Boolean);
@@ -224,8 +226,8 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           }
         }
       }
-      if(info&&!expenseGoal&&(row.leadCheckpoint?.auto||info.checks?.some((await import('./auto-graph.mjs')).integrationCheck))){
-        const mapped=await operation({action:'auto-graph',repository,goal:input.text.trim(),recipient,excluded});
+      if(info&&!expenseGoal&&(row.leadCheckpoint?.auto||input.deliver&&info.checks?.length>=2||info.checks?.some((await import('./auto-graph.mjs')).integrationCheck))){
+        const mapped=await operation({action:'auto-graph',repository,goal:input.text.trim(),recipient,excluded,allowUnitSuite:!!input.deliver});
         if(mapped){
           const {capacityAccounts}=await import('./auto-graph.mjs');
           const {planTeam,modelLabel}=await import('./team-route.mjs');
@@ -256,7 +258,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
             return [path+' · '+who+' · '+route.reasons[i],request,
               'Check '+check+(reads.length?' · Receive verified edits from '+reads.join(', '):'')].join('\n');
           });
-          if(plan)lines.push('Final check · '+selection.checks.at(-1)+(prior?'. Earlier attempts may have used quota.':''));
+          if(plan)lines.push((selection.checks.length===parts.length?'Rerun module tests together. No separate integration test.':'Final check · '+selection.checks.at(-1))+(prior?' Earlier attempts may have used quota.':''));
           else lines.push('Integrate only after '+selection.checks.at(-1)+' passes. '+slots.filter(s=>!s).length+' initial requests for this approval. Previously interrupted requests may have consumed quota. No history or test bodies shared.');
           if(capacity.size)lines.push('Resume after capacity loss. The unavailable account is excluded. Approve these exact recipients and files before any new call.');
           const reviewer=plan&&all[plan.reviewer.key];

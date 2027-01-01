@@ -4,10 +4,10 @@ import {randomUUID} from 'node:crypto';
 import {mkdtempSync,mkdirSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {discoverGraph} from '../desktop/auto-graph.mjs';
+import {discoverGraph,validateGraph} from '../desktop/auto-graph.mjs';
 import {planTeam} from '../desktop/team-route.mjs';
 import {validateCommand} from '../desktop/commands.cjs';
-import {coordinator} from '../desktop/goals.cjs';
+import {coordinator,resolveGoal} from '../desktop/goals.cjs';
 import fixture from './t3-fixture.cjs';
 
 const profiles={
@@ -21,6 +21,35 @@ const input={deliver:true,lead:'one',model:'gpt-6.2-sol',effort:'medium',text:fi
 const parts=['ui','service'].map(role=>({role,after:[],bytes:20,request:'Fix '+role}));
 const plan=(overrides={})=>planTeam({parts,profiles,primary:'one',slots:[null,null],input,
  options:{capacity:new Set()},catalog,...overrides});
+
+test('product mentions do not change the receiving subscription',()=>{
+ const row={project:'fixture',selection:{writePaths:[],newPaths:[],checks:[]}};
+ const pick=(text,lead='one')=>resolveGoal(row,{lead,text},profiles,id=>({id,generation:'1'})).profile;
+ assert.equal(pick('Explain sign in with Google'),'one');
+ assert.equal(pick('Build a page using Google Maps'),'one');
+ assert.equal(pick('Review the form with ChatGPT login','google'),'google');
+ assert.equal(pick('Fix checkout using Antigravity only'),'google');
+ assert.equal(pick('Use only Google to fix checkout'),'google');
+ assert.equal(pick('Use Codex to fix checkout','google'),'one');
+});
+
+test('scoped module tests can run together without inventing integration evidence',()=>{
+ const project=mkdtempSync(join(tmpdir(),'rv-suite-'));
+ for(const stem of ['discount','subtotal']){
+   writeFileSync(join(project,stem+'.js'),'module.exports=()=>0;\n');
+   writeFileSync(join(project,stem+'.test.js'),"require('node:test')('unit',()=>require('./"+stem+"')());");
+ }
+ const map=text=>discoverGraph(project,text,{id:'one',generation:'1'},[],true);
+ const {parts,selection}=map('Fix subtotal and discount');
+ assert.deepEqual(selection.checks,['discount.test.js','subtotal.test.js']);
+ assert.deepEqual(map('Fix all failing tests').selection,selection);
+ assert.equal(map('Fix subtotal'),null);
+ assert.equal(map('Improve order accuracy'),null);
+ assert.throws(()=>validateGraph(parts,selection),/missing integration/);
+ assert.throws(()=>validateGraph(parts,{...selection,checks:selection.checks.slice(1)},true),/missing integration/);
+ writeFileSync(join(project,'integration.test.js'),"require('node:test')('bad',()=>require('./subtotal')());");
+ assert.throws(()=>map('Fix subtotal and discount'),/exercise all/);
+});
 
 test('named integration work maps separate test trees and preserves individual scope',()=>{
  const project=mkdtempSync(join(tmpdir(),'rv-map-'));

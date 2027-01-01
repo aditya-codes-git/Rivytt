@@ -20,6 +20,8 @@ test('versioned turn commands reject malformed and unsupported input while legac
   assert.throws(() => validateCommand({ version: 1, action: 'interrupt', id: 'conversation', turnId: '' }));
 });
 
+test.before(()=>mkdirSync(resolve('.desktop'),{recursive:true}));
+
 test('asynchronous preparation admits one send and rejects changed reuse of a request ID', async () => {
   const root = mkdtempSync(resolve('.desktop/p02-command-')), project = join(root, 'project'); mkdirSync(project);
   const conversations = new Conversations(join(root, 'conversations.json')), row = conversations.create(project);

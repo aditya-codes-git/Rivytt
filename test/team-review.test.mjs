@@ -95,6 +95,10 @@ test('a failing combination is repaired, retested and reviewed against the exact
  const proof=teamReceipt({...result.draft,reviewProof:result.reviewProof},graph,receipt);
  assert.deepEqual(proof.corrected,['a.cjs']);
  assert.equal(proof.calls,4);
+ assert.equal(proof.modules[0].model,'worker-a');
+ assert.equal(proof.modules[1].check,checks[1]);
+ assert.equal(proof.integration,checks[2]);
+ assert.throws(()=>teamReceipt({...result.draft,reviewProof:{...result.reviewProof,provider:'other'}},graph,receipt),/does not match/);
  const swapped=structuredClone(receipt);
  swapped.steps[0].outcome.model='different';
  assert.throws(()=>teamReceipt({...result.draft,reviewProof:result.reviewProof},graph,swapped),/does not match/);

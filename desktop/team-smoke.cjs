@@ -85,10 +85,24 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,conversations})=>{
    assert.equal(steps.at(-1).outcome.status,'verified');
    assert.equal(steps.at(-1).outcome.artifact,team.candidate);
    const chat=await ev('document.querySelector(".chat-delivery").innerText');
-   assert.ok(chat.includes(team.reviewer)&&chat.includes('3 checks passed')&&chat.includes('unchanged'));
+   assert.equal(await ev(shown+'.querySelector("[title]").title'),team.reviewer);
+   assert.ok(chat.includes('3 checks passed')&&chat.includes('unchanged'));
    assert.equal(await ev('document.querySelectorAll(".team-result").length'),1);
    assert.equal(await ev('document.querySelector("#main-panel-Chat").scrollWidth<=document.querySelector("#main-panel-Chat").clientWidth+1'),true);
    await capture('chat');
+   const detailButton=shown+'.querySelector("details summary")';
+   await ev(detailButton+'.focus();'+detailButton+'.click();true');
+   const files=await ev(shown+'.innerText');
+   for(const name of ['service.cjs','ui.cjs','service.test.cjs','ui.test.cjs','integration.test.cjs'])
+     assert.ok(files.includes(name));
+   assert.equal(files.includes('Codex'),route!=='antigravity');
+   assert.equal(files.includes('Antigravity'),route!=='codex');
+   assert.ok(await ev('document.activeElement==='+detailButton));
+   await ev('document.documentElement.dataset.theme="light";true');
+   await delay(180);
+   await capture('files');
+   await ev(detailButton+'.click();document.documentElement.dataset.theme="dark";true');
+   report.fileDetails=true;
    report.stage='inspecting changes';
    await ev('document.querySelector("#main-tab-Changes").click();true');
    await wait('document.querySelector("#main-panel-Changes")?.innerText.includes("service.cjs")');

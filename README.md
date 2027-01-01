@@ -18,7 +18,7 @@
 
 ## Build from a goal
 
-Open a folder, choose Auto, and describe the outcome. Rivytt prepares work in a private workspace, runs checks, and shows the result in chat. Supported offline browser-app builds can verify interactions, correct a failed check, and save the result without routine approval clicks. Existing-project work follows its configured scope and verification requirements.
+Open a folder, choose your lead model, and describe the outcome. Rivytt prepares work in a private workspace, runs checks, and shows the result in chat. Supported offline browser-app builds can verify interactions, correct a failed check, and save the result without routine approval clicks. Existing-project work follows its configured scope and verification requirements.
 
 - **Use your accounts.** Connect ChatGPT or Google through their CLI sign-in flows. Either provider can work alone. These integrations require no API key.
 - **Start from an empty folder.** Generate a bounded offline HTML, CSS, and JavaScript app, open its preview, and continue with supported follow-ups.
@@ -71,11 +71,17 @@ The candidate command prints its output directory. Run the `Install-Rivytt.ps1` 
 
 ### Try a first task
 
-Choose an empty disposable folder, select Auto, and send the following.
+Choose an empty disposable folder and send the following.
 
 > Build an offline expense tracker using HTML, CSS, and JavaScript. Let me add, edit, and delete expenses with an amount, category, and date. Filter by category and date range together. Show the visible total, validate amounts, and save data locally. Verify the main flows on desktop and at 390 px width, fix failures, and show me the working app.
 
-A successful supported run shows its verified result and **Open app**. Use **Changes** and **Checks** to inspect the evidence. Read the [workspace guide](docs/conversation-workspace.md) for other task modes.
+A successful supported run shows its verified result. Choose **Test in chat** or **Open app**. Use **Changes** and **Checks** to inspect the evidence.
+
+### Try coordinated work
+
+In a clean project with matching tests, ask for a change across two modules. For example, “Fix checkout totals in service.cjs and format the result in ui.cjs. Verify both together.”
+
+Rivytt can divide two to six tested modules across up to two eligible accounts. Include “use one agent” to keep a task on the selected account. Check **Files and recipients** before granting new access. The reviewer sees the combined candidate, and any correction must pass fresh checks. Expand **Work by file** for model assignments and test names. Existing files stay unchanged until you apply the result. See [supported routing and verification](docs/architecture-next/prompt-first.md).
 
 ## How it fits together
 

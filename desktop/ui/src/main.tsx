@@ -2,6 +2,7 @@ import {Automations} from './Automations';
 import {Commands} from './Commands';
 
 import {SelectiveReview} from './SelectiveReview';
+import {TeamResult} from './TeamResult';
 import {LocalEditor} from './LocalEditor';
 import {taskAttention,boardState,rankAttention} from './task-view';
 import {watchTranscript} from './watch-transcript';
@@ -884,12 +885,8 @@ function App() {
           <div role={delivery.state==='attention'?'alert':'status'}>{delivery.stop&&delivery.state==='running'?'Stopping…':conversation.folderApplication?.state==='restored'?'Original files restored':delivery.stage}</div>
           {delivery.state==='attention'&&<Button onClick={()=>openPanel('Agents')}>Inspect failure</Button>}
           {delivery.state==='complete'&&<>
-            {delivery.team&&<div className="team-result">
-              <strong>{delivery.team.files} files · {delivery.team.checks} checks passed</strong>
-              <span>{delivery.team.accounts===0?'Reused verified work':delivery.team.accounts===1?'1 worker account':delivery.team.accounts+' worker accounts'} · Reviewed by {delivery.team.reviewer}</span>
-              {!!(delivery.team.corrected.length||delivery.team.repairs)&&<span>Corrected and retested {delivery.team.corrected.join(', ')||'a failed task'}.</span>}
-            </div>}
-            <p>{conversation.folderApplication?.state==='restored'?'The original files are back in your project.':conversation.folderApplication?.state==='complete'&&delivery.starter?'Desktop and mobile checks passed. Open index.html in your browser for persistent data.':conversation.folderApplication?.state==='complete'?'Verified changes applied.':'Checks passed. Your original files are unchanged.'}</p>
+            {delivery.team&&<TeamResult team={delivery.team}/>}
+            <p>{conversation.folderApplication?.state==='restored'?'The original files are back in your project.':conversation.folderApplication?.state==='complete'&&delivery.starter?'Desktop and mobile checks passed. Open index.html in your browser for persistent data.':conversation.folderApplication?.state==='complete'?'Verified changes applied.':delivery.team?'Your original files are unchanged.':'Checks passed. Your original files are unchanged.'}</p>
             <div className="actions">
               {conversation.browserApp&&conversation.folderApplication?.state!=='restored'&&
                 <Button className="primary" disabled={working} aria-expanded={interactive}

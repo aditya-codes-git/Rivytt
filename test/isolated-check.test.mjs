@@ -26,7 +26,7 @@ test('isolated inputs reject excluded paths, traversal, duplicates, oversize and
 });
 test('approval single-use, versioned, tied to revision and cancelled before late success',async()=>{
   const row={id,project:'fixture'};let release;
-  const call=workspace({conversations:{get:()=>row,save(){}},operation:async input=>{
+  const call=workspace({conversations:{rows:[row],get:()=>row,save(){}},operation:async input=>{
     if(input.action==='check-review')return {digest:'one'};
     return new Promise(resolve=>{release=()=>resolve({receipt:{status:'exited'}});});
   }});

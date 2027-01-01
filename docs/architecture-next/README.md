@@ -1,5 +1,7 @@
 # Rivytt · next architecture
 
+Current [prompt-first routing and combined review](prompt-first.md) covers supported projects, delivery boundaries and installed evidence.
+
 For current setup, screenshots, and supported workflows, start with the [project README](../../README.md) and [documentation index](../README.md). The baseline and plans below are historical records. Later [agentic execution work](agentic-execution.md) and desktop delivery changes supersede earlier descriptions of routine approvals and manual application.
 
 **Say or type the outcome once. Rivytt manages the work and shows the proof.** One account is sufficient. A second worker earns its place only when a safe split improves delivery.

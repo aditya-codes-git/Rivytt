@@ -4,7 +4,7 @@ import {mkdirSync,writeFileSync,readFileSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
 export const goal="Fix checkout totals. In service.cjs multiply unit price in cents by quantity. In ui.cjs format integer cents as 'N cents', except use '1 cent' for one. Keep the existing CommonJS function exports. Verify the checkout.";
-export function projectFixture(project){
+export function projectFixture(project,{unitSuite=false}={}){
   mkdirSync(project);
   const files={
     'service.cjs':'module.exports = (unitPrice, quantity) => 0;\n',
@@ -14,6 +14,7 @@ export function projectFixture(project){
     'integration.test.cjs':"const total=require('./service.cjs'),label=require('./ui.cjs'),assert=require('node:assert/strict');require('node:test')('checkout totals',()=>{for(const [p,n,s] of [[0,2,'0 cents'],[1,1,'1 cent'],[99,4,'396 cents']])assert.equal(label(total(p,n)),s)});\n",
     'unrelated.txt':'LOCAL_ONLY\n'
   };
+  if(unitSuite)delete files['integration.test.cjs'];
   for(const [path,text] of Object.entries(files))writeFileSync(join(project,path),text,{flag:'wx'});
   return ()=>{
     assert.deepEqual(readdirSync(project).sort(),Object.keys(files).sort());

@@ -21,10 +21,12 @@ function pairedFiles(files,check,names,adapter){
  return files.filter(path=>names.includes(posix.basename(path)));
 }
 
-export function validateGraph(parts,selection){
- if(!Array.isArray(parts)||parts.length<2||parts.length>workerIds.length||selection.checks.length!==parts.length+1||
+export function validateGraph(parts,selection,allowUnitSuite=false){
+ const units=allowUnitSuite&&Array.isArray(parts)&&selection.checks.length===parts.length&&
+   parts.every(p=>!p?.runtime&&/\.(?:test|spec)\.[cm]?js$/.test(p?.check)&&!integrationCheck(p.check));
+ if(!Array.isArray(parts)||parts.length<2||parts.length>workerIds.length||(!units&&selection.checks.length!==parts.length+1)||
    selection.writePaths.length!==parts.length||selection.allowDelete||selection.newPaths.length||selection.readPaths.length||
-   new Set([...selection.writePaths,...selection.checks].map(p=>p.toLowerCase())).size!==2*parts.length+1)
+   new Set([...selection.writePaths,...selection.checks].map(p=>p.toLowerCase())).size!==parts.length+selection.checks.length)
    throw Error('Conflicting ownership or missing integration test.');
  const done=new Set();
  function visit(i,stack){
@@ -40,11 +42,11 @@ export function validateGraph(parts,selection){
 }
 
 // A conservative map. A lone target stays on the existing repair route.
-export function discoverGraph(repository,goal,recipient,excluded=[]){
+export function discoverGraph(repository,goal,recipient,excluded=[],allowUnitSuite=false){
  const info=inspectProject(repository);
  if(info.dirty||info.truncated||info.discussionOnly)return null;
  const integration=info.checks.filter(integrationCheck);
- if(integration.length!==1)return null;
+ if(integration.length>1||(!integration.length&&!allowUnitSuite))return null;
  const candidates=[];
  for(const check of info.checks){
    const adapter=runtimeFor(check);
@@ -57,9 +59,17 @@ export function discoverGraph(repository,goal,recipient,excluded=[]){
 
  }
  let selected=candidates.filter(p=>matches(p.stem,goal));
+ // Without a shared contract, require exact module names or an explicit whole-suite
+ // request. Only use fully paired Node suites. Never skip an integration check.
+ if(!integration.length){
+   if(candidates.some(c=>c.adapter)||candidates.length!==info.checks.length)return null;
+   const names=new Set(goal.toLowerCase().split(/[^a-z0-9_-]+/));
+   selected=candidates.filter(c=>names.has(c.stem.toLowerCase()));
+   if(!selected.length&&/\ball (?:the )?(?:failing |broken )?(?:tests|modules)\b/i.test(goal))selected=candidates;
+ }
  // Let a named, fully covered integration flow identify the change when no
  // individual module was requested. Never widen a single named target.
- if(!selected.length&&candidates.length>=2&&candidates.length<=workerIds.length&&candidates.every(c=>!c.adapter)){
+ if(integration.length&&!selected.length&&candidates.length>=2&&candidates.length<=workerIds.length&&candidates.every(c=>!c.adapter)){
    const [test]=checkSnapshot(repository,[],integration[0],excluded);
    const label=test.text.match(/(?:\btest|require\(['"]node:test['"]\))\s*\(\s*['"]([^'"]+)/)?.[1];
    const labelWords=words(label||'').filter(w=>w.length>=5&&!['check','works','tests','should','integration','returns','correct','handles','fails','passes'].includes(w));
@@ -70,7 +80,7 @@ export function discoverGraph(repository,goal,recipient,excluded=[]){
  if(selected.length<2)return null;
  if(selected.length>workerIds.length)throw Error('Narrow Auto to two to six modules.');
  selected.sort((a,b)=>a.path.localeCompare(b.path));
- const selection={writePaths:selected.map(p=>p.path),checks:[...selected.map(p=>p.check),integration[0]],readPaths:[],newPaths:[],allowDelete:false};
+ const selection={writePaths:selected.map(p=>p.path),checks:[...selected.map(p=>p.check),...integration],readPaths:[],newPaths:[],allowDelete:false};
  const snap=checkSnapshot(repository,[...selection.checks.slice(1),...selection.writePaths],selection.checks[0],excluded);
  const imports=file=>[...file.text.matchAll(/(?:\brequire\s*\(\s*|\bfrom\s+|\bimport\s*)['"]([^'"]+)['"]/g)].map(m=>m[1]).filter(p=>!p.startsWith('node:')).map(p=>{
    const target=posix.join(posix.dirname(file.path),p);
@@ -82,20 +92,20 @@ export function discoverGraph(repository,goal,recipient,excluded=[]){
  const n=selected.length;
  const mixed=selected.some(p=>p.adapter);
  if(mixed&&!selected.some(p=>!p.adapter))return null;
- const contract=snap[n];
- const covered=new Set(imports(contract));
+ const contract=integration.length?snap[n]:null;
+ const covered=new Set(contract?imports(contract):[]);
  // Integration can read frozen contract declarations from selected foreign sources.
- for(const [,path] of contract.text.matchAll(/\breadFileSync\(\s*['"](?:\.\/)?([A-Za-z][\w-]*\.(?:py|go))['"]\s*,\s*['"]utf8['"]/g)){
+ for(const [,path] of (contract?.text||'').matchAll(/\breadFileSync\(\s*['"](?:\.\/)?([A-Za-z][\w-]*\.(?:py|go))['"]\s*,\s*['"]utf8['"]/g)){
    const index=selected.findIndex(p=>p.adapter&&p.path===path);
    if(index<0)throw Error('Integration references an unapproved source.');
    covered.add(index);
  }
- if(!contract.text.includes('node:test')||covered.size!==n)throw Error('Integration must exercise all selected modules.');
+ if(contract&&(!contract.text.includes('node:test')||covered.size!==n))throw Error('Integration must exercise all selected modules.');
  const clauses=goal.split(/\s+and\s+|\s+then\s+|[;\n]+/i).map(s=>s.trim()).filter(Boolean);
  const separate=clauses.length===n&&clauses.every(c=>selected.filter(p=>matches(p.stem,c)).length===1)&&
    selected.every(p=>clauses.some(c=>matches(p.stem,c)));
  const parts=selected.map(({path,check,stem,adapter},i)=>{
-   const file=snap[n+1+i],test=snap[i];
+   const file=snap[selection.checks.length+i],test=snap[i];
    let after;
    if(adapter===python){
      const modules=[...test.text.matchAll(/^\s*(?:from|import) +([A-Za-z]\w*)/gm)].map(m=>m[1]);
@@ -118,7 +128,7 @@ export function discoverGraph(repository,goal,recipient,excluded=[]){
    }
    return {path,check,request,role:role(stem),after:[...after].sort(),bytes:Buffer.byteLength(file.text),...(mixed&&{runtime:adapter===python?'python':adapter===go?'go':'node'}),input:hash([file.fileHash,test.fileHash,...(mixed?[contract.fileHash]:[])])};
  });
- validateGraph(parts,selection);
+ validateGraph(parts,selection,allowUnitSuite);
  // Node loads the complete dependency chain even in an isolated unit check.
  for(const part of parts){
    const inputs=new Set(part.after);

@@ -348,7 +348,11 @@ details[open]>summary::before{transform:translateY(-65%) rotate(135deg)}
 .team-disclosure summary { cursor: pointer; width: fit-content; }
 .team-disclosure details p { border-inline-start: 2px solid var(--line); padding-inline-start: 14px; font-size: .9em; }
 .team-result { display: grid; gap: 3px; margin-block: 10px; overflow-wrap: anywhere; }
-.team-result span { color: var(--muted); font-size: .9em; }
+.team-result > span, .team-result details { color: var(--muted); font-size: .92em; }
+.team-result summary { cursor: pointer; padding-block: 5px; width: fit-content; }
+.team-result details > div { display: grid; gap: 2px; padding-block: 8px; border-top: 1px solid var(--line); }
+.team-result details > span { display: block; margin-block: 3px; }
+.team-result code { color: var(--ink); overflow-wrap: anywhere; }
 .run-history { padding-inline-start: 1.5em; overflow-wrap: anywhere; }
 .run-history > li { margin-block-end: .75em; }
 .chat-delivery-preview {

@@ -62,7 +62,7 @@ export async function delegate(message,repo,ask,compile,signal,emit){
  const parts=message.workers?message.lead.checkpoint.parts:splitInputs(message.selection,message.goal);
  if(message.workers){
    const {validateGraph}=await import('./auto-graph.mjs');
-   validateGraph(parts,message.selection);
+   validateGraph(parts,message.selection,!!message.team);
    if(parts.length!==message.workers.length||new Set(message.workers.map(w=>w.account)).size>2)throw Error('Invalid worker assignments.');
  }
  const count=message.selection.checks.length;
