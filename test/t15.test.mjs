@@ -259,3 +259,29 @@ test('Ask always waits for an inline decision and cancellation spends nothing',a
  assert.match((await pending).reason,/Canceled/);
  assert.equal(f.calls.length,0);
 });
+
+test('Full access sends bounded folder context to the selected account without an extra decision',async t=>{
+ const f=setup(t);
+ writeFileSync(resolve(f.project,'README.md'),'# Offline to-do list');
+ writeFileSync(resolve(f.project,'.env'),'LOCAL_ONLY=1');
+ await f.cmd('permissions-set',{mode:'full'});
+ const pending=f.cmd('goal-submit',{text:'Check what this folder has and explain how it works',requestId:randomUUID(),
+   lead:'antigravity',deliver:true,model:'gemini-4-hydrogen',effort:'medium'});
+ await Promise.race([pending,(async()=>{
+   for(let i=0;i<100&&!f.calls.length;i++){
+     const {decision}=await f.cmd('get');
+     if(decision){
+       await f.cmd('delivery-decision',{nonce:decision.nonce,decision:'cancel'});
+       assert.fail('Full access requested another decision');
+     }
+     await new Promise(resolve=>setTimeout(resolve,5));
+   }
+ })()]);
+ await pending;
+ assert.equal(f.calls.length,1);
+ const {contextManifest,recipient,model,effort}=f.calls[0];
+ assert.equal(recipient.id,'antigravity');
+ assert.equal(model,'gemini-4-hydrogen');
+ assert.equal(effort,'medium');
+ assert.deepEqual(validateContext(f.project,contextManifest,recipient).sources.map(source=>source.path),['README.md']);
+});

@@ -4,7 +4,7 @@ export const permissionLabels:Record<PermissionMode,string>={
   full:'Full access',ask:'Ask for approval',auto:'Approve for me',bypass:'Bypass permissions'
 };
 const descriptions:Record<PermissionMode,string>={
-  full:'Allows routine edits and local commands. Sensitive actions still ask.',
+  full:'Allows project context, edits and local commands. Sensitive actions still ask.',
   ask:'Asks before project changes and commands.',
   auto:'Handles routine work. Asks when more access is needed.',
   bypass:'Skips action confirmations in this workspace.'

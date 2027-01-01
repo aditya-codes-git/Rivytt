@@ -194,8 +194,9 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
       const repository=row.project,excluded=row.contextExcluded||[];
       if(!brief.reason&&brief.intent==='change'&&!row.leadCheckpoint?.auto&&row.leadCheckpoint)
         brief.reason='Resume the saved split first, or start a new task.';
-      const defaultCodex=input.model==='gpt-6.2-sol'&&input.effort==='medium'&&profiles()[goal.profile]?.provider!=='antigravity';
-      if(input.model&&!defaultCodex&&goal.flow)return {reason:'Visual repair uses the workflow model. Select the default model or start a separate chat.'};
+      const defaultModel=profiles()[goal.profile]?.provider==='antigravity'?'gemini-4-hydrogen':'gpt-6.2-sol';
+      const usesDefault=input.model===defaultModel&&input.effort==='medium';
+      if(input.model&&!usesDefault&&goal.flow)return {reason:'Visual repair uses the workflow model. Select the default model or start a separate chat.'};
       if(goal.flow&&!brief.reason){
         check();
         const summary={intent:brief.intent,account:brief.account,criterion:brief.criterion,checks:brief.checks,
@@ -353,7 +354,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           }
         }
       }
-      if(input.model&&!defaultCodex&&goal.graph&&!goal.graph.plan)brief.reason='Choose a model through the project composer.';
+      if(input.model&&!usesDefault&&goal.graph&&!goal.graph.plan)brief.reason='Choose a model through the project composer.';
       let decision='blocked';
       if(!brief.reason){
         check();
@@ -381,7 +382,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
             await askInChat(row,cross?'Share this task with the team?':'Allow private edits and review?',
               [row.project,...goal.graph.lines].join('\n\n'),canRemember,goal.graph.overview):
           goal.graph?(await prompt('Approve private assignments once?', [row.project,...goal.graph.lines].join('\n\n'))?'once':'cancel'):
-          rule&&input.policy!=='ask'?'reuse':goal.ranges&&input.deliver&&askInChat?
+          rule&&input.policy!=='ask'?'reuse':goal.ranges&&!automatic&&input.deliver&&askInChat?
             await askInChat(row,'Share project sources with '+goal.account+'?',details,canRemember):
             await allow('Allow '+goal.intent+' with '+goal.account+'?',details,canRemember);
         if(!canRemember&&decision==='remember')decision='once';

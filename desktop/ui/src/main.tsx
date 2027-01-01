@@ -178,11 +178,10 @@ function App() {
   const [capabilities,setCapabilities]=useState<ProviderCapabilities|null>(null),[chosenModel,setModel]=useState(''),[chosenEffort,setEffort]=useState<SendCommand['effort']|''>('');
   const [connected,setConnected]=useState(localStorage.getItem('rivytt-connected')!=='off');
   const catalogAccount=profiles.find(item=>item.id===selectedAccount);
-  const defaultModel=catalogAccount?.provider!=='antigravity'
-    ?capabilities?.models.find(item=>item.id==='gpt-6.2-sol'&&item.efforts.includes('medium'))
-    :undefined;
+  const defaultModelId=catalogAccount?.provider==='antigravity'?'gemini-4-hydrogen':'gpt-6.2-sol';
+  const defaultModel=capabilities?.models.find(item=>item.id===defaultModelId&&item.efforts.includes('medium'));
   const model=chosenModel||defaultModel?.id||'';
-  const effort=chosenEffort||((model==='gpt-6.2-sol'&&defaultModel)?'medium':'');
+  const effort=chosenEffort||(defaultModel?.id===model?'medium':'');
   const useNative=connected||Boolean(model);
   const catalogKey=catalogAccount?JSON.stringify([catalogAccount.id,catalogAccount.verifiedAt]):'';
   const [catalogRetry,retryCatalog]=useState(0);
