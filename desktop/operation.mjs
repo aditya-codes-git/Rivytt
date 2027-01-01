@@ -6,7 +6,7 @@ import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { readAccount } from '../src/codex-profile.ts';
-import { findCodex, propose, reply, proposalSchema, agentActionSchema, reviewSchema, reviewInstruction } from '../src/planner/provider.ts';
+import { findCodex, propose, reply, proposalSchema, agentActionSchema, reviewSchema, reviewInstruction, finalReplyInstruction } from '../src/planner/provider.ts';
 import { readGoogleAccount, googleModels, googleDiscussionBytes, generateGoogle, findAntigravity, googleEnvironment } from '../src/antigravity.ts';
 import { compileDraft, parseScope, planningContext } from '../src/planner/draft.ts';
 import { discover } from '../src/planner/repository.ts';
@@ -330,17 +330,17 @@ process.on('message', async message => {
         const {model,effort}=choice||message;
         if(worker?.provider!=='antigravity')return propose(input,model,{effort,launcher:worker?.launcher,profile:worker,signal,agentActions,review,
           scopedWorker:Boolean(message.team&&!review)});
-        if(review)return (await generateGoogle({...input,instruction:reviewInstruction},reviewSchema,worker.account,
+        if(review)return (await generateGoogle({...input,instruction:reviewInstruction+' '+finalReplyInstruction},reviewSchema,worker.account,
           {launcher:worker.launcher,model,effort,signal})).value;
         if(message.bootstrap&&!t&&!extra.length){
           const result=await generateGoogle({request:input.request,...(message.contract&&{requirements:appContract.instructions(message.contract.kind),revision:input.revision,failedCheck:input.failedCheck}),
-            instruction:'html is index.html, css is styles.css, js is app.js and readme is README.md. Use plain HTML, classic JS, localStorage, native controls. No URLs, dependencies, inline handlers or network. Link styles.css and defer app.js. Include lang, viewport and title. Use textContent for user data. Use short, clear functions without comments or indentation. Target 4500 bytes JS and 1500 bytes CSS. Minimize repetition. Include a form element, mobile layout and validation. Include short usage and test instructions in README.'},
+            instruction:'html is index.html, css is styles.css, js is app.js and readme is README.md. Use plain HTML, classic JS, localStorage, native controls. No URLs, dependencies, inline handlers or network. Link styles.css and defer app.js. Include lang, viewport and title. Use textContent for user data. Use short, clear functions without comments or indentation. Target 4500 bytes JS and 1500 bytes CSS. Minimize repetition. Include a form element, mobile layout and validation. Include short usage and test instructions in README. '+finalReplyInstruction},
             browserSchema,worker.account,{launcher:worker.launcher,model:message.model,effort:message.effort,signal,browserStarter:true,timeoutMs:195000});
           return browserProposal(result.value);
         }
         const instruction=agentActions?'Return one JSON action using agent.protocol. Only Rivytt can perform approved operations.':
           ((message.lead||message.browserEdit)&&input.instruction)||'Propose a small independently verifiable DAG. Use only approved exact paths and checks. Supply complete replacement text. Ask questions with an empty task list if information is insufficient.';
-        return (await generateGoogle({...input,instruction},agentActions?agentActionSchema:proposalSchema,worker.account,{launcher:worker.launcher,model,effort,signal})).value;
+        return (await generateGoogle({...input,instruction:instruction+' '+finalReplyInstruction},agentActions?agentActionSchema:proposalSchema,worker.account,{launcher:worker.launcher,model,effort,signal})).value;
       };
       let draft,repairBase,reviewProof;
       if(message.partner){
@@ -384,6 +384,7 @@ process.on('message', async message => {
       const file = join(directory, 'draft.json');
       writeNewJson(file, draft);
       result = { file, directory, repairBase,split:!!message.partner, base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions, request: draft.request,
+        ...(draft.finalReply&&{finalReply:draft.finalReply}),
         ...(reviewProof&&{reviewProof}),
         ...(message.bootstrap && { browserApp: true,template:message.template,assets:extra }),
         ...(message.recipe?.web&&{browserApp:true,template:'node'}),

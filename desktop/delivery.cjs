@@ -201,7 +201,25 @@ function controller({services,runtime,view,invoke,notify}){
       d.state=d.stop?'stopped':'attention';
       d.stage=d.stop?'Stopped':error.message.slice(0,240);
       if(d.stop&&row.run)await runtime(row,'/control/cancel',{}).catch(()=>{d.stage='Stop requested. Check run status.';});
-    }finally{active.delete(row.id);save(row);}
+    }finally{
+      if(d.state==='complete'&&row.delivery===d&&row.draft?.finalReply){
+        const reply=row.messages.findLast(message=>message.deliveryRunId===d.id);
+        if(reply){
+          reply.text=row.draft.finalReply;
+          reply.kind='text';
+          delete reply.plan;
+          delete reply.deliveryRunId;
+          const review=row.draft.reviewProof;
+          if(review){
+            reply.provider=review.provider;
+            reply.model=review.model;
+            delete reply.accountName;
+          }
+          d.providerReply=true;
+        }
+      }
+      active.delete(row.id);save(row);
+    }
   }
   // Only one embedded scheduler is active at a time. Queue local work independently of renderer IPC.
   let tail=Promise.resolve();

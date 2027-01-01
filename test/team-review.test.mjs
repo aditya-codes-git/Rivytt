@@ -76,7 +76,9 @@ test('a failing combination is repaired, retested and reviewed against the exact
      if(review){
        assert.equal(profile,workers[0]);
        assert.equal(packet.allowRepair,!packet.checksPassed);
-       return packet.checksPassed?pass:repair;
+       return packet.checksPassed
+         ? {...pass,finalReply:'Both modules now agree on the returned value.'}
+         : {...repair,finalReply:'Intermediate candidate only.'};
      }
      const {readPaths,checks}=packet.scope;
      return {version:1,questions:[],tasks:[{readPaths,checks,dependsOn:[],edits:[{path:readPaths[0],after:'proposal'}]}]};
@@ -87,6 +89,7 @@ test('a failing combination is repaired, retested and reviewed against the exact
    return {status:fail?'failed':'exited',counts:{fail:Number(fail)},output:'private log'};
  });
  assert.deepEqual(calls,['worker-a','worker-b','reviewer','reviewer']);
+ assert.equal(result.draft.finalReply,'Both modules now agree on the returned value.');
  assert.equal(runs.length,9);
  assert.deepEqual(runs.slice(-3),checks);
  const receipt=history();

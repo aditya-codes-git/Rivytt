@@ -2,13 +2,14 @@ import {createHash} from 'node:crypto';
 import {safeText} from '../src/security.ts';
 import {reviewIds} from './agent-steps.cjs';
 import {modelLabel} from './team-route.mjs';
+import {providerFinalReply} from '../src/planner/draft.ts';
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const exact=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(value)&&
   Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
 
 export function reviewResult(value,packet){
- if(!exact(value,['verdict','edits'])||!Array.isArray(value.edits)||
+ if(!(exact(value,['verdict','edits'])||exact(value,['verdict','edits','finalReply']))||!Array.isArray(value.edits)||
     !['pass','repair','block'].includes(value.verdict)||value.edits.length>packet.files.length)
    throw Error('Invalid combined review. No changes applied.');
  const {verdict,edits}=value;
@@ -50,13 +51,14 @@ export async function reviewCombined({team,workers,goal,ask,signal,guard,recordS
    const label=modelLabel(reviewer);
    emit({stage:(index?'Rechecking corrections with ':'Reviewing combined changes with ')+label});
    await recordStep(lease);
-   let status='failed',edits;
+   let status='failed',edits,finalReply;
    const start=performance.now();
    try{
      guard();signal.throwIfAborted();
      const result=await ask(packet,signal,profile,reviewer,true);
      guard();signal.throwIfAborted();
      edits=reviewResult(result,packet);
+     finalReply=providerFinalReply(result.finalReply);
      status=edits.length?'corrected':'verified';
    }finally{
      await recordStep({...lease,outcome:{status:signal.aborted?'interrupted':status,artifact,
@@ -68,7 +70,7 @@ export async function reviewCombined({team,workers,goal,ask,signal,guard,recordS
      const proof={version:1,candidate:artifact,model:reviewer.model,effort:reviewer.effort,
        provider:profile.provider||'codex',rounds:index+1,corrected,checks:candidate.checks};
      emit({stage:'Combined review passed',candidate:artifact});
-     return {draft:candidate.draft,reviewProof:proof};
+     return {draft:{...candidate.draft,...(finalReply&&{finalReply})},reviewProof:proof};
    }
    corrected.push(...edits.map(edit=>edit.path));
    emit({stage:'Rechecking '+corrected.length+' corrected '+(corrected.length===1?'file':'files')});

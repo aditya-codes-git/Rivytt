@@ -924,8 +924,9 @@ function App() {
             <Button onClick={()=>void answerDecision('cancel')}>Cancel</Button>
           </div>
         </section>}
-        {delivery&&conversation&&<section className="chat-delivery" aria-label="Delivery" data-delivery-id={delivery.id}>
-          <div role={delivery.state==='attention'?'alert':'status'}>{delivery.stop&&delivery.state==='running'?'Stopping…':conversation.folderApplication?.state==='restored'?'Original files restored':delivery.stage}</div>
+        {delivery&&conversation&&<section className="chat-delivery" aria-label="Delivery" data-delivery-id={delivery.id} data-delivery-state={delivery.state}>
+          {(!delivery.providerReply||delivery.saveConflict||conversation.folderApplication?.state==='restored')&&
+            <div role={delivery.state==='attention'?'alert':'status'}>{delivery.stop&&delivery.state==='running'?'Stopping…':conversation.folderApplication?.state==='restored'?'Original files restored':delivery.stage}</div>}
           {delivery.state==='attention'&&<Button onClick={()=>openPanel('Agents')}>Inspect failure</Button>}
           {delivery.state==='complete'&&<>
             {conversation.resultSummary&&<p style={{whiteSpace:'pre-line'}}>{conversation.resultSummary}</p>}

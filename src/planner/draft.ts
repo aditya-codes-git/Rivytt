@@ -10,7 +10,11 @@ export type Scope = { readPaths: string[]; writePaths: string[]; checks: string[
   protectedPaths: string[]; maxParallel: number; allowDelete: boolean; quality?: QualityPolicy };
 type Intent = { goal: string; acceptance: string[]; readPaths: string[] };
 export type Draft = { version: 1; repository: string; base: string; request: string; scope: Scope;
-  source: string; proposal: unknown; plan: GitPlan | null; questions: string[]; intents: Record<string, Intent>; references: SourceRef[] };
+  source: string; proposal: unknown; plan: GitPlan | null; questions: string[]; intents: Record<string, Intent>; references: SourceRef[]; finalReply?: string };
+
+export function providerFinalReply(value: unknown): string | undefined {
+  if (typeof value === 'string' && value.trim() && Buffer.byteLength(value) <= 4096 && safeText(value)) return value;
+}
 
 function fields(value: unknown, allowed: string[], label: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new InvalidInput(`${label} must be an object`);
@@ -84,7 +88,7 @@ export function planningContext(repo: Repository, goal: string, scope: Scope) {
 
 export function compileDraft(repo: Repository, goal: string, scope: Scope, proposal: unknown, source: string): Draft {
   const context = planningContext(repo, goal, scope);
-  const data = fields(proposal, ['version','questions','tasks'], 'proposal');
+  const data = fields(proposal, ['version','questions','tasks','finalReply'], 'proposal');
   if (data.version !== 1) throw new InvalidInput('Proposal version must be 1');
   const questions = list(data.questions, 'questions', 0, 12, item => string(item, 'question'));
   const entries = list(data.tasks, 'tasks', questions.length ? 0 : 1, 32, item => item);
@@ -117,7 +121,10 @@ export function compileDraft(repo: Repository, goal: string, scope: Scope, propo
   });
   const plan = questions.length ? null : parseGitPlan({ version: 1, finalChecks: scope.finalChecks, maxParallel: scope.maxParallel,
     protectedPaths: [...new Set([...scope.protectedPaths, ...scope.checks])], tasks, ...(scope.quality && { quality: scope.quality }) });
-  return { version: 1, repository: repo.root, base: repo.base, request: goal, scope, source, proposal, plan, questions, intents,
+  const { finalReply: reply, ...structured } = data;
+  const finalReply = plan ? providerFinalReply(reply) : undefined;
+  return { version: 1, repository: repo.root, base: repo.base, request: goal, scope, source,
+    proposal: { ...structured, ...(finalReply && { finalReply }) }, plan, questions, intents, ...(finalReply && { finalReply }),
     references: context.sources.map(({ path, oid, lines }) => ({ path, oid, lines })) };
 }
 

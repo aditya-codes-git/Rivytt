@@ -168,6 +168,7 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     await submit('the current todolist is in light mode make a button at the top right which can make it switch between dark and light mode and keep the dark mode colors to be black grey and around that only dont introduce dark blue and all those sorts of colors please');
     const before=require('electron').BrowserWindow.getAllWindows().length;
     const preview=await previewFrame();
+    await wait('document.querySelectorAll(".message.assistant .message-markdown strong")[0]?.textContent==="Theme"');
     assert.equal(row().delivery.state,'complete');
     assert.equal(row().delivery.starter,false);
     assert.equal(row().messages.filter(message=>message.role==='user').length,3);
@@ -186,7 +187,10 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     await ev('window.browserTab=document.querySelector(".project-browser [role=tab]");true');
     await submit('Rename the Tasks heading to My tasks. Keep the theme toggle and verify the app.');
     await wait('document.querySelector(".chat-delivery")?.dataset.deliveryId!=='+JSON.stringify(firstDelivery)+
-      ' && document.querySelector(".chat-delivery")?.innerText.includes("Saved to your project")');
+      ' && document.querySelector(".chat-delivery")?.dataset.deliveryState==="complete"');
+    const replies='[...document.querySelectorAll(".message.assistant .message-markdown strong")].map(node=>node.textContent).slice(-2)';
+    assert.deepEqual(await ev(replies),['Theme','My tasks']);
+    assert.doesNotMatch(await ev('document.querySelector(".chat-delivery").innerText'),/Saved to your project|Verified:/);
     await wait('document.querySelector(".chat-app-preview")?.src && document.querySelector(".chat-app-preview").src!=='+JSON.stringify(firstUrl));
     const updated=await previewFrame();
     assert.equal(await ev('window.browserTab===document.querySelector(".project-browser [role=tab]")'),true);
@@ -201,6 +205,7 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     await click('.project-group nav button:enabled');
     const reopened=await previewFrame();
     assert.equal(await reopened.executeJavaScript('Boolean(document.getElementById("theme-toggle"))'),true);
+    assert.deepEqual(await ev(replies),['Theme','My tasks']);
     assert.equal(report.dialogs,0);
     assert.equal(readFileSync(join(require('node:path').dirname(smokeFile),'google-count.txt'),'utf8'),'4');
     report.passed=true;
@@ -271,6 +276,9 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
       report.chat={routineApprovals:0,remainedInChat:true,inlinePreview:true,sameComposer:true};
     }
     if(s.live)assert.equal(row().turn.provider,s.live);
+    if(!s.live&&kind==='tip'){
+      await wait('[...document.querySelectorAll(".message.assistant")].some(node=>node.innerText.includes("Open the local app to try the finished controls."))');
+    }
     const {attempts,corrected,revision:hash}=row().draft.appContract;report[kind]={attempts,corrected,hash};
     await click('button[aria-label="Details"]');
     await click('.flyout-options[aria-label=Details] button[aria-label="Open app in a window"]');

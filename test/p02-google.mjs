@@ -22,7 +22,7 @@ if(process.argv.includes('--phase1')){
    const source=path=>context.sources.find(file=>file.path===path).text;
    assert.match(context.request,/dont introduce dark blue/);
    assert.equal(context.scope.writePaths.length,3);
-   response={version:1,questions:[],tasks:[{id:'theme',goal:'Add a dark mode toggle',acceptance:['Theme can be switched'],
+   response={version:1,questions:[],finalReply:'Use **Theme** to switch palettes. Your choice stays on this device.',tasks:[{id:'theme',goal:'Add a dark mode toggle',acceptance:['Theme can be switched'],
      readPaths:['index.html','app.js','styles.css'],checks:['checks/rivytt-browser.test.mjs'],dependsOn:[],edits:[
        {path:'index.html',after:source('index.html').replace('<body>','<body><button id="theme-toggle" aria-label="Toggle dark mode">Theme</button>')},
        {path:'styles.css',after:source('styles.css')+'\n#theme-toggle{position:absolute;right:1rem;top:1rem}html[data-theme="dark"]{background:#121212;color:#f5f5f5}'},
@@ -32,7 +32,7 @@ if(process.argv.includes('--phase1')){
    const html=context.sources.find(file=>file.path==='index.html').text;
    assert.match(html,/id="theme-toggle"/);
    assert.match(context.request,/Rename the Tasks heading/);
-   response={version:1,questions:[],tasks:[{id:'heading',goal:'Rename the tasks heading',acceptance:['My tasks appears'],
+   response={version:1,questions:[],finalReply:'The page now says **My tasks**. Your saved tasks and theme choice still work the same way.',tasks:[{id:'heading',goal:'Rename the tasks heading',acceptance:['My tasks appears'],
      readPaths:['index.html'],checks:['checks/rivytt-browser.test.mjs'],dependsOn:[],edits:[
        {path:'index.html',after:html.replace('<h1>Tasks</h1>','<h1>My tasks</h1>')},
      ]}]};
@@ -41,7 +41,7 @@ if(process.argv.includes('--phase1')){
 }else if(process.argv.includes('--phase2-todo')){
  const {tasks:[{edits}]}=(await import('./phase2-fixture.mjs')).proposal(input);
  const [html,css,js,readme]=edits.map(edit=>edit.after);
- const response={html,css,js,readme};
+ const response={html,css,js,readme,finalReply:'Open the app to add a task. Your list stays on this device.'};
  console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify(response)}}));
 }else if(process.argv.includes('--delivery')){
  if(!input.includes('personal expense tracker from scratch'))throw Error('Unexpected prompt');

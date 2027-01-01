@@ -109,7 +109,7 @@ module.exports = function workspace(services) {
     const context=grant?{id:grant.id,revision:grant.revision,recipient:{id:grant.recipient.id,name:grant.recipient.name},ranges:grant.ranges,bytes:grant.bytes,expiresAt:grant.fact?.expiresAt}:undefined;
     return { ...conversations.public(row),permissionMode:permissions.projectMode(conversations,row)||'auto',decision:decisions.get(row.id)?.prompt,context,sourceEpoch:epoch,viewSequence:sequence, folderMode: Boolean(row.folderRun || row.projectKind === 'folder'), folderApplication,
       previewReady:browserOutput(row)&&row.delivery?.state==='complete'&&Boolean(row.delivery.commit)&&folderApplication?.state!=='restored',
-      resultSummary:row.delivery?.state==='complete'?require('./delivery.cjs').resultText(row.draft):undefined,
+      resultSummary:row.delivery?.state==='complete'&&!row.delivery.providerReply?require('./delivery.cjs').resultText(row.draft):undefined,
       busy: busy.has(row.id)&&row.delivery?.state!=='running' };
   };
   const {coordinator,savedFolderRun}=require('./goals.cjs');
@@ -295,7 +295,10 @@ module.exports = function workspace(services) {
       if(input.version!==1||!row.draft?.plan||row.revision!==input.revision||busy.has(row.id)||preparing.has(row.id)||
         row.pendingSubmission||row.delivery||!row.draft.browserApp||row.draft.template||!row.draft.folderDirectory)
         throw Error('Select a pending browser starter.');
-      delivery.begin(row,randomUUID());conversations.save();notify(row.id);
+      delivery.begin(row,randomUUID());
+      const reply=row.messages.findLast(message=>message.role==='assistant'&&message.kind==='plan'&&message.revision===row.revision);
+      if(reply&&row.draft.finalReply)reply.deliveryRunId=row.delivery.id;
+      conversations.save();notify(row.id);
       delivery.enqueue(row);return view(row);
     }
     if(row.standalone&&(!['get','repository','transcript-sync','provider-capabilities','send','interrupt','reset-thread'].includes(action)||
@@ -1174,6 +1177,7 @@ module.exports = function workspace(services) {
             pending.browserChecked=true;
             pending.text=expense.report(result.browserProof);
           }else pending.text = result.plan ? (auto?.graph?'Individual and combined checks passed. Review the private diff before creating a run.':auto?.agent?'The frozen test failed on the original and passed twice on the private changes. Review any requirements beyond that test and inspect the diff.':'Plan prepared. Review the exact changes before creating a private run.') : result.questions.join('\n');
+          if(result.plan&&result.finalReply)pending.text=result.finalReply;
         }
         if(auto?.deliver&&row.draft?.plan&&input.mode!=='ask'){
           const policy=conversations.rows.find(item=>item.project===row.project&&item.permissionPolicy)?.permissionPolicy;

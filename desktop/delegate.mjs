@@ -3,6 +3,7 @@ import {discoverRepair,executionContextGrant,inspectProject,validateExecutionCon
 import {runtimeFor,python} from './runtime-adapters.mjs';
 import {diagnose,runCandidate} from './isolated-check.mjs';
 import {createHash} from 'node:crypto';
+import {providerFinalReply} from '../src/planner/draft.ts';
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function goalsFor(goal){
  const lines=goal.split(/\r?\n/).map(g=>g.trim()).filter(Boolean);
@@ -107,7 +108,7 @@ export async function delegate(message,repo,ask,compile,signal,emit){
      task.checks?.length!==1||task.checks[0]!==check||task.dependsOn?.length!==0)
      throw Error('Worker exceeded its approved scope.');
    emit({stage:label+' · proposal received'});
-   return {...task,id:'worker-'+(i+1),dependsOn:after.map(j=>'worker-'+(j+1))};
+   return {task:{...task,id:'worker-'+(i+1),dependsOn:after.map(j=>'worker-'+(j+1))},reply:providerFinalReply(response.finalReply)};
  }
  const tasks=new Array(parts.length).fill(null);
  while(tasks.includes(null)){
@@ -123,7 +124,9 @@ export async function delegate(message,repo,ask,compile,signal,emit){
    }));
    stop.throwIfAborted();
  }
- const draft=compile({version:1,questions:[],tasks});
+ const draft=compile({version:1,questions:[],tasks:tasks.map(result=>result.task)});
+ const finalReply=tasks.map(result=>result.reply).filter(Boolean).join('\n\n');
+ if(finalReply)draft.finalReply=finalReply;
  const files=original.slice(count).map(f=>({...f,text:draft.plan.tasks.find(t=>t.edits[0].path===f.path).edits[0].after}));
  const candidate=hash(files.map(({path,text})=>[path,text]));
  for(const test of original.slice(0,count)){

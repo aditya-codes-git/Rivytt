@@ -12,13 +12,14 @@ const protocol = [
 
 function parseAction(value) {
   const invalid = () => { throw Error('Invalid agent action. No operation authorized.'); };
-  if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      Object.keys(value).sort().join(',') !== 'action,argument,questions,tasks,version') invalid();
-  const {version, action, argument, questions, tasks} = value;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
+  const {finalReply,...actionFields}=value;
+  if(Object.keys(actionFields).sort().join(',') !== 'action,argument,questions,tasks,version') invalid();
+  const {version, action, argument, questions, tasks} = actionFields;
   if (version !== 1 || typeof argument !== 'string' || !Array.isArray(tasks) || !Array.isArray(questions)) invalid();
   if (action === 'propose' || action === 'clarify') {
     if (argument || (action === 'propose' ? tasks.length !== 1 || questions.length : tasks.length || !questions.length)) invalid();
-    return {action, proposal:{version, questions, tasks}};
+    return {action, proposal:{version, questions, tasks, finalReply}};
   }
   if (!['read','search'].includes(action) || tasks.length || questions.length ||
       !argument.trim() || argument.length > (action === 'read' ? 512 : 128) ||
