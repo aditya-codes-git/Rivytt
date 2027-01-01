@@ -53,6 +53,19 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,conversations})=>{
    assert.equal(await ev('document.querySelector("#composer").value'),'');
    assert.equal(await ev('!!document.querySelector(".composer-project-row,.empty-thread")'),false);
    await capture('scope');
+   if(setupSmoke.cancel){
+     assert.ok(!live);
+     report.stage='canceling scope';
+     await ev('document.querySelector(".execution-card .actions button:last-child").click();true');
+     await wait('!'+access+' && document.querySelector("#composer:read-write") && document.querySelector(".send-button:enabled")');
+     assert.equal(await ev('document.querySelector("#composer").value'),goal);
+     assert.equal(await ev('document.querySelectorAll(".message.user").length'),0);
+     assert.equal(row().messages.length,0);
+     assert.ok(!row().run&&!row().delivery&&!row().turn);
+     assert.equal(report.dialogs,0);
+     Object.assign(report,{passed:true,stage:'canceled',restored:true});
+     return;
+   }
    report.decisions++;report.stage='verifying';save();
    await ev('document.querySelector(".execution-card .actions .primary").click();true');
    await wait('!'+access);

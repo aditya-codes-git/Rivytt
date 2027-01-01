@@ -109,7 +109,7 @@ function goalLedger(db){
       const receipt=db.prepare("SELECT summary FROM goals_v1 WHERE json_extract(summary,'$.scope')=? ORDER BY rowid DESC LIMIT 1").get(grant.scope);
       if(!receipt)return null;
       const summary=JSON.parse(receipt.summary);
-      return {remaining:grant.remaining,expires:grant.expires,recipient:summary.account,intent:summary.intent,paths:summary.paths??null};
+      return {remaining:grant.remaining,expires:grant.expires,recipient:summary.teamNames?.join(' + ')||summary.account,intent:summary.intent,paths:summary.paths??null};
     }
     if(op==='goal-revoke')return db.prepare('DELETE FROM goal_grants_v1 WHERE project=?').run(project).changes;
     if(op==='goal-rule')return rule()||null;
@@ -268,6 +268,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
             capabilities:workers.map(w=>hash([w.capabilities,w.available]))};
           if(plan){
             const names=[...new Set([...workers.filter((_,i)=>!slots[i]),reviewer].map(p=>p.name))];
+            goal.graph.names=names;
             goal.graph.overview=names.join(' + ')+' · Up to '+plan.budget+' requests\n'+
               'Share this goal and scoped files for private edits and review. Tests stay local. Your folder stays unchanged.';
           }
@@ -380,7 +381,10 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
       const summary={...(input.permissionMode&&{permissionMode:input.permissionMode}),...(goal.deliver&&{delivery:'private-checks-v1'}),intent:brief.intent,reason:brief.reason,account:brief.account,criterion:brief.criterion,
         constraint:brief.constraint,checks:brief.checks,paths:brief.paths,requestId:id,objective:input.text.trim().slice(0,180),
         at:Date.now(),...(goal.graph&&{assignments:goal.graph.lines}),budget:goal.graph?.plan?.budget??(goal.graph?goal.graph.lead.checkpoint.slots.filter(slot=>!slot).length+(goal.graph.lead.checkpoint.parts.some(part=>part.runtime)?1:0):goal.agent?3:goal.appContract?2:decision==='remember'?5:1),scope};
-      if(goal.graph?.plan)summary.teamGrant=require('./agent-steps.cjs').teamGrant(goal.graph.plan,goal.graph.workers);
+      if(goal.graph?.plan){
+        summary.teamNames=goal.graph.names;
+        summary.teamGrant=require('./agent-steps.cjs').teamGrant(goal.graph.plan,goal.graph.workers);
+      }
       const reserved=await call('goal-reserve',{scope,id,digest,summary,decision});
       if(reserved==='duplicate')return {reason:'Goal already recorded. Check history before sending another request.'};
       if(reserved!=='new')throw Error('Goal ID or approval expired. Review again.');

@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
 import {mkdtempSync,mkdirSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {discoverGraph,validateGraph} from '../desktop/auto-graph.mjs';
 import {planTeam} from '../desktop/team-route.mjs';
 import {validateCommand} from '../desktop/commands.cjs';
-import {coordinator,resolveGoal} from '../desktop/goals.cjs';
+import {coordinator,resolveGoal,goalLedger} from '../desktop/goals.cjs';
 import fixture from './t3-fixture.cjs';
 
 const profiles={
@@ -122,5 +123,48 @@ test('composer lead permits only disclosed handoffs and provider-only constraint
  await submit(fixture.goal+' using one agent');
  assert.deepEqual(sent[1].goal.graph.route.owners,['one','one']);
  await assert.rejects(submit(fixture.goal,{pin:'one'}),/one lead/);
+ unchanged();
+});
+
+test('remembered teams list recipients, bind models and stop on revocation or the fifth use',async t=>{
+ const db=new DatabaseSync(':memory:');
+ t.after(()=>db.close());
+ const project=mkdtempSync(join(tmpdir(),'rv-team-permission-'));
+ const unchanged=fixture.setup(project);
+ const mapped=discoverGraph(project,fixture.goal,{id:'one',generation:'A'});
+ let prompts=0;
+ const run=coordinator({
+   profiles:()=>profiles,core:{goal:goalLedger(db)},
+   askInChat:async(_row,_title,_details,remember)=>{prompts++;return remember?'remember':'once';},
+   operation:async m=>{
+     if(m.action==='repository')return {checks:mapped.selection.checks};
+     if(m.action==='auto-graph')return mapped;
+     if(m.action==='chat-capabilities')return catalog(m.profile);
+     assert.fail(m.action);
+   }
+ },(id,p)=>({id,name:p.name,generation:p.account}));
+ const row=()=>({id:randomUUID(),project,selection:{readPaths:[],writePaths:[],newPaths:[],checks:[]}});
+ const send=async(extra={})=>{
+   const task=row(),requestId=randomUUID();
+   const result=await run(task,{...input,id:task.id,action:'goal-submit',version:1,requestId,policy:'auto',...extra},
+     async()=>({turn:{id:requestId,status:'complete'}}));
+   assert.equal(result.conversation.turn.status,'complete');
+ };
+ const read=()=>run(row(),{action:'goal-permissions'});
+ await send();
+ const grant=await read();
+ assert.equal(grant.recipient,'First + Google');
+ assert.equal(grant.remaining,4);
+ for(let i=0;i<4;i++)await send();
+ assert.equal(prompts,1);
+ assert.equal(await read(),null);
+ await send();
+ assert.equal(prompts,2);
+ await send({effort:'high'});
+ assert.equal(prompts,3);
+ await run(row(),{action:'goal-revoke'});
+ assert.equal(await read(),null);
+ await send({effort:'high'});
+ assert.equal(prompts,4);
  unchanged();
 });

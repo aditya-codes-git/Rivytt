@@ -8,7 +8,8 @@ import {goal,projectFixture,fixtureProfiles} from './team-fixture.mjs';
 import {diagnose,runCandidate} from '../desktop/isolated-check.mjs';
 
 const [route,installed,...args]=process.argv.slice(2);
-const live=args.includes('--live');
+const live=args.includes('--live'),cancel=args.includes('--cancel');
+assert.ok(!cancel||!live,'Cancellation is tested with offline peers.');
 assert.ok(['codex','antigravity','mixed'].includes(route));
 if(live)assert.ok(installed&&installed!=='--dev'&&process.env.RIVYTT_TEAM_CALLS==='5','Use an installed candidate and a fresh five-call limit.');
 const root=mkdtempSync(join(tmpdir(),'rv-prompt-')),dir=join(root,'smoke-user-data');
@@ -33,7 +34,7 @@ const row=conversations.create(project);
 row.title='Fix checkout totals';
 conversations.save();
 const profiles=join(dir,'profiles.json');
-writeFileSync(config,JSON.stringify({teamDemo:true,id:row.id,goal,route,live}));
+writeFileSync(config,JSON.stringify({teamDemo:true,id:row.id,goal,route,live,cancel}));
 writeFileSync(profiles,JSON.stringify(live?subscriptions():fixtureProfiles(dir,selected,route==='mixed'?'integration':'clean')));
 const env={...process.env,RIVYTT_DESKTOP_SMOKE:result,RIVYTT_WORKSPACE_SMOKE:'1',
  RIVYTT_DESKTOP_SETUP_FIXTURE:config,RIVYTT_CHECK_DOCKER:'1'};
@@ -47,20 +48,29 @@ try{
  console.log(JSON.stringify(report));
  assert.ok(report.passed);
  assert.ok(dev||report.packaged);
- if(!live){
-   const trace=readFileSync(join(dir,'requests.jsonl'),'utf8').trim().split('\n').map(JSON.parse);
-   assert.deepEqual([...new Set(trace.map(request=>request.provider))].sort(),selected.sort());
-   assert.equal(trace.length,report.team.calls);
-   if(route==='mixed')assert.deepEqual(report.team.corrected,['ui.cjs']);
+ if(cancel){
+   assert.ok(report.restored);
+   assert.equal(read(store).conversations[0].messages.length,0);
+   assert.throws(()=>readFileSync(join(dir,'requests.jsonl')),{code:'ENOENT'});
+   console.log('Canceled with the draft restored. No model calls.');
+ }else{
+   if(!live){
+     const trace=readFileSync(join(dir,'requests.jsonl'),'utf8').trim().split('\n').map(JSON.parse);
+     assert.deepEqual([...new Set(trace.map(request=>request.provider))].sort(),selected.sort());
+     assert.equal(trace.length,report.team.calls);
+     if(route==='mixed')assert.deepEqual(report.team.corrected,['ui.cjs']);
+   }
+   // A separate unseen set of inputs. Never execute generated JavaScript on the host.
+   const saved=read(store).conversations[0];
+   const files=saved.draft.plan.tasks.flatMap(t=>t.edits.map(({path,after})=>({path,text:after})));
+   const probe={path:'extra.test.cjs',text:"require('node:test')('new inputs',()=>{const a=require('node:assert/strict'),total=require('./service.cjs'),label=require('./ui.cjs');for(const [p,n] of [[1,1],[4,0],[7,9],[123,45]]){a.equal(total(p,n),p*n);a.equal(label(total(p,n)),p*n===1?'1 cent':(p*n)+' cents')}});"};
+   const signal=AbortSignal.timeout(60000);
+   const extra=await runCandidate([probe,...files],probe.path,await diagnose(signal),signal,true);
+   assert.equal(extra.status,'exited');
+   unchanged();
+   writeFileSync(result,JSON.stringify({...report,heldOutChecks:4,originalsUnchanged:true},null,2));
+   console.log('Unseen Docker cases passed. Original checkout unchanged.');
  }
- // A separate unseen set of inputs. Never execute generated JavaScript on the host.
- const saved=read(store).conversations[0];
- const files=saved.draft.plan.tasks.flatMap(t=>t.edits.map(({path,after})=>({path,text:after})));
- const probe={path:'extra.test.cjs',text:"require('node:test')('new inputs',()=>{const a=require('node:assert/strict'),total=require('./service.cjs'),label=require('./ui.cjs');for(const [p,n] of [[1,1],[4,0],[7,9],[123,45]]){a.equal(total(p,n),p*n);a.equal(label(total(p,n)),p*n===1?'1 cent':(p*n)+' cents')}});"};
- const signal=AbortSignal.timeout(60000);
- const extra=await runCandidate([probe,...files],probe.path,await diagnose(signal),signal,true);
- assert.equal(extra.status,'exited');
- console.log('Unseen Docker cases passed. Original checkout unchanged.');
 }finally{
  unlinkSync(profiles);
  unchanged();
