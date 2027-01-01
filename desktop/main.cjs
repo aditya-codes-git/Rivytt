@@ -135,9 +135,15 @@ async function open(kind, path, title, embedded = false) {
     const address = await new Promise((resolve, reject) => {
       const timer = setTimeout(() => { child.kill(); reject(new Error('The selected runtime did not start within 20 seconds.')); }, 20000);
       child.once('error', error => { clearTimeout(timer); reject(error); });
-      child.once('exit', () => { clearTimeout(timer); reject(new Error(diagnostics || 'The selected runtime could not open.')); });
+      child.once('exit', () => { clearTimeout(timer); reject(new Error(/database is locked/i.test(diagnostics)?
+        'The run database is busy. Give it a moment and reopen the chat.':'The selected run could not open. Try reopening it from your chat.')); });
       child.once('message', message => {
         clearTimeout(timer);
+        if(message?.startupFailure){
+          reject(new Error(message.startupFailure==='database-busy'?
+            'The run database is busy. Give it a moment and reopen the chat.':'The selected run could not open. Try reopening it from your chat.'));
+          return;
+        }
         if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(message?.url ?? '')) { child.kill(); reject(new Error('Invalid runtime address')); }
         else resolve(message.url);
       });

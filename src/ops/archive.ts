@@ -81,7 +81,7 @@ function sqliteCheck(db: DatabaseSync, integration = false) {
 }
 
 export function assertSchedulerDatabase(path: string) {
-  const db = new DatabaseSync(path, { readOnly: true });
+  const db = new DatabaseSync(path, { readOnly: true, timeout: 5000 });
   try { sqliteCheck(db); } finally { db.close(); }
 }
 

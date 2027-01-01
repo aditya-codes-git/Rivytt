@@ -1,7 +1,14 @@
 import { startDashboard } from '../src/dashboard/server.ts';
 const [kind, path] = process.argv.slice(2);
 if (!['db', 'state'].includes(kind) || !path || !process.send) throw new Error('Desktop runtime requires an IPC parent and selected state');
-const server = await startDashboard({ [kind]: path, port: 0 });
+let server;
+try {
+  server=await startDashboard({ [kind]: path, port: 0 });
+} catch(error) {
+  const busy=typeof error.errcode==='number'&&[5,6].includes(error.errcode&255);
+  await new Promise(resolve=>process.send({startupFailure:busy?'database-busy':'runtime-unavailable'},resolve));
+  process.exit(1);
+}
 process.send({ url: server.url });
 const {watch}=await import('node:fs');
 const {basename,dirname}=await import('node:path');
