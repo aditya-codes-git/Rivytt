@@ -109,6 +109,7 @@ module.exports = function workspace(services) {
     const context=grant?{id:grant.id,revision:grant.revision,recipient:{id:grant.recipient.id,name:grant.recipient.name},ranges:grant.ranges,bytes:grant.bytes,expiresAt:grant.fact?.expiresAt}:undefined;
     return { ...conversations.public(row),permissionMode:permissions.projectMode(conversations,row)||'auto',decision:decisions.get(row.id)?.prompt,context,sourceEpoch:epoch,viewSequence:sequence, folderMode: Boolean(row.folderRun || row.projectKind === 'folder'), folderApplication,
       previewReady:browserOutput(row)&&row.delivery?.state==='complete'&&Boolean(row.delivery.commit)&&folderApplication?.state!=='restored',
+      resultSummary:row.delivery?.state==='complete'?require('./delivery.cjs').resultText(row.draft):undefined,
       busy: busy.has(row.id)&&row.delivery?.state!=='running' };
   };
   const {coordinator,savedFolderRun}=require('./goals.cjs');
@@ -1152,7 +1153,8 @@ module.exports = function workspace(services) {
             (row.completedRuns??=[]).push({run:row.run,folderRun:row.folderRun,delivery:row.delivery,revision:row.revision});
             const priorResult=row.messages.findLast(message=>message.deliveryRunId===row.delivery.id);
             if(priorResult){
-              priorResult.kind='text';priorResult.text=row.folderRun?'Saved to your project.':'Verified revision integrated.';
+              priorResult.kind='text';
+              priorResult.text=[require('./delivery.cjs').resultText(row.draft),row.folderRun?'Saved to your project.':'Verified revision integrated.'].filter(Boolean).join('\n');
               delete priorResult.plan;delete priorResult.deliveryRunId;
             }
             delete row.run;delete row.folderRun;delete row.delivery;delete row.browserApp;

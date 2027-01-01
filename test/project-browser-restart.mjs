@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFile} from 'node:child_process';
+import {createServer} from 'node:http';
+import {promisify} from 'node:util';
 import {mkdirSync,mkdtempSync,readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -14,12 +16,20 @@ const root=mkdtempSync(join(tmpdir(),'rivytt-browser-restart-')),data=join(root,
 mkdirSync(data);
 writeFileSync(join(data,'conversations-v1.json'),JSON.stringify({version:1,conversations:[conversation]}));
 const setup=join(root,'setup.json'),result=join(root,'result.json');
-for(const reopen of [false,true]){
- writeFileSync(setup,JSON.stringify({phase2:true,kind:'browser-restart',id:conversation.id,reopen}));
- execFileSync(exe,[],{windowsHide:true,timeout:90000,env:{...process.env,RIVYTT_DESKTOP_SMOKE:result,
-   RIVYTT_WORKSPACE_SMOKE:'1',RIVYTT_DESKTOP_SETUP_FIXTURE:setup}});
- const report=JSON.parse(readFileSync(result));
- assert.ok(report.passed,JSON.stringify(report));
- assert.ok(report.packaged);
-}
-console.log('Existing verified app auto-opened. Project storage survived a new tab and an app restart.');
+const server=createServer((request,response)=>{
+ response.setHeader('Content-Type','text/html');
+ response.end(request.url==='/two'?'<title>Second page</title><h1>Second</h1>':'<title>First page</title><a href="/two">Next page</a>');
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+try{
+ for(const reopen of [false,true]){
+  writeFileSync(setup,JSON.stringify({phase2:true,kind:'browser-restart',id:conversation.id,reopen,
+   webURL:'http://127.0.0.1:'+server.address().port+'/'}));
+  await promisify(execFile)(exe,[],{windowsHide:true,timeout:90000,env:{...process.env,RIVYTT_DESKTOP_SMOKE:result,
+    RIVYTT_WORKSPACE_SMOKE:'1',RIVYTT_DESKTOP_SETUP_FIXTURE:setup}});
+  const report=JSON.parse(readFileSync(result));
+  assert.ok(report.passed,JSON.stringify(report));
+  assert.ok(report.packaged);
+ }
+}finally{server.close();}
+console.log('Verified result summary, saved task after restart, and native HTTP navigation, back and forward.');

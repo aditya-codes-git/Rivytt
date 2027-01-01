@@ -63,6 +63,23 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
       await ev('document.querySelector(".project-browser-empty button").click();true');
       const reopened=await previewFrame();
       assert.equal(await reopened.executeJavaScript('document.querySelector("#task-list").innerText.includes("Browser restart probe")'),true);
+      assert.doesNotMatch(await ev('document.querySelector(".project-browser").innerText'),/Saved project/);
+      assert.match(await ev('document.querySelector(".chat-delivery").innerText'),/Verified:.*syntax/);
+      if(s.webURL){
+        await click('button[aria-label="New tab"]');
+        await ev('(()=>{const input=document.querySelector(\'[aria-label="Project URL"]\');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,'+JSON.stringify(s.webURL)+');input.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
+        await ev('document.querySelector(".project-browser-toolbar").requestSubmit();true');
+        await wait('document.querySelector(".project-browser [role=tab][aria-selected=true]")?.textContent==="First page"');
+        const native=window.contentView.children.find(child=>child.webContents?.getURL()===s.webURL);
+        assert.ok(native);
+        assert.equal(await native.webContents.executeJavaScript('typeof window.rivyttDesktop'),'undefined');
+        await native.webContents.executeJavaScript('document.querySelector("a").click()').catch(()=>{});
+        await wait('document.querySelector(".project-browser [role=tab][aria-selected=true]")?.textContent==="Second page"');
+        await click('.project-browser-toolbar button[aria-label=Back]:enabled');
+        await wait('document.querySelector(".project-browser [role=tab][aria-selected=true]")?.textContent==="First page"');
+        await click('.project-browser-toolbar button[aria-label=Forward]:enabled');
+        await wait('document.querySelector(".project-browser [role=tab][aria-selected=true]")?.textContent==="Second page"');
+      }
     }
     assert.equal(report.dialogs,0);
     report.passed=true;

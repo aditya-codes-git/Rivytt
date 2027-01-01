@@ -917,6 +917,7 @@ function App() {
           <div role={delivery.state==='attention'?'alert':'status'}>{delivery.stop&&delivery.state==='running'?'Stopping…':conversation.folderApplication?.state==='restored'?'Original files restored':delivery.stage}</div>
           {delivery.state==='attention'&&<Button onClick={()=>openPanel('Agents')}>Inspect failure</Button>}
           {delivery.state==='complete'&&<>
+            {conversation.resultSummary&&<p style={{whiteSpace:'pre-line'}}>{conversation.resultSummary}</p>}
             {!conversation.folderApplication&&!delivery.saveConflict&&<p>Your original files are unchanged.</p>}
             {conversation.previewReady&&!interactive&&<Button onClick={()=>setCollapsedPreview('')}>Open in browser</Button>}
             {conversation.folderApplication?.state!=='restored'&&!interactive&&deliveryPreview?.id===delivery.id&&

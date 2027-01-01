@@ -72,6 +72,12 @@ contextBridge.exposeInMainWorld('rivyttDesktop', {
   },
   windowTheme: theme => ipcRenderer.invoke('desktop:window-theme', theme),
   workspace: input => ipcRenderer.invoke('desktop:workspace', input),
+  browser: input => ipcRenderer.invoke('desktop:browser', input),
+  onBrowserState: callback => {
+    const receive=(_event,state)=>callback(state);
+    ipcRenderer.on('desktop:browser-state',receive);
+    return ()=>ipcRenderer.removeListener('desktop:browser-state',receive);
+  },
   accountSync: action => ipcRenderer.invoke('desktop:account-sync', action),
   voice: action => ipcRenderer.invoke('desktop:voice', action),
   advanced: () => ipcRenderer.invoke('desktop:advanced'),

@@ -14,6 +14,28 @@ function canSaveFolder(draft){
     typeof after==='string'&&!path.split('/').some(part=>part.startsWith('.'))&&
     !/\.(?:test|spec)\.[^.]+$/i.test(path)&&/\.(?:[cm]?[jt]sx?|css|html|md|py|go|rs)$/i.test(path)));
 }
+function describeResult(draft){
+  const files=new Set(),changes=[];
+  for(const task of draft?.plan?.tasks||[]){
+    const edits=task.edits||[];
+    for(const edit of edits)files.add(edit.path);
+    const heading=text=>typeof text==='string'?/<h1(?:\s[^>]*)?>([^<>]{1,90})<\/h1>/i.exec(text)?.[1]?.trim():undefined;
+    const page=edits.find(edit=>edit.path==='index.html');
+    const before=heading(page?.before),after=heading(page?.after);
+    const goal=draft.intents?.[task.id]?.goal;
+    if(before&&after&&before!==after)changes.push('Changed the main heading from “'+before+'” to “'+after+'”.');
+    else if(typeof goal==='string'&&goal.trim())changes.push(goal.trim().replace(/\s+/g,' ').slice(0,150));
+  }
+  return {changes:[...new Set(changes)].slice(0,3),files:[...files].slice(0,6),totalFiles:files.size,
+    checks:[...new Set(draft?.plan?.finalChecks||[])].slice(0,6)};
+}
+function resultText(draft){
+  const result=describeResult(draft);
+  const changes=result.changes.join(' ');
+  const files=result.files.length?'Files: '+result.files.join(', ')+(result.totalFiles>result.files.length?' and '+(result.totalFiles-result.files.length)+' more':'')+'.':'';
+  const checks=result.checks.map(path=>path==='checks/rivytt-browser.test.mjs'?'offline structure and JavaScript syntax':path);
+  return [changes,files,checks.length?'Verified: '+checks.join(', ')+'.':''].filter(Boolean).join('\n');
+}
 
 // Bind the final plan to the last durable review, including the actual text.
 // An earlier pass or a review of a superseded proposal cannot authorize delivery.
@@ -194,4 +216,4 @@ function controller({services,runtime,view,invoke,notify}){
   }
   return {begin,enqueue,stop(row){row.delivery.stop=true;save(row);}};
 }
-module.exports={controller,checkPreview,teamReceipt,canSaveFolder};
+module.exports={controller,checkPreview,teamReceipt,canSaveFolder,resultText};

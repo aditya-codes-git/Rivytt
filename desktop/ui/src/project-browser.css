@@ -21,3 +21,12 @@
 .project-browser-split>.project-browser{grid-area:1/1}
 .project-browser-expand{display:none}
 }
+.project-browser-native{flex:1;min-width:0;min-height:0}
+.project-browser-tabs{background:var(--canvas);padding:5px 8px 0}
+.project-browser-toolbar{background:var(--panel);gap:6px;padding:6px 8px}
+.project-browser :is(.project-browser-tabs,.project-browser-toolbar) button{border:0;background:transparent;border-radius:6px;min-height:27px;font-size:14px}
+.project-browser :is(.project-browser-tabs,.project-browser-toolbar) button:hover:enabled{background:var(--raised)}
+.project-browser-tab{max-width:210px;border-radius:8px 8px 0 0}
+.project-browser-tab[data-active=true]{background:var(--panel)}
+.project-browser-tab>[role=tab]{overflow:hidden;text-overflow:ellipsis;display:block}
+.project-browser-toolbar input{border-radius:999px;padding:5px 11px;font-size:13px;min-height:30px}

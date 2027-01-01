@@ -304,6 +304,15 @@ function registerDesktopActions() {
   workspaceActive=workspace.hasActiveWork;
   let voice;
   withInput('voice',input=>(voice??=require('./voice.cjs').voiceService(window,undefined,showPrompt)).command(input));
+  let browser;
+  withInput('browser',input=>{
+    if(!browser){
+      browser=require('./browser-views.cjs').browserViews(window,state=>window.webContents.send('desktop:browser-state',state));
+      window.on('closed',()=>browser.close());
+      window.webContents.on('render-process-gone',()=>browser.close());
+    }
+    return browser.command(input);
+  });
   withInput('workspace', input => {
     if(input?.action==='attention-summary'){
       if(input.version!==1||![input.needs,input.working].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=200))throw Error('Invalid board summary');
