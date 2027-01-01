@@ -25,11 +25,12 @@ try{
  for(const reopen of [false,true]){
   writeFileSync(setup,JSON.stringify({phase2:true,kind:'browser-restart',id:conversation.id,reopen,
    webURL:'http://127.0.0.1:'+server.address().port+'/'}));
-  await promisify(execFile)(exe,[],{windowsHide:true,timeout:90000,env:{...process.env,RIVYTT_DESKTOP_SMOKE:result,
+  const dev=exe==='--dev';
+  await promisify(execFile)(dev?'node_modules/electron/dist/electron.exe':exe,dev?['desktop/main.cjs']:[],{windowsHide:true,timeout:90000,env:{...process.env,RIVYTT_DESKTOP_SMOKE:result,
     RIVYTT_WORKSPACE_SMOKE:'1',RIVYTT_DESKTOP_SETUP_FIXTURE:setup}});
   const report=JSON.parse(readFileSync(result));
   assert.ok(report.passed,JSON.stringify(report));
-  assert.ok(report.packaged);
+  assert.equal(report.packaged,!dev);
  }
 }finally{server.close();}
 console.log('Verified result summary, saved task after restart, and native HTTP navigation, back and forward.');

@@ -70,8 +70,12 @@ function browserViews(window,notify){
       const box=bounds(input.bounds);
       tab.view.setVisible(Boolean(box?.width&&box?.height));
       if(box)tab.view.setBounds(box);
-    }else if(op==='back'&&wc.navigationHistory.canGoBack())wc.navigationHistory.goBack();
-    else if(op==='forward'&&wc.navigationHistory.canGoForward())wc.navigationHistory.goForward();
+    }else if(op==='back'||op==='forward'){
+      const history=wc.navigationHistory;
+      const available=op==='back'?history.canGoBack():history.canGoForward();
+      if(available){if(op==='back')history.goBack();else history.goForward();}
+      return available;
+    }
     else if(op==='reload'){tab.error='';wc.reload();}
   }
   return {command,close(){for(const id of tabs.keys())close(id);}};

@@ -74,6 +74,10 @@ export function ProjectBrowser({id,name,deliveryId,saved,onClose,expanded,onExpa
     setTabs(rows=>rows.map(item=>item.id===tab.id?{...item,history:[...item.history.slice(0,item.index+1),destination],index:item.index+1}:item));
   }
   function move(by:number){setTabs(rows=>rows.map(item=>item.id===tab.id?{...item,index:item.index+by}:item));}
+  async function navigateHistory(by:number){
+    if(webId&&await browser({id:webId,op:by<0?'back':'forward'}))return;
+    if(tab.index+by>=0&&tab.index+by<tab.history.length)move(by);
+  }
   function addTab(){
     if(tabs.length>=12)return;
     const key=next.current++;
@@ -94,8 +98,9 @@ export function ProjectBrowser({id,name,deliveryId,saved,onClose,expanded,onExpa
       if(!['http:','https:'].includes(target.protocol)||target.username||target.password)throw Error('Enter an HTTP or HTTPS address.');
       const key=webTabs.current.get(tab.id)||crypto.randomUUID();
       webTabs.current.set(tab.id,key);
+      if(page!=='web')visit('web');
       setAddress(target.href);setError('');
-      void browser({id:key,op:'navigate',url:target.href}).then(()=>{if(page!=='web')visit('web');}).catch(reason=>setError((reason as Error).message));
+      void browser({id:key,op:'navigate',url:target.href}).catch(reason=>setError((reason as Error).message));
     }catch{setError('Enter an HTTP or HTTPS address.');}
   }
   return <aside className="project-browser" aria-label="Project browser">
@@ -110,15 +115,16 @@ export function ProjectBrowser({id,name,deliveryId,saved,onClose,expanded,onExpa
     </div>
     <form className="project-browser-toolbar" onSubmit={event=>{
       event.preventDefault();
-      const value=address.trim();
+      const value=addressField.current?.value.trim()||'';
       if(projectAddress.current&&projectAddress.current===value){visit('project');return;}
       if(/^http:\/\/(?:localhost|127\.0\.0\.1):4173\/?$/.test(value)){visit('live');return;}
       openWeb(value);
     }}>
-      <button type="button" aria-label="Back" title="Back" disabled={!tab.index&&!state?.back} onClick={()=>state?.back?void browser({id:webId,op:'back'}):move(-1)}>←</button>
-      <button type="button" aria-label="Forward" title="Forward" disabled={tab.index===tab.history.length-1&&!state?.forward} onClick={()=>state?.forward?void browser({id:webId,op:'forward'}):move(1)}>→</button>
+      <button type="button" aria-label="Back" title="Back" disabled={!tab.index&&!state?.back} onClick={()=>void navigateHistory(-1)}>←</button>
+      <button type="button" aria-label="Forward" title="Forward" disabled={tab.index===tab.history.length-1&&!state?.forward} onClick={()=>void navigateHistory(1)}>→</button>
       <button type="button" aria-label="Reload" title="Reload" disabled={!endpoint&&!webId} onClick={()=>webId?void browser({id:webId,op:'reload'}):reload(value=>value+1)}>↻</button>
       <input ref={addressField} aria-label="Project URL" value={address} placeholder="Enter a URL" spellCheck={false} onFocus={event=>event.target.select()} onChange={event=>setAddress(event.target.value)}/>
+      <button type="submit" aria-label="Go to address" title="Go to address">↵</button>
       <button type="button" aria-label="Copy URL" title="Copy URL" disabled={!url&&!state?.url} onClick={()=>void window.rivyttDesktop.copyText(state?.url||(page==='live'?privateServer:clean(url))).catch(()=>setError('Could not copy the address.'))}>⧉</button>
     </form>
     {error&&<p className="project-browser-status" role="status">{error}</p>}

@@ -11,7 +11,7 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
  const ev=code=>bounded(wc.executeJavaScript(code,true),'reading chat');
  const report={packaged:app.isPackaged,dialogs:0,resume:s.resume};
  const wait=async expr=>{
-   const stop=Date.now()+(s.live?420000:s.repair?315000:160000);
+   const stop=Date.now()+(s.kind==='browser-restart'?14000:s.live?420000:s.repair?315000:160000);
    while(!await ev('Boolean('+expr+')')){
      if(Date.now()>stop||row().turn?.status==='error'||conversations.rows.some(r=>r.delivery?.state==='attention')||report.dialogs)throw Error(expr);
      await delay(60);
@@ -67,14 +67,17 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
       assert.match(await ev('document.querySelector(".chat-delivery").innerText'),/Verified:.*syntax/);
       if(s.webURL){
         await click('button[aria-label="New tab"]');
-        await ev('(()=>{const input=document.querySelector(\'[aria-label="Project URL"]\');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,'+JSON.stringify(s.webURL)+');input.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
-        await ev('document.querySelector(".project-browser-toolbar").requestSubmit();true');
+        await ev('document.querySelector(\'[aria-label="Project URL"]\').focus();true');
+        await wc.insertText(s.webURL);
+        await wait('document.querySelector(\'[aria-label="Project URL"]\').value==='+JSON.stringify(s.webURL));
+        await click('button[aria-label="Go to address"]');
         await wait('document.querySelector(".project-browser [role=tab][aria-selected=true]")?.textContent==="First page"');
         const native=window.contentView.children.find(child=>child.webContents?.getURL()===s.webURL);
         assert.ok(native);
         assert.equal(await native.webContents.executeJavaScript('typeof window.rivyttDesktop'),'undefined');
-        await native.webContents.executeJavaScript('document.querySelector("a").click()').catch(()=>{});
+        await native.webContents.executeJavaScript('document.querySelector("a").click()',true).catch(()=>{});
         await wait('document.querySelector(".project-browser [role=tab][aria-selected=true]")?.textContent==="Second page"');
+        assert.equal(native.webContents.navigationHistory.canGoBack(),true);
         await click('.project-browser-toolbar button[aria-label=Back]:enabled');
         await wait('document.querySelector(".project-browser [role=tab][aria-selected=true]")?.textContent==="First page"');
         await click('.project-browser-toolbar button[aria-label=Forward]:enabled');
