@@ -131,7 +131,7 @@ function App() {
   const history=useRef<{ids:string[];at:number}>({ids:[],at:-1}),historyBusy=useRef(false);const [,refreshHistory]=useState(0);
   const [capture,setCapture]=useState<{id:string;png:string}|null>(null);
   const [deliveryPreview,setDeliveryPreview]=useState<{id:string;png:string}|null>(null);
-  const [interactiveDelivery,setInteractiveDelivery]=useState('');
+  const [collapsedPreview,setCollapsedPreview]=useState('');
   const [palette,setPalette]=useState(false);
   const [pins,setPins]=useState<string[]>(()=>{
     try{const ids=JSON.parse(localStorage.getItem('rivytt-pins')||'[]');return Array.isArray(ids)?ids.filter(id=>typeof id==='string').slice(0,100):[];}catch{return [];}
@@ -619,9 +619,9 @@ function App() {
   }
   const openReview=(task:string)=>job('Loading exact review packet…',async()=>{if(conversation){const id=conversation.id,value=await call<Packet>('review-packet',{id,task});if(selected.current===id)setPacket(value);}});
   const delivery=conversation?.delivery;
-  const interactive=Boolean(delivery&&delivery.id===interactiveDelivery);
+  const interactive=Boolean(conversation?.previewReady&&delivery&&delivery.id!==collapsedPreview);
   useEffect(()=>{
-    if(!conversation?.id||!conversation.browserApp||delivery?.state!=='complete'||
+    if(interactive||!conversation?.id||!conversation.browserApp||delivery?.state!=='complete'||
        conversation.folderApplication?.state==='restored')return;
     const id=delivery.id;
     let live=true;
@@ -629,7 +629,7 @@ function App() {
       if(live)setDeliveryPreview(png&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(png)?{id,png}:null);
     }).catch(()=>{if(live)setDeliveryPreview(null);});
     return ()=>{live=false;};
-  },[conversation?.id,conversation?.browserApp,conversation?.folderApplication?.state,delivery?.id,delivery?.state]);
+  },[interactive,conversation?.id,conversation?.browserApp,conversation?.folderApplication?.state,delivery?.id,delivery?.state]);
   const decision=conversation?.decision;
   async function answerDecision(answer:'once'|'remember'|'cancel'){
     if(!conversation||!decision)return;
@@ -886,11 +886,13 @@ function App() {
           {delivery.state==='complete'&&<>
             {delivery.team&&<TeamResult team={delivery.team}/>}
             <p>{conversation.folderApplication?.state==='restored'?'The original files are back in your project.':conversation.folderApplication?.state==='complete'&&delivery.starter?'Desktop and mobile checks passed. Open index.html in your browser for persistent data.':conversation.folderApplication?.state==='complete'?'Verified changes applied.':delivery.team?'Your original files are unchanged.':'Checks passed. Your original files are unchanged.'}</p>
+            {conversation.folderApplication?.state!=='restored'&&(interactive&&centerView==='Chat'?
+              <InlineAppPreview key={conversation.id+':'+delivery.id} id={conversation.id} deliveryId={delivery.id}/>:
+              deliveryPreview?.id===delivery.id&&<img className="chat-delivery-preview" src={deliveryPreview.png} alt="App preview before entering any data"/>)}
             <div className="actions">
-              {conversation.browserApp&&conversation.folderApplication?.state!=='restored'&&
-                <Button className="primary" disabled={working} aria-expanded={interactive}
-                  onClick={()=>setInteractiveDelivery(interactive?'':delivery.id)}>{interactive?'Close preview':'Test in chat'}</Button>}
-              {conversation.browserApp&&<Button disabled={working} onClick={()=>void job('Opening preview...',async()=>{await call('preview-app',{id:conversation.id});})}>Open app</Button>}
+              {conversation.previewReady&&<Button disabled={working} aria-expanded={interactive}
+                  onClick={()=>setCollapsedPreview(interactive?delivery.id:'')}>{interactive?'Hide preview':'Show preview'}</Button>}
+              {(conversation.browserApp||conversation.previewReady)&&<Button disabled={working} onClick={()=>void job('Opening preview...',async()=>{await call('preview-app',{id:conversation.id});})}>Open app</Button>}
               <Button onClick={()=>openCenter('Changes')}>View changes</Button>
               <Button onClick={()=>openCenter('Checks')}>View checks</Button>
               {!conversation.browserApp&&!conversation.folderApplication&&<SelectiveReview key={conversation.id+':'+conversation.revision} conversation={conversation} disabled={working}
@@ -901,9 +903,6 @@ function App() {
                 }}/>}
               {!conversation.browserApp&&conversation.folderMode&&conversation.folderApplication?.state!=='restored'&&<Button disabled={working||!run?.git?.published} onClick={()=>void folderAction(conversation.folderApplication?.state==='complete')}>{conversation.folderApplication?'Restore backup':'Apply to folder'}</Button>}
             </div>
-            {conversation.folderApplication?.state!=='restored'&&(interactive&&centerView==='Chat'?
-              <InlineAppPreview key={delivery.id} id={conversation.id} deliveryId={delivery.id}/>:
-              deliveryPreview?.id===delivery.id&&<img className="chat-delivery-preview" src={deliveryPreview.png} alt="App preview before entering any data"/>)}
           </>}
         </section>}
         {run&&!delivery&&<p className="chat-run-link"><Button onClick={()=>openPanel('Agents')}>Open run activity</Button></p>}

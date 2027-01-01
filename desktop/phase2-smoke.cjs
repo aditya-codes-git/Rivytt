@@ -31,6 +31,15 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
      field.dispatchEvent(new Event('input',{bubbles:true}));
    })()`);
  };
+ async function previewFrame(){
+   await wait('document.querySelector(".chat-app-preview")?.src.startsWith("rivytt-preview:")');
+   for(let i=0;i<50;i++){
+     const frame=wc.mainFrame.frames.find(item=>item.url.startsWith('rivytt-preview:'));
+     if(frame&&await frame.executeJavaScript('document.readyState==="complete"').catch(()=>false))return frame;
+     await delay(100);
+   }
+   throw Error('Missing embedded app frame');
+ }
  try{
    dialog.showMessageBox=async(_,options)=>{
      if(s.repair==='subset'&&['Apply verified changes to your folder?','Restore folder files from backup?'].includes(options.message))return {response:0};
@@ -53,17 +62,21 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
       await wait('document.querySelectorAll(".message.assistant").length==='+String(i+1)+' && document.querySelector(".message.assistant:last-of-type")?.innerText.includes("keeps tasks")');
     }
     await submit('the current todolist is in light mode make a button at the top right which can make it switch between dark and light mode and keep the dark mode colors to be black grey and around that only dont introduce dark blue and all those sorts of colors please');
-    await wait('document.querySelector(".chat-delivery")?.innerText.includes("View changes")');
+    const before=require('electron').BrowserWindow.getAllWindows().length;
+    const preview=await previewFrame();
     assert.equal(row().delivery.state,'complete');
     assert.equal(row().delivery.starter,false);
     assert.equal(row().messages.filter(message=>message.role==='user').length,3);
     assert.equal(readFileSync(join(row().project,'index.html'),'utf8'),original);
-    const files=Object.fromEntries(row().draft.plan.tasks[0].edits.map(edit=>[edit.path,edit.after]));
-    const preview=await require('./preview.cjs').previewApp(require('electron').BrowserWindow,files,false,undefined,undefined,undefined,true,{width:390,height:800});
-    try{
-      const flipped=await preview.webContents.executeJavaScriptInIsolatedWorld(999,[{code:"(()=>{const b=document.getElementById('theme-toggle');b.click();return [document.documentElement.dataset.theme,getComputedStyle(document.documentElement).backgroundColor,localStorage.theme]})()"}]);
-      assert.deepEqual(flipped,['dark','rgb(18, 18, 18)','dark']);
-    }finally{preview.destroy();}
+    const flipped=await preview.executeJavaScript("(()=>{const b=document.getElementById('theme-toggle');b.click();return [document.documentElement.dataset.theme,getComputedStyle(document.documentElement).backgroundColor,localStorage.theme]})()");
+    assert.deepEqual(flipped,['dark','rgb(18, 18, 18)','dark']);
+    assert.equal(await preview.executeJavaScript('typeof window.rivyttDesktop'),'undefined');
+    assert.equal(require('electron').BrowserWindow.getAllWindows().length,before);
+    assert.match(await ev('document.querySelector(".chat-delivery").innerText'),/Apply to folder/);
+    wc.reload();
+    await click('.project-group nav button:enabled');
+    const reopened=await previewFrame();
+    assert.equal(await reopened.executeJavaScript('Boolean(document.getElementById("theme-toggle"))'),true);
     assert.equal(report.dialogs,0);
     assert.equal(readFileSync(join(require('node:path').dirname(smokeFile),'google-count.txt'),'utf8'),'3');
     report.passed=true;
@@ -86,13 +99,9 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     assert.equal(row().draft.appContract.kind?.type||row().draft.appContract.kind,kind);
     if(s.quietChat){
       assert.ok(await ev('window.fixtureComposer===document.querySelector("#composer")&&document.querySelector(".app").dataset.composerCentered==="false"'));
-      await wait(`(()=>{
-        const image=document.querySelector('.chat-delivery-preview');
-        return image?.naturalWidth>0&&image.naturalHeight>0&&image.naturalHeight<=800;
-      })()`);
-      assert.ok(await ev('document.querySelector(".chat-delivery .actions").getBoundingClientRect().bottom<=document.querySelector(".chat-delivery-preview").getBoundingClientRect().top'));
+      const frame=await previewFrame();
+      assert.ok(await ev('document.querySelector(".chat-app-preview").getBoundingClientRect().bottom<=document.querySelector(".chat-delivery .actions").getBoundingClientRect().top'));
       if(kind==='todo'){
-        assert.ok(await ev('document.querySelector(".chat-delivery-preview").naturalHeight<500'));
         const fs=require('node:fs'),join=require('node:path').join;
         const screenshot=join(row().draft.directory,'delivery-preview-1100.png');
         const first=fs.readFileSync(screenshot);
@@ -101,14 +110,6 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
         assert.ok(regenerated?.startsWith('data:image/png;base64,'));
         assert.deepEqual(fs.readFileSync(screenshot),first);
         const before=require('electron').BrowserWindow.getAllWindows().length;
-        await click('[aria-label=Delivery] button[aria-expanded=false]');
-        await wait('document.querySelector(".chat-app-preview")?.src.startsWith("rivytt-preview:")');
-        let frame;
-        for(let i=0;i<50&&!frame;i++){
-          frame=wc.mainFrame.frames.find(item=>item.url.startsWith('rivytt-preview:'));
-          if(!frame)await delay(100);
-        }
-        assert.ok(frame,'Missing embedded app frame');
         const inside=code=>bounded(frame.executeJavaScript(code),'interacting with app in chat');
         assert.equal(await inside('typeof window.rivyttDesktop'),'undefined');
         assert.equal(await inside('(()=>{try{return Boolean(parent.document);}catch(error){return error.name;}})()'),'SecurityError');
@@ -127,6 +128,7 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
         await ev('localStorage.setItem("preview-storage-sentinel","kept");true');
         await click('[aria-label=Delivery] button[aria-expanded=true]');
         await wait('!document.querySelector(".chat-app-preview")');
+        await wait('document.querySelector(".chat-delivery-preview")?.naturalHeight>0&&document.querySelector(".chat-delivery-preview").naturalHeight<500');
         assert.equal(await ev('localStorage.getItem("preview-storage-sentinel")'),'kept');
         report.interactive={added:true,completed:true,filtered:true,childWindows:0,isolated:true};
       }

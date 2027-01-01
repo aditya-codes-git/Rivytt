@@ -93,6 +93,10 @@ module.exports = function workspace(services) {
       notify(row.id);
     });
   }
+  const browserOutput=row=>Boolean(row.run&&(row.browserApp||(
+    row.draft?.folderDirectory&&row.run.path===join(row.draft.directory,'run')&&
+    row.draft.plan?.finalChecks?.includes('checks/rivytt-browser.test.mjs')
+  )));
   const view = row => {
     let folderApplication;
     const file = row.folderRun && join(row.folderRun, 'folder-apply.json');
@@ -103,7 +107,9 @@ module.exports = function workspace(services) {
     const sequence=(viewSequences.get(row.id)||0)+1;viewSequences.set(row.id,sequence);
     const grant=row.contextGrant;
     const context=grant?{id:grant.id,revision:grant.revision,recipient:{id:grant.recipient.id,name:grant.recipient.name},ranges:grant.ranges,bytes:grant.bytes,expiresAt:grant.fact?.expiresAt}:undefined;
-    return { ...conversations.public(row),permissionMode:permissions.projectMode(conversations,row)||'auto',decision:decisions.get(row.id)?.prompt,context,sourceEpoch:epoch,viewSequence:sequence, folderMode: Boolean(row.folderRun || row.projectKind === 'folder'), folderApplication, busy: busy.has(row.id)&&row.delivery?.state!=='running' };
+    return { ...conversations.public(row),permissionMode:permissions.projectMode(conversations,row)||'auto',decision:decisions.get(row.id)?.prompt,context,sourceEpoch:epoch,viewSequence:sequence, folderMode: Boolean(row.folderRun || row.projectKind === 'folder'), folderApplication,
+      previewReady:browserOutput(row)&&row.delivery?.state==='complete'&&Boolean(row.delivery.commit)&&folderApplication?.state!=='restored',
+      busy: busy.has(row.id)&&row.delivery?.state!=='running' };
   };
   const goals=require('./goals.cjs').coordinator({...services,askInChat},recipientFor);
   const token=Symbol('local delivery');
@@ -688,15 +694,16 @@ module.exports = function workspace(services) {
       return view(row);
     }
     if (action === 'preview-app'||action==='inline-preview') {
-      if (!row.browserApp || !row.run || busy.has(row.id)) throw new Error('Select a verified browser app run');
+      if (!browserOutput(row) || busy.has(row.id)) throw new Error('Select a verified browser app run');
       const run=row.run;
+      const commit=row.delivery?.commit;
       const available=()=>row.delivery?.state==='complete'&&row.delivery.id===input.deliveryId&&
-        row.run===run&&conversations.rows.includes(row)&&view(row).folderApplication?.state!=='restored';
+        row.delivery.commit===commit&&Boolean(commit)&&row.run===run&&conversations.rows.includes(row)&&view(row).previewReady;
       if(action==='inline-preview'&&!available())throw Error('The saved preview is unavailable');
       const request=action==='inline-preview'?++inlineRequest:0;
-      const bundle = await operation({ action: 'browser-preview', path: run.path,template:row.draft?.template,assets:row.draft?.assets,projects:services.projects });
+      const bundle = await operation({ action: 'browser-preview', path: run.path,commit,template:row.draft?.template,assets:row.draft?.assets,projects:services.projects });
       if(action==='inline-preview'){
-        if(request!==inlineRequest||!available())throw Error('The saved preview changed');
+        if(request!==inlineRequest||!available())throw Error('The verified preview changed');
         return services.inlinePreview.open(bundle);
       }
       await services.previewApp(bundle,png=>{

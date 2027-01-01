@@ -225,7 +225,8 @@ process.on('message', async message => {
         const candidate=message.action==='browser-candidate';
         if(candidate){
           if(!run.browserCheck||run.browserCheck!==message.browserCheck||!message.commit||gate?.verdict!=='passed'||gate.commit!==message.commit)throw Error('Review the verified browser commit again.');
-        }else if (!promotion?.done || gate?.verdict !== 'passed' || gate.commit !== promotion.new_oid || git.readRef(run.branch) !== promotion.new_oid) throw new Error('Publish the verified app before previewing');
+        }else if (!promotion?.done || gate?.verdict !== 'passed' || gate.commit !== promotion.new_oid ||
+          message.commit&&message.commit!==promotion.new_oid || git.readRef(run.branch) !== promotion.new_oid) throw new Error('The verified app revision is unavailable for preview');
         readEvidence(message.path, JSON.parse(gate.evidence));
         const files = git.files(candidate?message.commit:promotion.new_oid);
         const t=message.template&&templates[message.template];
