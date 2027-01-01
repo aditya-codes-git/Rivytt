@@ -58,6 +58,25 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     if(s.reopen)assert.equal(await frame.executeJavaScript('document.querySelector("#task-list").innerText.includes("Browser restart probe")'),true);
     else{
       assert.equal(await frame.executeJavaScript("(()=>{document.querySelector('#task-input').value='Browser restart probe';document.querySelector('#task-save').click();return document.querySelector('#task-list').innerText.includes('Browser restart probe')})()"),true);
+      const separator='document.querySelector(\'[aria-label="Resize browser"]\')';
+      const width=await ev('document.querySelector("#project-browser").getBoundingClientRect().width');
+      await ev(separator+'.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true}));true');
+      await wait('document.querySelector("#project-browser").getBoundingClientRect().width>'+width);
+      const grip=await ev('(()=>{const r='+separator+'.getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)}})()');
+      const beforeDrag=await ev('document.querySelector("#project-browser").getBoundingClientRect().width');
+      wc.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...grip});
+      wc.sendInputEvent({type:'mouseMove',x:grip.x-45,y:grip.y,modifiers:['leftButtonDown']});
+      wc.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,x:grip.x-45,y:grip.y});
+      await wait('document.querySelector("#project-browser").getBoundingClientRect().width>'+beforeDrag);
+      await click('button[aria-label="Expand browser"]');
+      await wait('document.querySelector(".project-browser-split").dataset.expanded==="true"');
+      await click('button[aria-label="Split view"]');
+      await wait('document.querySelector(".project-browser-split").dataset.expanded==="false"');
+      await click('button[aria-label="Collapse browser"]');
+      await wait('document.querySelector("#project-browser").hidden');
+      await click('button[aria-label="Show browser"]');
+      await wait('!document.querySelector("#project-browser").hidden');
+      assert.equal((await previewFrame()).url,frame.url);
       await click('button[aria-label="New tab"]');
       await wait('!document.querySelector(".chat-app-preview")');
       await ev('document.querySelector(".project-browser-empty button").click();true');
@@ -82,6 +101,16 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
         await wait('document.querySelector(".project-browser [role=tab][aria-selected=true]")?.textContent==="First page"');
         await click('.project-browser-toolbar button[aria-label=Forward]:enabled');
         await wait('document.querySelector(".project-browser [role=tab][aria-selected=true]")?.textContent==="Second page"');
+        await click('button[aria-label="Collapse browser pane"]');
+        await wait('document.querySelector("#project-browser").hidden');
+        assert.match(native.webContents.getURL(),/\/two$/);
+        await click('button[aria-label="Show browser"]');
+        await wait('!document.querySelector("#project-browser").hidden');
+        assert.match(native.webContents.getURL(),/\/two$/);
+        await ev('document.documentElement.dataset.theme="light";true');
+        await click('.project-browser-tabs [data-active=true] button[aria-label="Close tab"]');
+        await previewFrame();
+        assert.equal(await ev('document.querySelectorAll(".project-browser [role=tab]").length'),2);
       }
     }
     assert.equal(report.dialogs,0);
@@ -184,8 +213,8 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
         })()`),true);
         assert.equal(require('electron').BrowserWindow.getAllWindows().length,before);
         await ev('localStorage.setItem("preview-storage-sentinel","kept");true');
-        await click('button[aria-label="Close browser"]');
-        await wait('!document.querySelector(".chat-app-preview")');
+        await click('button[aria-label="Collapse browser pane"]');
+        await wait('document.querySelector("#project-browser").hidden');
         await wait('document.querySelector(".chat-delivery-preview")?.naturalHeight>0&&document.querySelector(".chat-delivery-preview").naturalHeight<500');
         assert.equal(await ev('localStorage.getItem("preview-storage-sentinel")'),'kept');
         report.interactive={added:true,completed:true,filtered:true,childWindows:0,isolated:true};

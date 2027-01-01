@@ -133,6 +133,9 @@ function App() {
   const [deliveryPreview,setDeliveryPreview]=useState<{id:string;png:string}|null>(null);
   const [collapsedPreview,setCollapsedPreview]=useState('');
   const [browserExpanded,setBrowserExpanded]=useState(false),[manualBrowser,setManualBrowser]=useState('');
+  const [browserVisited,setBrowserVisited]=useState('');
+  const [browserWidth,setBrowserWidth]=useState(()=>Math.max(30,Math.min(67,Number(localStorage.getItem('rivytt-browser-width'))||50)));
+  useEffect(()=>{localStorage.setItem('rivytt-browser-width',String(browserWidth));},[browserWidth]);
   const [lastBrowserResult,setLastBrowserResult]=useState<{id:string;deliveryId:string;saved:boolean}>();
   const [palette,setPalette]=useState(false);
   const [pins,setPins]=useState<string[]>(()=>{
@@ -626,6 +629,12 @@ function App() {
   const browserResult=currentBrowserResult||(lastBrowserResult?.id===conversation?.id&&conversation?.folderApplication?.state!=='restored'?lastBrowserResult:undefined);
   const interactive=Boolean(centerView==='Chat'&&conversation&&(manualBrowser===conversation.id||
     browserResult&&browserResult.deliveryId!==collapsedPreview));
+  function toggleBrowser(){
+    if(!conversation)return;
+    setBrowserVisited(conversation.id);
+    if(interactive){setManualBrowser('');setBrowserExpanded(false);setCollapsedPreview(browserResult?.deliveryId||'');}
+    else{openCenter('Chat');setInspector(false);setCollapsedPreview('');setManualBrowser(conversation.id);}
+  }
   useEffect(()=>{
     if(interactive||!conversation?.id||!conversation.browserApp||delivery?.state!=='complete'||
        conversation.folderApplication?.state==='restored')return;
@@ -785,7 +794,9 @@ function App() {
         <Button onClick={()=>void dictate('settings')}>Voice setup</Button>
         <Button onClick={()=>setModal('accounts')}>Manage accounts</Button>
       </Flyout>
-      <div className="topbar-spacer"/><Button className="icon-only" icon="panel" hidden={!conversation||conversation.standalone||centerView==='Board'||centerView==='Chat'&&!inspector} aria-label={inspector?'Hide inspector':'Show inspector'} aria-expanded={inspector} aria-controls="workspace-inspector" onClick={()=>{setNavigationOpen(false);if(compact)setSidebarView('projects');setInspector(previous=>!previous);}}/></header>
+      <div className="topbar-spacer"/>
+      {conversation&&!conversation.standalone&&!conversation.importedScheduler&&<button type="button" className="browser-toggle" aria-label={interactive?'Collapse browser':'Show browser'} title={interactive?'Collapse browser':'Show browser'} aria-expanded={interactive} aria-controls="project-browser" onClick={toggleBrowser}><Icon name="panel" size={17}/></button>}
+      <Button className="icon-only" icon="panel" hidden={!conversation||conversation.standalone||centerView==='Board'||centerView==='Chat'&&!inspector} aria-label={inspector?'Hide inspector':'Show inspector'} aria-expanded={inspector} aria-controls="workspace-inspector" onClick={()=>{setNavigationOpen(false);if(compact)setSidebarView('projects');setInspector(previous=>!previous);}}/></header>
     <aside id="project-sidebar" className="sidebar" aria-label="Projects and conversations"><button className="wordmark home-link" type="button" onClick={()=>openHome()} disabled={working} aria-label="Rivytt home"><img src="./rivytt-glass.png" alt=""/><span>Rivytt</span></button>
       {sidebarView==='projects'?<nav className="rail-actions" aria-label="Workspace navigation">
         <div className="rail-find">
@@ -821,7 +832,7 @@ function App() {
     {!sidebarCollapsed&&<PaneResizer side="navigation" minWidth={sidebarView==='source'?290:200} value={sidebarView==='source'?Math.max(290,navigationWidth):navigationWidth} onChange={setNavigationWidth} onResizing={setResizing}/>}
     {inspector&&centerView!=='Board'&&<PaneResizer side="details" value={detailsWidth} onChange={setDetailsWidth} onResizing={setResizing}/>}
     {((compact&&navigationOpen)||(inspector&&centerView!=='Board'))&&<div className="workspace-scrim" aria-hidden="true" onClick={()=>{setNavigationOpen(false);if(inspector)closeDetails();}}/>}
-    <div className="project-browser-split" data-browser={interactive} data-expanded={interactive&&browserExpanded}>
+    <div className="project-browser-split" data-browser={interactive} data-expanded={interactive&&browserExpanded} style={{'--browser-width':browserWidth+'%'} as React.CSSProperties}>
     <main className="conversation-panel" aria-label="Agent conversation" aria-busy={Boolean(loading)}>
       {!conversation&&centerView==='Chat'&&<div className="home-tools">
         <Flyout align="end" label={needs?'Notifications, '+needs+' need attention':'Notifications'} trigger={<><Icon name="bell" size={16}/>{needs>0&&<i/>}</>}>
@@ -1033,10 +1044,11 @@ function App() {
         </div>}
       </form>
     </main>
-    {interactive&&conversation&&<ProjectBrowser key={conversation.id} id={conversation.id} name={conversation.name}
+    {interactive&&!browserExpanded&&<PaneResizer side="browser" value={browserWidth} onChange={setBrowserWidth} onResizing={setResizing}/>}
+    {conversation&&(interactive||browserResult||browserVisited===conversation.id)&&<ProjectBrowser key={conversation.id} id={conversation.id} name={conversation.name} visible={interactive}
       deliveryId={browserResult?.deliveryId} saved={Boolean(browserResult?.saved)} expanded={browserExpanded}
       onExpand={()=>setBrowserExpanded(value=>!value)}
-      onClose={()=>{setManualBrowser('');setBrowserExpanded(false);setCollapsedPreview(browserResult?.deliveryId||'');}}/>}
+      onClose={toggleBrowser}/>}
     </div>
     <aside id="workspace-inspector" className="inspector" aria-label="Workspace inspector" aria-hidden={!inspector||centerView==='Board'} inert={!inspector||centerView==='Board'}><div className="inspector-surface"><div className="inspector-controls"><span>Workspace</span><Button className="icon-only" icon="expand" aria-label={wide?'Narrow inspector':'Widen inspector'} onClick={()=>setWide(previous=>!previous)}/><Button className="icon-only" icon="close" aria-label="Close inspector" onClick={closeDetails}/></div>
       <div className="inspector-tabs" data-tab={currentTab} role="tablist" aria-label="Inspect workspace">{availableTabs.map(({id,name})=><button key={id} data-tabkey={id} role="tab" tabIndex={currentTab===id?0:-1} aria-selected={currentTab===id} onClick={()=>setTab(id)} onKeyDown={event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const buttons=[...event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>('[role=tab]')];const index=buttons.indexOf(event.currentTarget);const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:(index+(event.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;setTab(buttons[next].dataset.tabkey!);buttons[next].focus();}}>{name}</button>)}</div>
