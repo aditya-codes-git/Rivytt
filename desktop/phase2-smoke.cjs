@@ -11,7 +11,7 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
  const ev=code=>bounded(wc.executeJavaScript(code,true),'reading chat');
  const report={packaged:app.isPackaged,dialogs:0,resume:s.resume};
  const wait=async expr=>{
-   const stop=Date.now()+(s.kind==='browser-restart'?14000:s.live?420000:s.repair?315000:160000);
+   const stop=Date.now()+(['browser-restart','chat-switch'].includes(s.kind)?14000:s.live?420000:s.repair?315000:160000);
    while(!await ev('Boolean('+expr+')')){
      if(Date.now()>stop||row().turn?.status==='error'||conversations.rows.some(r=>r.delivery?.state==='attention')||report.dialogs)throw Error(expr);
      await delay(60);
@@ -49,6 +49,32 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
    if(s.kind==='todo'){
      conversations.message(row(),'assistant','Earlier read-only reply.','answer');
      await ev(`localStorage.setItem('rivytt-auto:'+ ${JSON.stringify(s.id)},'off');localStorage.setItem('rivytt-mode:'+ ${JSON.stringify(s.id)},'ask');true`);
+   }
+   if(s.kind==='chat-switch'){
+     const buttons=s.titles.map(title=>'.project-group .session-row[title='+JSON.stringify(title)+']');
+     const idle='document.querySelector(".conversation-panel")?.getAttribute("aria-busy")==="false"';
+     const selected=(index)=>'document.querySelector('+JSON.stringify(buttons[index])+')?.getAttribute("aria-current")==="page"';
+     await ev('window.chatSwitchErrors=[];new MutationObserver(()=>{const error=document.querySelector(".notice.error");if(error)window.chatSwitchErrors.push(error.textContent)}).observe(document.body,{childList:true,subtree:true,characterData:true});true');
+     const confirmChat=async index=>{
+       await wait(idle+'&&'+selected(index));
+       const errors=await ev('window.chatSwitchErrors');
+       assert.deepEqual(errors,[]);
+       if(index===0)assert.ok(await ev('Boolean(document.querySelector(".chat-delivery"))'));
+     };
+     const open=async index=>{
+       await click(buttons[index]+':enabled');
+       await confirmChat(index);
+     };
+     await open(0);
+     for(let i=0;i<10;i++)await open(0);
+     for(let i=0;i<12;i++)await open(i%2===0?1:0);
+     // Dispatch both requests before React commits the loading state.
+     await ev('(()=>{for(const selector of '+JSON.stringify([buttons[1],buttons[0]])+'){const button=document.querySelector(selector);if(!button||button.disabled)throw Error("Chat switch disabled");button.click()}return true})()');
+     await confirmChat(0);
+     assert.equal(report.dialogs,0);
+     report.chatSwitch={reopens:10,switches:12,burstClicks:2,reloaded:s.reopen};
+     report.passed=true;
+     writeFileSync(smokeFile,JSON.stringify(report));app.quit();return;
    }
    await click('.project-group nav button:enabled');
    if(s.kind==='browser-restart'){
@@ -317,7 +343,8 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
    report.passed=true;
  }catch(error){
    report.error=error.message;report.state=row().turn?.stage;
-   if(!s.live)report.detail=await ev('document.body.innerText.slice(-800)').catch(e=>e.message);
+   if(s.kind==='chat-switch')report.detail=await ev('window.chatSwitchErrors').catch(e=>e.message);
+   else if(!s.live)report.detail=await ev('document.body.innerText.slice(-800)').catch(e=>e.message);
  }
  writeFileSync(smokeFile,JSON.stringify(report));app.exit();
 };
