@@ -81,7 +81,12 @@ test('non-Git folder runs verify privately, apply with crash recovery, and resto
   assert.equal(call('work',[],3).state,'review_required');
   for(const task of draft.plan.tasks){const packet=call('review',['--task',task.id]),file=join(root,task.id+'.json');writeFileSync(file,JSON.stringify({task:task.id,commit:packet.commit,packetHash:packet.packetHash,reviewer:'Independent folder fixture',verdict:'approved',notes:'Reviewed exact edits, frozen checks and requirements.'}));call('review',['--task',task.id,'--receipt',file]);}
   const gate=call('work',[],3);assert.equal(gate.state,'approval_required');call('approve',['--commit',gate.commit]);const published=call('work');
-  writeFileSync(join(owner,'api.mjs'),'concurrent owner edit\n');assert.throws(()=>applyFolder(draft.directory,state,owner,published.commit),/Folder changed/);assert.equal(readFileSync(join(owner,'api.mjs'),'utf8'),'concurrent owner edit\n');writeFileSync(join(owner,'api.mjs'),before);
+  writeFileSync(join(owner,'api.mjs'),'concurrent owner edit\n');
+  assert.throws(()=>applyFolder(draft.directory,state,owner,published.commit),/Folder changed/);
+  assert.deepEqual(applyFolder(draft.directory,state,owner,published.commit,false,{safeOnly:true}),{state:'conflict'});
+  assert.equal(existsSync(join(draft.directory,'folder-apply.json')),false);
+  assert.equal(readFileSync(join(owner,'api.mjs'),'utf8'),'concurrent owner edit\n');
+  writeFileSync(join(owner,'api.mjs'),before);
   const interrupt=restore=>{
     const child=spawnSync(process.execPath,['--input-type=module','-e',
       "import {applyFolder} from './desktop/folder.mjs';applyFolder(...JSON.parse(process.argv[1]),{afterWrite(){process.exit(79)}})",

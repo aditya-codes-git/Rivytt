@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
-import {controller,checkPreview} from '../desktop/delivery.cjs';
+import {controller,checkPreview,canSaveFolder} from '../desktop/delivery.cjs';
 import {appFiles} from './bootstrap-fixture.mjs';
 import {validateCommand} from '../desktop/commands.cjs';
 
@@ -22,6 +22,15 @@ function fixture(){
  c.begin(row,'id');
  return {c,row,calls,services,packet,snapshot,commit};
 }
+
+test('Full access permits scoped source additions and edits, but never deletes or edits sensitive configuration automatically',()=>{
+ const draft=edit=>({folderDirectory:'private',plan:{tasks:[{edits:[edit]}]}});
+ assert.equal(canSaveFolder(draft({path:'src/app.js',after:'const ready = true;'})),true);
+ for(const edit of [
+   {path:'app.js',after:null},{path:'package.json',after:'{}'},{path:'.github/tool.js',after:''},
+   {path:'checks/app.test.mjs',after:'// altered'},
+ ])assert.equal(canSaveFolder(draft(edit)),false);
+});
 
 test('stale draft and redacted review never advance',async()=>{
  for(const change of [f=>f.row.revision++,f=>f.packet.previewRedacted=true,f=>f.packet.receipt={verdict:'rejected'},f=>f.snapshot.git.cancelled=true,f=>f.snapshot.git.staleBase=true]){

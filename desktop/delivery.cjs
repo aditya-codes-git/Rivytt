@@ -8,6 +8,13 @@ function scope(row){
     ...(row.draft?.team?[row.draft.team]:[])]);
 }
 
+function canSaveFolder(draft){
+  const edits=draft?.plan?.tasks?.flatMap(task=>task.edits||[])||[];
+  return Boolean(draft?.folderDirectory&&edits.length&&edits.every(({path,after})=>
+    typeof after==='string'&&!path.split('/').some(part=>part.startsWith('.'))&&
+    !/\.(?:test|spec)\.[^.]+$/i.test(path)&&/\.(?:[cm]?[jt]sx?|css|html|md|py|go|rs)$/i.test(path)));
+}
+
 // Bind the final plan to the last durable review, including the actual text.
 // An earlier pass or a review of a superseded proposal cannot authorize delivery.
 function teamReceipt(result,graph,record){
@@ -70,10 +77,11 @@ async function checkPreview(services,edits,extra=[]){
 // Never replay a provider turn or infer authorization from a previous manual task.
 function controller({services,runtime,view,invoke,notify}){
   const active=new Set();
-  function begin(row,id){
+  function begin(row,id,savePolicy){
     if(!row.draft?.plan||row.importedScheduler||row.delivery?.state==='running')throw Error('Select a local draft.');
     row.delivery={id,scope:scope(row),state:'running',stage:'Preparing private workspace',
       ...(row.draft.team&&{team:row.draft.team}),
+      ...(savePolicy&&canSaveFolder(row.draft)&&{savePolicy}),
       starter:!!(row.draft.browserApp&&!row.draft.template&&row.draft.folderDirectory)};
   }
   const save=row=>{services.conversations.save();notify(row.id);};
@@ -107,10 +115,16 @@ function controller({services,runtime,view,invoke,notify}){
           if(s.git.published!==d.commit)throw Error('Unexpected publication. Review the saved run.');
           const applied=view(row).folderApplication;
           const verifiedFollowUp=row.draft.appContract?.kind==='ledger-csv'&&Boolean(row.draft.appContract.baseline);
-          if(d.starter&&!applied&&(verifiedFollowUp||readdirSync(row.project).length===0)){
+          if(!applied&&(d.savePolicy||d.starter&&(verifiedFollowUp||readdirSync(row.project).length===0))){
             // Applying a follow-up revalidates the full folder snapshot and exact commit.
-            stage('Saving new files');
-            await command('folder-apply',{commit:d.commit});
+            stage('Saving verified changes');
+            const result=await command('folder-apply',{commit:d.commit});
+            if(result?.saveConflict){
+              d.stage='Verified preview ready. Your folder changed during checks, so Rivytt kept your edits.';
+              d.saveConflict=true;
+              d.state='complete';
+              return;
+            }
           }
           const record=view(row).folderApplication;
           if(record&&(record.state!=='complete'||record.commit!==d.commit))throw Error('Check the folder backup before continuing.');
@@ -180,4 +194,4 @@ function controller({services,runtime,view,invoke,notify}){
   }
   return {begin,enqueue,stop(row){row.delivery.stop=true;save(row);}};
 }
-module.exports={controller,checkPreview,teamReceipt};
+module.exports={controller,checkPreview,teamReceipt,canSaveFolder};

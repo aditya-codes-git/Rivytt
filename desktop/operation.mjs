@@ -160,7 +160,7 @@ process.on('message', async message => {
     } else if (message.action === 'folder-validate') {
       validateFolderSnapshot(message.directory, message.repository); result = { valid: true };
     } else if (message.action === 'folder-apply') {
-      result = applyFolder(message.directory, message.path, message.repository, message.commit, message.restore === true);
+      result = applyFolder(message.directory, message.path, message.repository, message.commit, message.restore === true,{safeOnly:message.safeOnly===true});
     } else if(message.action==='lead-plan'){
       const {leadPlan,pinSplit}=await import('./delegate.mjs');
       result=message.selection?pinSplit(message.repository,message.selection,message.recipient,message.excluded):leadPlan(message.repository,message.goal,message.recipient,message.excluded);

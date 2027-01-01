@@ -111,7 +111,8 @@ module.exports = function workspace(services) {
       previewReady:browserOutput(row)&&row.delivery?.state==='complete'&&Boolean(row.delivery.commit)&&folderApplication?.state!=='restored',
       busy: busy.has(row.id)&&row.delivery?.state!=='running' };
   };
-  const goals=require('./goals.cjs').coordinator({...services,askInChat},recipientFor);
+  const {coordinator,savedFolderRun}=require('./goals.cjs');
+  const goals=coordinator({...services,askInChat},recipientFor);
   const token=Symbol('local delivery');
   const delivery=require('./delivery.cjs').controller({services,runtime,view,notify,invoke:(input,guard)=>handle(input,token,guard)});
   let deletingHistory=false;
@@ -544,14 +545,19 @@ module.exports = function workspace(services) {
         const commit = snapshot.git?.published;
         if (!commit || commit !== input.commit) throw new Error('Review the exact published result before applying it');
         const restore = action === 'folder-restore';
+        let safeOnly=false;
         if(internal){
           checkGoal();
           const verifiedFollowUp=row.draft?.appContract?.kind==='ledger-csv'&&Boolean(row.draft.appContract.baseline);
-          if(restore||!row.delivery.starter||!verifiedFollowUp&&readdirSync(row.project).length)throw Error('Folder changed. Private copy preserved.');
+          const policy=conversations.rows.find(item=>item.project===row.project&&item.permissionPolicy)?.permissionPolicy;
+          safeOnly=!restore&&policy?.mode==='full'&&policy.revision===row.delivery.savePolicy&&require('./delivery.cjs').canSaveFolder(row.draft);
+          if(restore||!safeOnly&&(!row.delivery.starter||!verifiedFollowUp&&readdirSync(row.project).length))
+            throw Error('Can’t save automatically. The verified result is still private.');
         }else if (!await services.confirm(restore ? 'Restore folder files from backup?' : 'Apply verified changes to your folder?',
           `Commit ${commit}. Changed files are checked against the saved snapshot. Concurrent edits are preserved; backups stay in Rivytt data.`)) return view(row);
         const result = await effect(row,action,()=>operation({ action: 'folder-apply', directory: row.folderRun, path: row.run.path,
-          repository: row.project, commit, restore }));
+          repository: row.project, commit, restore, safeOnly }));
+        if(result.state==='conflict')return {saveConflict:true};
         conversations.message(row, 'system', `${restore ? 'Restored folder backup' : 'Applied verified folder changes'} (${result.files} files). Backup: ${result.backup}`, 'action');
         return view(row);
       } finally { projectBusy.delete(row.project); busy.delete(row.id); }
@@ -842,7 +848,15 @@ module.exports = function workspace(services) {
       }
       preparing.add(row.id);
       try {
-      if (input.mode !== 'ask' && row.run && !auto?.follow) throw new Error('Start a new task to prepare another executable plan');
+      let continuing=false;
+      if(auto?.continuing&&row.run?.runId===auto.continuing){
+        if(row.folderRun)continuing=savedFolderRun(row)===auto.continuing;
+        else{
+          const current=await operation({action:'repository',repository:row.project});
+          continuing=current?.kind==='git'&&!current.dirty&&current.base===row.delivery?.commit;
+        }
+      }
+      if (input.mode !== 'ask' && row.run && !auto?.follow&&!continuing) throw new Error('Finish or apply the current result before continuing');
       const correction=input.correction&&row.queue?.find(item=>item.id===input.correction);
       if(input.correction){
         if(!correction?.origin||input.requestId!==input.correction||input.mode!=='ask'||input.text!==correction.text||input.profile!==correction.origin.profile)
@@ -1038,8 +1052,7 @@ module.exports = function workspace(services) {
         }
         else if(input.mode!=='ask')delete row.leadCheckpoint;
         checkGoal?.();
-        if(input.mode!=='ask'&&!auto?.follow)delete row.delivery;
-        row.draft = input.mode !== 'ask'&&!auto?.follow ? undefined : row.draft;
+        if(input.mode!=='ask'&&!auto?.follow&&!continuing){delete row.delivery;delete row.draft;}
         if(row.messages.length>998)throw Error('Start a new conversation to continue this project');
         const user=conversations.message(row, 'user', input.text.trim(), 'text', input.requestId);
         if(correction){row.queue=row.queue.filter(item=>item!==correction);row.queueRevision++;}
@@ -1111,14 +1124,33 @@ module.exports = function workspace(services) {
           }
           if(auto?.follow){
             if(!result.appContract)throw Error('No verified revision. Saved app retained.');
-            delete row.run;delete row.folderRun;delete row.delivery;
           }
           if(auto?.graph?.plan){
             const history=await services.core.goal({op:'goal-history',task:row.id});
             if(turn.cancelled)throw Error('Combined review interrupted.');
             result.team=require('./delivery.cjs').teamReceipt(result,auto.graph,history.find(r=>r.requestId===turn.id));
           }
-          if(auto?.proposed){checkGoal();row.selection=auto.proposed.selection;row.executionGrant=auto.proposed.grant;}
+          if(continuing&&!result.plan){
+            row.pendingGoal=goal;row.pendingGoalRecipient=recipient?.generation;
+            pending.kind='clarification';pending.text=result.questions.join('\n');
+            pending.status='complete';row.turn.status='complete';row.turn.stage='Response complete';
+            conversations.save();notify(row.id);
+            return view(row);
+          }
+          if(continuing||auto?.follow){
+            checkGoal();
+            (row.completedRuns??=[]).push({run:row.run,folderRun:row.folderRun,delivery:row.delivery,revision:row.revision});
+            const priorResult=row.messages.findLast(message=>message.deliveryRunId===row.delivery.id);
+            if(priorResult){
+              priorResult.kind='text';priorResult.text=row.folderRun?'Saved to your project.':'Verified revision integrated.';
+              delete priorResult.plan;delete priorResult.deliveryRunId;
+            }
+            delete row.run;delete row.folderRun;delete row.delivery;delete row.browserApp;
+          }
+          if(auto?.proposed){
+            if(!continuing&&!auto?.follow)checkGoal();
+            row.selection=auto.proposed.selection;row.executionGrant=auto.proposed.grant;
+          }
           if(lead&&!auto?.graph)delete row.leadCheckpoint;
           row.revision++; row.draft = { ...result, checkedScope:row.contextRevision, hash: digest(result.file) };
           pending.plan = { base: result.base, plan: result.plan, intents: result.intents, questions: result.questions };
@@ -1132,7 +1164,8 @@ module.exports = function workspace(services) {
           }else pending.text = result.plan ? (auto?.graph?'Individual and combined checks passed. Review the private diff before creating a run.':auto?.agent?'The frozen test failed on the original and passed twice on the private changes. Review any requirements beyond that test and inspect the diff.':'Plan prepared. Review the exact changes before creating a private run.') : result.questions.join('\n');
         }
         if(auto?.deliver&&row.draft?.plan&&input.mode!=='ask'){
-          delivery.begin(row,input.requestId);
+          const policy=conversations.rows.find(item=>item.project===row.project&&item.permissionPolicy)?.permissionPolicy;
+          delivery.begin(row,input.requestId,policy?.mode==='full'?policy.revision:undefined);
           pending.deliveryRunId=input.requestId;
           pending.text=row.draft.appContract?.kind==='interaction'?'Primary action changed visible content at both widths. Check feature details in Open app.':row.draft.appContract?(row.draft.appContract.corrected?'Corrected '+row.draft.appContract.corrected+'. ':'')+'Interactions passed at 390 and 1100 px. Verifying the integrated app.':'Prepared '+row.draft.plan.tasks.length+(row.draft.plan.tasks.length===1?' task':' tasks')+' for local verification.';
         }

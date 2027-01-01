@@ -28,6 +28,14 @@ if(process.argv.includes('--phase1')){
        {path:'styles.css',after:source('styles.css')+'\n#theme-toggle{position:absolute;right:1rem;top:1rem}html[data-theme="dark"]{background:#121212;color:#f5f5f5}'},
        {path:'app.js',after:source('app.js')+'\n;document.documentElement.dataset.theme=localStorage.theme||"light";document.getElementById("theme-toggle").onclick=()=>{localStorage.theme=document.documentElement.dataset.theme=document.documentElement.dataset.theme==="dark"?"light":"dark"};'},
      ]}]};
+ }else if(count===4){
+   const html=context.sources.find(file=>file.path==='index.html').text;
+   assert.match(html,/id="theme-toggle"/);
+   assert.match(context.request,/Rename the Tasks heading/);
+   response={version:1,questions:[],tasks:[{id:'heading',goal:'Rename the tasks heading',acceptance:['My tasks appears'],
+     readPaths:['index.html'],checks:['checks/rivytt-browser.test.mjs'],dependsOn:[],edits:[
+       {path:'index.html',after:html.replace('<h1>Tasks</h1>','<h1>My tasks</h1>')},
+     ]}]};
  }
  console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:typeof response==='string'?response:JSON.stringify(response)}}));
 }else if(process.argv.includes('--phase2-todo')){

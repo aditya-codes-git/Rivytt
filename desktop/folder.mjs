@@ -106,7 +106,8 @@ export function validateFolderSnapshot(directory, project) {
   const manifest = JSON.parse(readFileSync(join(directory, 'folder.json'), 'utf8'));
   if (manifest.version !== 1 || manifest.project !== realpathSync(project) || manifest.snapshot !== join(directory, 'folder-snapshot')) throw new Error('Folder snapshot does not belong to this project');
   const current = discoverFolder(project);
-  if (current.files.size !== manifest.files.length || manifest.files.some(file => current.files.get(file.path)?.oid !== file.oid)) throw new Error('Folder changed since planning. Prepare a fresh plan.');
+  if (current.files.size !== manifest.files.length || manifest.files.some(file => current.files.get(file.path)?.oid !== file.oid))
+    throw Object.assign(new Error('Folder changed since planning. Prepare a fresh plan.'),{code:'FOLDER_CHANGED'});
   return manifest;
 }
 function fileHash(root, path) {
@@ -143,7 +144,11 @@ export function applyFolder(directory, state, project, commit, restore = false, 
       if (record.project !== manifest.project || record.commit !== commit) throw new Error('Folder apply journal does not match this result');
     } else {
       if (restore) throw new Error('No folder backup exists');
-      validateFolderSnapshot(directory, project);
+      try{validateFolderSnapshot(directory, project);}
+      catch(error){
+        if(hooks.safeOnly&&error.code==='FOLDER_CHANGED')return {state:'conflict'};
+        throw error;
+      }
     }
     // Reconstruct trusted bytes even on resume. The local journal is only a progress marker.
     {
@@ -159,6 +164,8 @@ export function applyFolder(directory, state, project, commit, restore = false, 
       }
       const changed = [...new Set([...before.keys(), ...after.keys()])].filter(path => seeds.has(path) || before.get(path)?.oid !== after.get(path)?.oid);
       if (changed.some(path => !allowed.has(path))) throw new Error('Verified result changed a file outside approved edits');
+      if(hooks.safeOnly&&changed.some(path=>after.get(path)?.mode!=='100644'||before.has(path)&&before.get(path).mode!=='100644'))
+        throw new Error('Automatic save cannot delete files or change executable files.');
       record = { version: 1, project: manifest.project, commit, state: 'prepared', rows: changed.map(path => {
         const prior = !seeds.has(path) && before.has(path) ? git.git(['cat-file', 'blob', before.get(path).oid]).stdout : null;
         const next = after.has(path) ? git.git(['cat-file', 'blob', after.get(path).oid]).stdout : null;

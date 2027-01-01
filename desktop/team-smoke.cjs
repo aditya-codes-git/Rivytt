@@ -21,7 +21,8 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,conversations})=>{
    }
  };
  const access='document.querySelector(".team-disclosure")';
- const shown='document.querySelector(".chat-delivery .team-result")';
+ const shown='document.querySelector("#main-panel-Checks .team-result")';
+ const ready='document.querySelector(".chat-delivery")?.innerText.includes("Ready in a private workspace")';
  try{
    report.stage='opening';
    assert.equal(conversations.rows.length,1);
@@ -69,9 +70,9 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,conversations})=>{
    report.decisions++;report.stage='verifying';save();
    await ev('document.querySelector(".execution-card .actions .primary").click();true');
    await wait('!'+access);
-   await wait(shown+' || '+access+' || document.querySelector(".notice.error")',live?820000:190000);
+   await wait(ready+' || '+access+' || document.querySelector(".notice.error")',live?820000:190000);
    report.stage='checking chat';
-   assert.ok(await ev('!!'+shown));
+   assert.ok(await ev(ready));
    assert.equal(await ev('document.querySelector("#composer").value'),'');
    assert.equal(row().messages.filter(m=>m.role==='user').length,1);
    assert.equal(row().delivery.state,'complete');
@@ -98,11 +99,14 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,conversations})=>{
    assert.equal(steps.at(-1).outcome.status,'verified');
    assert.equal(steps.at(-1).outcome.artifact,team.candidate);
    const chat=await ev('document.querySelector(".chat-delivery").innerText');
-   assert.equal(await ev(shown+'.querySelector("[title]").title'),team.reviewer);
-   assert.ok(chat.includes('3 checks passed')&&chat.includes('unchanged'));
-   assert.equal(await ev('document.querySelectorAll(".team-result").length'),1);
+   assert.ok(chat.includes('unchanged'));
+   assert.equal(await ev('document.querySelectorAll(".team-result").length'),0);
    assert.equal(await ev('document.querySelector("#main-panel-Chat").scrollWidth<=document.querySelector("#main-panel-Chat").clientWidth+1'),true);
    await capture('chat');
+   await ev('document.querySelector(\'button[aria-label="Details"]\').click();true');
+   await ev('[...document.querySelectorAll(".flyout-options button")].find(b=>b.textContent==="Checks").click();true');
+   await wait(shown);
+   assert.equal(await ev(shown+'.querySelector("[title]").title'),team.reviewer);
    const detailButton=shown+'.querySelector("details summary")';
    await ev(detailButton+'.focus();'+detailButton+'.click();true');
    const files=await ev(shown+'.innerText');
@@ -122,7 +126,7 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,conversations})=>{
    await ev('document.querySelector("#main-tab-Checks").click();true');
    await wait('document.querySelector("#main-panel-Checks")?.innerText.trim()');
    await ev('document.querySelector("#main-tab-Chat").click();true');
-   await wait(shown);
+   await wait(ready);
    Object.assign(report,{passed:true,stage:'complete',elapsedMs:Date.now()-start,team,
      steps:steps.map(({kind,outcome})=>({kind,status:outcome.status,ms:outcome.adapterMs,overlap:outcome.overlapMs,
        provider:outcome.provider,model:outcome.model,effort:outcome.effort}))});

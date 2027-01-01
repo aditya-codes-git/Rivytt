@@ -67,18 +67,32 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     assert.equal(row().delivery.state,'complete');
     assert.equal(row().delivery.starter,false);
     assert.equal(row().messages.filter(message=>message.role==='user').length,3);
-    assert.equal(readFileSync(join(row().project,'index.html'),'utf8'),original);
+    assert.notEqual(readFileSync(join(row().project,'index.html'),'utf8'),original);
+    assert.match(readFileSync(join(row().project,'index.html'),'utf8'),/id="theme-toggle"/);
     const flipped=await preview.executeJavaScript("(()=>{const b=document.getElementById('theme-toggle');b.click();return [document.documentElement.dataset.theme,getComputedStyle(document.documentElement).backgroundColor,localStorage.theme]})()");
     assert.deepEqual(flipped,['dark','rgb(18, 18, 18)','dark']);
     assert.equal(await preview.executeJavaScript('typeof window.rivyttDesktop'),'undefined');
     assert.equal(require('electron').BrowserWindow.getAllWindows().length,before);
-    assert.match(await ev('document.querySelector(".chat-delivery").innerText'),/Apply to folder/);
+    assert.doesNotMatch(await ev('document.querySelector(".chat-delivery").innerText'),/Apply to folder|View checks|View changes/);
+    assert.equal(await ev('document.querySelector(".main-tabs").getClientRects().length'),0);
+    const savedRun=row().run.runId;
+    const firstDelivery=row().delivery.id;
+    await submit('Rename the Tasks heading to My tasks. Keep the theme toggle and verify the app.');
+    await wait('document.querySelector(".chat-delivery")?.dataset.deliveryId!=='+JSON.stringify(firstDelivery)+
+      ' && document.querySelector(".chat-delivery")?.innerText.includes("Saved to your project")');
+    const updated=await previewFrame();
+    assert.equal(await updated.executeJavaScript('document.querySelector("h1").textContent'),'My tasks');
+    assert.notEqual(row().run.runId,savedRun);
+    assert.equal(row().completedRuns.at(-1).run.runId,savedRun);
+    assert.match(readFileSync(join(row().project,'index.html'),'utf8'),/<h1>My tasks<\/h1>/);
+    await click('button[aria-label="Details"]');
+    await wait('document.querySelector(".flyout-options[aria-label=Details]")?.innerText.includes("Checks")&&document.querySelector(".flyout-options[aria-label=Details]")?.innerText.includes("Workspace")');
     wc.reload();
     await click('.project-group nav button:enabled');
     const reopened=await previewFrame();
     assert.equal(await reopened.executeJavaScript('Boolean(document.getElementById("theme-toggle"))'),true);
     assert.equal(report.dialogs,0);
-    assert.equal(readFileSync(join(require('node:path').dirname(smokeFile),'google-count.txt'),'utf8'),'3');
+    assert.equal(readFileSync(join(require('node:path').dirname(smokeFile),'google-count.txt'),'utf8'),'4');
     report.passed=true;
     writeFileSync(smokeFile,JSON.stringify(report));app.exit();return;
    }
@@ -93,7 +107,7 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     }
     await click('.send-button:enabled');
     while((row().revision===revision||row().delivery?.state==='running')&&row().turn?.status!=='error'&&Date.now()-start<(s.live?410000:155000))await delay(100);
-    await wait('document.querySelector("[aria-label=Delivery]")?.innerText.includes("Open app")&&'+
+    await wait('document.querySelector(".chat-app-preview")?.src.startsWith("rivytt-preview:")&&'+
       'document.querySelector("#composer").value===""');
     assert.equal(row().delivery.state,'complete',row().delivery.stage);
     assert.equal(row().draft.appContract.kind?.type||row().draft.appContract.kind,kind);
@@ -126,7 +140,8 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
         })()`),true);
         assert.equal(require('electron').BrowserWindow.getAllWindows().length,before);
         await ev('localStorage.setItem("preview-storage-sentinel","kept");true');
-        await click('[aria-label=Delivery] button[aria-expanded=true]');
+        await click('button[aria-label="Details"]');
+        await click('.flyout-options[aria-label=Details] button[aria-label="Hide preview"]');
         await wait('!document.querySelector(".chat-app-preview")');
         await wait('document.querySelector(".chat-delivery-preview")?.naturalHeight>0&&document.querySelector(".chat-delivery-preview").naturalHeight<500');
         assert.equal(await ev('localStorage.getItem("preview-storage-sentinel")'),'kept');
@@ -148,7 +163,8 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     }
     if(s.live)assert.equal(row().turn.provider,s.live);
     const {attempts,corrected,revision:hash}=row().draft.appContract;report[kind]={attempts,corrected,hash};
-    await click('[aria-label=Delivery] button[aria-label="Open app"]');
+    await click('button[aria-label="Details"]');
+    await click('.flyout-options[aria-label=Details] button[aria-label="Open app in a window"]');
     const windows=require('electron').BrowserWindow;
     let preview;
     for(let i=0;i<100&&!preview;i++){

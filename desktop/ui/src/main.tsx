@@ -268,13 +268,12 @@ function App() {
     if(taskLoad.current!==version)return;
     let saved:Record<string,unknown>={};
     try{saved=JSON.parse(localStorage.getItem('rivytt-workspace:'+id)||'{}')||{};}catch{/* Fall back to defaults. */}
-    const center=current.standalone?'Chat':saved.center==='Changes'||saved.center==='Checks'||saved.center==='Workspace'&&!current.importedScheduler?saved.center:'Chat';
     const restoredTab=typeof saved.tab==='string'?saved.tab:localStorage.getItem('rivytt-pane:'+id)||'Summary';
     if(record&&history.current.ids[history.current.at]!==id){
       history.current={ids:[...history.current.ids.slice(0,history.current.at+1),id],at:history.current.at+1};
       refreshHistory(value=>value+1);
     }
-    markContextDirty(false);setReviewFocus('');setModel('');setEffort('');setCitation(null);setFilePreview(null);fileRequest.current++;setFileReading(false);setCenterView(center);
+    markContextDirty(false);setReviewFocus('');setModel('');setEffort('');setCitation(null);setFilePreview(null);fileRequest.current++;setFileReading(false);setCenterView('Chat');
     setRun(null);setRepo(null);setPacket(null);setGate(undefined);setMessageCount(100);
     setOpenDiffs(Array.isArray(saved.openDiffs)?saved.openDiffs.filter((path):path is string=>typeof path==='string').slice(0,40):[]);
     chatScroll.current=typeof saved.scroll==='number'?Math.max(0,saved.scroll):0;
@@ -282,7 +281,7 @@ function App() {
     if(typeof saved.navigationWidth==='number')setNavigationWidth(Math.max(200,Math.min(340,saved.navigationWidth)));
     if(typeof saved.detailsWidth==='number')setDetailsWidth(Math.max(320,Math.min(520,saved.detailsWidth)));
     setConversation(current);setNavigationOpen(false);
-    setInspector(!current.standalone&&!overlayInspector.matches&&saved.inspector===true);
+    setInspector(false);
     setSelection(current.contextSuggestion||current.selection);
     const savedDraft=localStorage.getItem('rivytt-draft:'+id)||'';
     const prior=current.messages.at(-2);
@@ -297,9 +296,7 @@ function App() {
       if(taskLoad.current!==version)return;
       setRun(snapshot);
     }
-    const target=saved.focus==='inspector'&&saved.inspector&&!overlayInspector.matches?'#workspace-inspector [role=tab][aria-selected=true]':
-      center==='Changes'?'#changes-heading':center==='Checks'?'#checks-heading':saved.focus==='tab'?'#main-tab-Chat':'#composer';
-    if(restoreFocus&&center!=='Workspace')focusView(id,version,target);
+    if(restoreFocus)focusView(id,version,'#composer');
   }
   useEffect(()=>{
     const id=conversation?.id;
@@ -718,6 +715,13 @@ function App() {
       </section>;
     })}
     {run?.git&&run.tasks.filter(task=>task.state==='passed').map(task=><Button className="review-task" key={task.id} icon="file" onClick={()=>void openReview(task.id)}>Review {task.id}</Button>)}
+    {centerView==='Changes'&&conversation?.delivery?.state==='complete'&&!conversation.browserApp&&!application&&
+      <SelectiveReview key={conversation.id+':'+conversation.revision} conversation={conversation} disabled={working}
+        submit={async(check,edits,note)=>{
+          const next=await contextCall<Conversation>({action:'local-draft',version:1,id:conversation.id,revision:conversation.revision,subset:true,check,edits,note});
+          await refreshList();
+          if(selected.current===conversation.id)await load(next.id);
+        }}/>}
     {conversation?.folderMode&&run?.git?.published&&application?.state!=='restored'&&<Button disabled={working}
       onClick={()=>void folderAction(application?.state==='complete')}>{application?.state==='complete'?'Restore backup':'Apply verified changes'}</Button>}
     {!conversation?.plan&&!run&&<Empty icon="file" title="No changes yet" text="Changes appear here after a plan or verified run."/>}
@@ -772,7 +776,7 @@ function App() {
         <Button onClick={()=>void dictate('settings')}>Voice setup</Button>
         <Button onClick={()=>setModal('accounts')}>Manage accounts</Button>
       </Flyout>
-      <div className="topbar-spacer"/><Button className="icon-only" icon="panel" hidden={!conversation||conversation.standalone||centerView==='Board'} aria-label={inspector?'Hide inspector':'Show inspector'} aria-expanded={inspector} aria-controls="workspace-inspector" onClick={()=>{setNavigationOpen(false);if(compact)setSidebarView('projects');setInspector(previous=>!previous);}}/></header>
+      <div className="topbar-spacer"/><Button className="icon-only" icon="panel" hidden={!conversation||conversation.standalone||centerView==='Board'||centerView==='Chat'&&!inspector} aria-label={inspector?'Hide inspector':'Show inspector'} aria-expanded={inspector} aria-controls="workspace-inspector" onClick={()=>{setNavigationOpen(false);if(compact)setSidebarView('projects');setInspector(previous=>!previous);}}/></header>
     <aside id="project-sidebar" className="sidebar" aria-label="Projects and conversations"><button className="wordmark home-link" type="button" onClick={()=>openHome()} disabled={working} aria-label="Rivytt home"><img src="./rivytt-glass.png" alt=""/><span>Rivytt</span></button>
       {sidebarView==='projects'?<nav className="rail-actions" aria-label="Workspace navigation">
         <div className="rail-find">
@@ -817,8 +821,27 @@ function App() {
             <button type="button" key={item.id} disabled={working} onClick={()=>void job('Opening task…',()=>openBlocker(item.id))}>{item.title}</button>)}
         </Flyout>
       </div>}
-      <header className="conversation-head"><div className="task-breadcrumb"><Button className="project-picker" icon="folder" onClick={()=>setProjectPicker('browse')} disabled={working}>{conversation?.name||'Choose project'}</Button><span className="breadcrumb-divider">/</span><h1 title={conversation?.title}>{centerView==='Board'?'Task board':conversation?.title.split(/(?<=[.!?])\s|\n/)[0]||'Your workspace'}</h1>{repo?.branch&&<span className="branch-label" title={repo.branch}><Icon name="branches" size={14}/>{repo.branch.replace(/^refs\/heads\//,'')}</span>}</div>{centerView!=='Board'&&conversation&&!conversation.importedScheduler&&!conversation.standalone&&<Button onClick={()=>setQueueOpen(true)}>{conversation.busy&&latest?.delivery?'Queue correction':'Queue'}{conversation.queue?.length?' ('+conversation.queue.length+')':''}</Button>}<Button className="board-toggle" icon="board"  aria-pressed={centerView==='Board'} onClick={()=>{if(centerView==='Chat')chatScroll.current=scroller.current?.scrollTop||0;setCenterView(view=>view==='Board'?'Chat':'Board');}}>{centerView==='Board'?'Back':'Board'}</Button></header>
-      <div className="main-tabs" hidden={centerView==='Board'||conversation?.standalone} role="tablist" aria-label="Task views">{(['Chat','Changes','Checks',...(conversation&&!conversation.importedScheduler&&!conversation.standalone?['Workspace']:[])] as const).map(value=>{
+      <header className="conversation-head"><div className="task-breadcrumb"><Button className="project-picker" icon="folder" onClick={()=>setProjectPicker('browse')} disabled={working}>{conversation?.name||'Choose project'}</Button><span className="breadcrumb-divider">/</span><h1 title={conversation?.title}>{centerView==='Board'?'Task board':conversation?.title.split(/(?<=[.!?])\s|\n/)[0]||'Your workspace'}</h1>{repo?.branch&&centerView!=='Chat'&&<span className="branch-label" title={repo.branch}><Icon name="branches" size={14}/>{repo.branch.replace(/^refs\/heads\//,'')}</span>}</div>
+        {centerView!=='Chat'&&<Button onClick={()=>openCenter('Chat')}>Back to chat</Button>}
+        {conversation&&!conversation.standalone&&centerView!=='Board'&&
+          <Flyout label="Details" align="end" trigger={<>Details <Icon name="panel" size={14}/></>}>
+            <button type="button" onClick={()=>openCenter('Changes')}>Changes</button>
+            <button type="button" onClick={()=>openCenter('Checks')}>Checks</button>
+            {!conversation.importedScheduler&&<>
+              <button type="button" onClick={()=>openCenter('Workspace')}>Workspace</button>
+              <button type="button" onClick={()=>openPanel('Summary')}>Inspector</button>
+              <button type="button" onClick={()=>setQueueOpen(true)}>Queue{conversation.queue?.length?' ('+conversation.queue.length+')':''}</button>
+            </>}
+            <button type="button" onClick={()=>openCenter('Board')}>Task board</button>
+            {conversation.previewReady&&delivery&&<>
+              <button type="button" aria-label={interactive?'Hide preview':'Show preview'} onClick={()=>setCollapsedPreview(interactive?delivery.id:'')}>{interactive?'Hide preview':'Show preview'}</button>
+              <button type="button" aria-label="Open app in a window" disabled={working} onClick={()=>void job('Opening preview...',async()=>{await call('preview-app',{id:conversation.id});})}>Open app in a window</button>
+            </>}
+            {conversation.folderApplication?.state==='complete'&&
+              <button type="button" disabled={working||!run?.git?.published} onClick={()=>void folderAction(true)}>Restore backup</button>}
+          </Flyout>}
+      </header>
+      <div className="main-tabs" hidden={centerView==='Chat'||centerView==='Board'||conversation?.standalone} role="tablist" aria-label="Task views">{(['Chat','Changes','Checks',...(conversation&&!conversation.importedScheduler&&!conversation.standalone?['Workspace']:[])] as const).map(value=>{
         const name=value as 'Chat'|'Changes'|'Checks'|'Workspace';
         return <button key={name} id={'main-tab-'+name} data-main-tab={name} role="tab" aria-controls={'main-panel-'+name}
           aria-selected={centerView===name} tabIndex={centerView===name||(centerView==='Board'&&name==='Chat')?0:-1} onClick={()=>openCenter(name)}
@@ -880,29 +903,17 @@ function App() {
             <Button onClick={()=>void answerDecision('cancel')}>Cancel</Button>
           </div>
         </section>}
-        {delivery&&conversation&&<section className="chat-delivery" aria-label="Delivery">
+        {delivery&&conversation&&<section className="chat-delivery" aria-label="Delivery" data-delivery-id={delivery.id}>
           <div role={delivery.state==='attention'?'alert':'status'}>{delivery.stop&&delivery.state==='running'?'Stopping…':conversation.folderApplication?.state==='restored'?'Original files restored':delivery.stage}</div>
           {delivery.state==='attention'&&<Button onClick={()=>openPanel('Agents')}>Inspect failure</Button>}
           {delivery.state==='complete'&&<>
-            {delivery.team&&<TeamResult team={delivery.team}/>}
-            <p>{conversation.folderApplication?.state==='restored'?'The original files are back in your project.':conversation.folderApplication?.state==='complete'&&delivery.starter?'Desktop and mobile checks passed. Open index.html in your browser for persistent data.':conversation.folderApplication?.state==='complete'?'Verified changes applied.':delivery.team?'Your original files are unchanged.':'Checks passed. Your original files are unchanged.'}</p>
+            {!conversation.folderApplication&&!delivery.saveConflict&&<p>Your original files are unchanged.</p>}
             {conversation.folderApplication?.state!=='restored'&&(interactive&&centerView==='Chat'?
               <InlineAppPreview key={conversation.id+':'+delivery.id} id={conversation.id} deliveryId={delivery.id}/>:
               deliveryPreview?.id===delivery.id&&<img className="chat-delivery-preview" src={deliveryPreview.png} alt="App preview before entering any data"/>)}
-            <div className="actions">
-              {conversation.previewReady&&<Button disabled={working} aria-expanded={interactive}
-                  onClick={()=>setCollapsedPreview(interactive?delivery.id:'')}>{interactive?'Hide preview':'Show preview'}</Button>}
-              {(conversation.browserApp||conversation.previewReady)&&<Button disabled={working} onClick={()=>void job('Opening preview...',async()=>{await call('preview-app',{id:conversation.id});})}>Open app</Button>}
-              <Button onClick={()=>openCenter('Changes')}>View changes</Button>
-              <Button onClick={()=>openCenter('Checks')}>View checks</Button>
-              {!conversation.browserApp&&!conversation.folderApplication&&<SelectiveReview key={conversation.id+':'+conversation.revision} conversation={conversation} disabled={working}
-                submit={async(check,edits,note)=>{
-                  const next=await contextCall<Conversation>({action:'local-draft',version:1,id:conversation.id,revision:conversation.revision,subset:true,check,edits,note});
-                  await refreshList();
-                  if(selected.current===conversation.id)await load(next.id);
-                }}/>}
-              {!conversation.browserApp&&conversation.folderMode&&conversation.folderApplication?.state!=='restored'&&<Button disabled={working||!run?.git?.published} onClick={()=>void folderAction(conversation.folderApplication?.state==='complete')}>{conversation.folderApplication?'Restore backup':'Apply to folder'}</Button>}
-            </div>
+            {conversation.folderMode&&!conversation.folderApplication&&!delivery.saveConflict&&<div className="actions">
+              <Button className="primary" disabled={working||!run?.git?.published} onClick={()=>void folderAction()}>Apply to folder</Button>
+            </div>}
           </>}
         </section>}
         {run&&!delivery&&<p className="chat-run-link"><Button onClick={()=>openPanel('Agents')}>Open run activity</Button></p>}
@@ -921,6 +932,7 @@ function App() {
           </React.Suspense>}
         </section>}
       <section className="center-detail" id="main-panel-Checks" role="tabpanel" aria-labelledby="main-tab-Checks" hidden={centerView!=='Checks'}>{checksPanel}
+        {centerView==='Checks'&&delivery?.team&&<TeamResult team={delivery.team}/>}
         {centerView==='Checks'&&localTask&&<GoalHistory key={conversation.id} id={conversation.id} refresh={goalRefresh} disabled={working}/>}
       </section>
       {centerView==='Board'&&<TaskBoard items={boardItems} current={conversation?.id} disabled={working} onOpen={id=>void job('Opening task…',()=>openBlocker(id))}/>}

@@ -1,4 +1,6 @@
 const {createHash}=require('node:crypto');
+const {readFileSync}=require('node:fs');
+const {join}=require('node:path');
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const policyVersion=1;
 const buildRequest=/^(?:please )?(?:build|create|develop|make|implement|scaffold)\b/;
@@ -55,6 +57,14 @@ function requestsFilteredCsv(text){
   return /^(?:please )?(?:add|implement|create) (?:an? )?(?:(?:filtered )?csv export(?: (?:to|for) (?:this|the) (?:app|tracker))?|export csv button for (?:the )?(?:currently )?filtered expenses)$/.test(request)&&
     requirements.every(line=>/^(?:include date, category, and amount|keep (?:all )?existing data and behavio[u]?r|verify that the export respects the active filters)$/.test(line));
 }
+function savedFolderRun(row){
+  const {run,delivery,folderRun}=row;
+  if(delivery?.state!=='complete'||!delivery.commit||!folderRun||run?.path!==join(folderRun,'run'))return;
+  try{
+    const saved=JSON.parse(readFileSync(join(folderRun,'folder-apply.json'),'utf8'));
+    if(saved.state==='complete'&&saved.commit===delivery.commit)return run.runId;
+  }catch{/* An unavailable receipt cannot authorize continuation. */}
+}
 function resolveGoal(row,input,profiles,recipientFor){
   const expenses=/\bexpenses?\b/i.test(input.text)&&/\b(minimum|filter|at least)\b/i.test(input.text);
   const classifyText=expenses?input.text.replace(/\b(?:don't|don’t|do not) change my original files[.!]?\s*$/i,''):input.text;
@@ -64,7 +74,11 @@ function resolveGoal(row,input,profiles,recipientFor){
   if(result.reason)return result;
   if(row.importedScheduler)return block('Open a local project to work on its files.');
   const edit=result.intent==='change';
-  const grant=edit?row.executionGrant:row.contextGrant;
+  const continuing=edit&&input.deliver?(savedFolderRun(row)||(
+    !row.folderRun&&row.run?.kind==='state'&&row.delivery?.state==='complete'&&row.delivery.commit?row.run.runId:undefined
+  )):undefined;
+  const selection=continuing?{readPaths:[],writePaths:[],newPaths:[],checks:[]}:row.selection;
+  const grant=edit?(continuing?undefined:row.executionGrant):row.contextGrant;
   const all=Object.keys(profiles).filter(key=>profiles[key]?.account&&['codex','antigravity'].includes(profiles[key].provider||'codex'));
   const provider=providerConstraint(input.text);
   const eligible=provider?all.filter(k=>(profiles[k].provider||'codex')===provider):all;
@@ -77,17 +91,19 @@ function resolveGoal(row,input,profiles,recipientFor){
   const follow=edit&&input.deliver&&row.run&&row.delivery?.state==='complete'&&row.delivery.starter&&
     row.draft?.appContract?.kind==='ledger'&&row.draft.appContract.generation===recipient.generation&&
     row.draft.appContract.recipient===profile&&row.draft.checkedScope===row.contextRevision&&!row.contextExcluded?.length&&
-    !grant&&!row.contextGrant&&requestsFilteredCsv(input.text);
-  if(edit&&row.run&&!follow)return block('Start a new task in this project for the next change.');
-  if(edit&&row.selection.allowDelete)return block('Clear deletion permission in Context before sending this request.');
-  if(edit&&grant&&(!row.selection.checks.length||!(row.selection.writePaths.length||row.selection.newPaths.length)))
+    !row.executionGrant&&!row.contextGrant&&requestsFilteredCsv(input.text);
+  if(edit&&row.run&&!follow&&!continuing)return block(row.folderRun&&row.delivery?.state==='complete'?
+    'Apply the current result before editing it again.':
+    'This run is still private or incomplete. Finish it before continuing.');
+  if(edit&&selection.allowDelete)return block('Clear deletion permission in Context before sending this request.');
+  if(edit&&grant&&(!selection.checks.length||!(selection.writePaths.length||selection.newPaths.length)))
     return block('Approve editable files and an independent check in Context.');
   const mode=edit?(grant?'plan':'build'):'ask';
-  const paths=edit?[...(row.selection.readPaths||[]),...row.selection.writePaths,...row.selection.newPaths,...row.selection.checks]:
+  const paths=edit?[...(selection.readPaths||[]),...selection.writePaths,...selection.newPaths,...selection.checks]:
     [...new Set(grant?.ranges.map(r=>r.path)||[])];
-  const scope=hash([policyVersion,row.project,profile,recipient.generation,mode,grant||null,edit?row.selection:null,row.contextExcluded||[],row.contextRevision||0,row.threadEpoch||'']);
-  return {...result,...(follow&&{follow:row.draft.appContract.revision}),profile,account:recipient.name,mode,scope,paths,recipient,
-    checks:edit?(grant?row.selection.checks:isRepair(input.text)?['Find a matching test and verify twice.']:['Browser starter structure and syntax']):[],
+  const scope=hash([policyVersion,row.project,profile,recipient.generation,mode,grant||null,edit?selection:null,row.contextExcluded||[],row.contextRevision||0,row.threadEpoch||'',...(continuing?[continuing]:[])]);
+  return {...result,...(follow&&{follow:row.draft.appContract.revision}),...(continuing&&{continuing}),profile,account:recipient.name,mode,scope,paths,recipient,
+    checks:edit?(grant?selection.checks:isRepair(input.text)?['Find a matching test and verify twice.']:['Browser starter structure and syntax']):[],
     constraint:edit?'Private proposal only. Apply separately.':'Read only. No tools or file changes.'};
 }
 
@@ -140,14 +156,15 @@ function goalLedger(db){
 function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},recipientFor){
   const active=new Set(),epochs=new Map();
   const resolve=(row,input)=>resolveGoal(row,input,profiles(),recipientFor);
-  return async (row,input,dispatch)=>{
+  return async (currentRow,input,dispatch)=>{
+    let row=currentRow;
     const project=hash(row.project),task=row.id;
     const automatic=['full','bypass'].includes(input.permissionMode);
     const prompt=async(title,detail)=>{
       if(input.permissionMode==='bypass'||input.permissionMode==='full'&&!/download|install/i.test(title))return true;
       return input.deliver&&askInChat?(await askInChat(row,title,detail))==='once':confirm(title,detail);
     };
-    const allow=automatic?async()=> 'once':input.deliver&&askInChat?(...args)=>askInChat(row,...args):approveGoal;
+    const allow=automatic?async()=> 'once':input.deliver&&askInChat?(...args)=>askInChat(currentRow,...args):approveGoal;
     const call=(op,data={})=>core.goal({op,task,project,...data});
     if(input.action==='goal-history')return call('goal-history');
     if(input.action==='goal-permissions')return call('goal-permissions');
@@ -158,6 +175,8 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
     if(!input.text.trim()||!(await import('../src/security.ts')).safeText(input.text))throw Error('Enter a request without credentials.');
     const epoch=epochs.get(project),goal=resolve(row,input);
     const {recipient,scope:base,...brief}=goal;
+    if(goal.continuing)row={...currentRow,run:undefined,draft:undefined,executionGrant:undefined,leadCheckpoint:undefined,
+      selection:{readPaths:[],writePaths:[],newPaths:[],checks:[],allowDelete:false}};
     let scope=base;
     const requirement=intentText(input.text);
     const contract=brief.intent==='change'&&input.deliver&&goal.mode==='build'&&require('./app-contract.cjs').select(input.text);
@@ -184,7 +203,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
     const id=input.requestId,digest=hash([input.text,input.pin,...(input.lead?['lead',input.lead]:[]),...(input.deliver?['delivery-v1',input.policy,input.model,input.effort,input.permissionMode]:[])]);
     const check=()=>{
       if(goal.graph?.route.owners.some((key,i)=>!profiles()[key]||goal.graph.identities[i]!==recipientFor(key,profiles()[key]).generation||goal.graph.capabilities[i]!==hash([profiles()[key].capabilities,profiles()[key].available])))throw Error('Worker changed. Review the assignments again.');
-      if(epochs.get(project)!==epoch||resolve(row,input).scope!==base)throw Error('Goal scope changed. Review again.');
+      if(epochs.get(project)!==epoch||resolve(currentRow,input).scope!==base)throw Error('Goal scope changed. Review again.');
     };
     try{
       const prior=await call('goal-existing',{id,digest});
@@ -216,7 +235,11 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
         }finally{await call('goal-finish',{id,state});}
       }
       const info=!brief.reason&&brief.intent==='change'?await operation({action:'repository',repository}):null;
-      if(info&&expenseGoal){
+      if(goal.continuing&&!currentRow.folderRun&&
+        (info?.kind!=='git'||info.dirty||info.base!==currentRow.delivery.commit)){
+        brief.reason='Integrate the current verified result into a clean checkout before continuing this chat.';
+      }
+      if(info&&!brief.reason&&expenseGoal){
         if(row.leadCheckpoint||row.draft||row.privateCopy||row.executionGrant||row.pendingGoal||/\b(react|vite|postgres|auth\w*|cloud|database|payments?|python|deploy|sync|android|ios)\b/i.test(input.text)){
           brief.reason='Use a fresh task with the local expense starter, or review the stack and scope manually.';
         }else{
@@ -230,7 +253,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           }
         }
       }
-      if(info&&!expenseGoal&&(row.leadCheckpoint?.auto||input.deliver&&info.checks?.length>=2||info.checks?.some((await import('./auto-graph.mjs')).integrationCheck))){
+      if(info&&!brief.reason&&!expenseGoal&&(row.leadCheckpoint?.auto||input.deliver&&info.checks?.length>=2||info.checks?.some((await import('./auto-graph.mjs')).integrationCheck))){
         const mapped=await operation({action:'auto-graph',repository,goal:input.text.trim(),recipient,excluded,allowUnitSuite:!!input.deliver});
         if(mapped){
           const {capacityAccounts}=await import('./auto-graph.mjs');
@@ -440,10 +463,10 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
         const conversation=await dispatch({action:'send',model:input.model,effort:input.effort,version:1,id:task,requestId:id,profile:goal.profile,
           mode:goal.mode,text:input.text.trim()},goal,check);
         state=conversation.delivery?.id===id?conversation.delivery.state:conversation.turn?.id===id?conversation.turn.status:'blocked';
-        if(goal.agent&&state==='complete'&&row.pendingGoal)state='needs scope review';
+        if(goal.agent&&state==='complete'&&currentRow.pendingGoal)state='needs scope review';
         return {conversation,profile:goal.profile};
       }finally{await call('goal-finish',{id,state});}
     }finally{active.delete(task);}
   };
 }
-module.exports={classify,resolveGoal,goalLedger,hash,coordinator};
+module.exports={classify,resolveGoal,goalLedger,hash,coordinator,savedFolderRun};
