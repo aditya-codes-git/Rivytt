@@ -4,7 +4,63 @@
 @source "./components/liquid-glass";
 @custom-variant dark (&:where(:root[data-theme=dark], :root[data-theme=dark] *));
 
+.rivytt-notice-toaster {
+  --notice-glass: rgb(255 255 255 / .54);
+  --notice-rim: rgb(255 255 255 / .86);
+  --notice-edge: rgb(62 73 93 / .19);
+  --notice-close: #fafbfc;
+  --notice-close-ink: #3e4653;
+  width: min(320px, calc(100vw - 36px));
+}
+
+:root[data-theme=dark] .rivytt-notice-toaster {
+  --notice-glass: rgb(43 45 50 / .65);
+  --notice-rim: rgb(255 255 255 / .24);
+  --notice-edge: rgb(255 255 255 / .13);
+  --notice-close: #323439;
+  --notice-close-ink: #eeeeef;
+}
+
+.rivytt-notice-toaster [data-slot="toast-list"] {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
 .rivytt-notice-toaster [data-glass-toast] {
   overflow-wrap: anywhere;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), 0 5px 22px rgb(0 0 0 / .13);
+  list-style: none;
+  border: 1px solid var(--notice-edge);
+  border-radius: 16px;
+  color: var(--ink);
+  background: linear-gradient(157deg, var(--notice-rim), transparent 46%), var(--notice-glass);
+  backdrop-filter: blur(14px) saturate(155%);
+  box-shadow: inset 0 1px 1px var(--notice-rim), inset 0 -1px 1px var(--notice-edge),
+    0 3px 8px rgb(0 0 0 / .08), 0 12px 28px rgb(0 0 0 / .14);
+}
+
+.rivytt-notice-toaster [data-slot="toast-title"] {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rivytt-notice-toaster [data-glass-toast] > button[aria-label="Close"] {
+  inset: -5px auto auto -5px;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--notice-edge);
+  border-radius: 50%;
+  background: var(--notice-close);
+  color: var(--notice-close-ink);
+  box-shadow: 0 2px 5px rgb(0 0 0 / .16);
+  opacity: 1;
+}
+
+.rivytt-notice-toaster [data-glass-toast] > button[aria-label="Close"] svg {
+  width: 10px;
+  height: 10px;
 }

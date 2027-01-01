@@ -54,16 +54,39 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
      const region='.rivytt-notice-toaster';
      for(const [theme,project] of [['light','toast-light'],['dark','toast-dark']]){
        report.step=theme+' project removal';
+       const remove='button[aria-label="Delete project '+project+'"]:enabled';
+       await wait('document.querySelector('+JSON.stringify(remove)+')');
        await ev('document.documentElement.dataset.theme='+JSON.stringify(theme)+';true');
-       await click('button[aria-label="Delete project '+project+'"]:enabled');
+       await click(remove);
        await click('.rivytt-confirmation[open] button[data-emphasis="danger"]');
        report.step=theme+' toast placement';
        const toast='document.querySelector('+JSON.stringify(region+' [data-glass-toast]:not([data-ending-style])')+')';
        await wait(toast+'?.innerText.includes("Project removed from Rivytt.")');
        await delay(500);
-       const geometry=await ev('(()=>{const t='+toast+',r=t.getBoundingClientRect();return {right:innerWidth-r.right,bottom:innerHeight-r.bottom,width:r.width,inline:!!document.querySelector(".conversation-head~.notice")}})()');
-       assert.ok(geometry.right>=10&&geometry.right<=28&&geometry.bottom>=10&&geometry.bottom<=30&&geometry.width<400&&!geometry.inline,JSON.stringify(geometry));
-       if(theme==='light')await click(region+' button[aria-label="Close"]');
+       const geometry=await ev('(()=>{const t='+toast+',r=t.getBoundingClientRect(),style=getComputedStyle(t),'+
+         'c=t.querySelector("button[aria-label=Close]");'+
+         'return {right:innerWidth-r.right,bottom:innerHeight-r.bottom,width:t.offsetWidth,height:t.offsetHeight,'+
+         'marker:style.listStyleType,blur:style.backdropFilter,fill:style.backgroundColor,'+
+         'cross:[c.offsetWidth,c.offsetHeight,getComputedStyle(c).opacity],inline:!!document.querySelector(".conversation-head~.notice")}})()');
+       assert.ok(geometry.right>=10&&geometry.right<=28&&geometry.bottom>=10&&geometry.bottom<=30&&
+         Math.abs(geometry.width-320)<2&&geometry.height>=42&&geometry.height<=56&&!geometry.inline,JSON.stringify(geometry));
+       assert.equal(geometry.marker,'none');
+       assert.match(geometry.blur,/blur\(14px\)/);
+       assert.equal(geometry.fill,theme==='light'?'rgba(255, 255, 255, 0.54)':'rgba(43, 45, 50, 0.65)');
+       assert.deepEqual(geometry.cross,[21,21,'1']);
+       if(s.capture){
+         const image=await bounded(wc.capturePage(undefined,{stayHidden:true,stayAwake:true}),'capturing '+theme+' toast');
+         writeFileSync(smokeFile+'.'+theme+'.png',image.toPNG());
+       }
+       if(theme==='light'){
+         const close=await ev('(()=>{const b='+toast+'.querySelector("button[aria-label=Close]"),r=b.getBoundingClientRect(),'+
+           'x=Math.round(r.left+r.width/2),y=Math.round(r.top+r.height/2);return {x,y,hit:b.contains(document.elementFromPoint(x,y))}})()');
+         assert.ok(close.hit,'The toast close button is covered');
+         const {x,y}=close;
+         wc.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,x,y});
+         wc.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,x,y});
+         wc.sendInputEvent({type:'mouseMove',x:400,y:160});
+       }
        report.step=theme+' toast dismissal';
        await wait('!'+toast);
      }
