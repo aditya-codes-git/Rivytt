@@ -50,6 +50,23 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
      await ev(`localStorage.setItem('rivytt-auto:'+ ${JSON.stringify(s.id)},'off');localStorage.setItem('rivytt-mode:'+ ${JSON.stringify(s.id)},'ask');true`);
    }
    await click('.project-group nav button:enabled');
+   if(s.kind==='browser-restart'){
+    const frame=await previewFrame();
+    assert.equal(await ev('document.querySelector(".project-browser [role=tab]").textContent'),row().name);
+    assert.equal(await frame.executeJavaScript('typeof window.rivyttDesktop'),'undefined');
+    if(s.reopen)assert.equal(await frame.executeJavaScript('localStorage.rivyttBrowserProbe'),'restart');
+    else{
+      await frame.executeJavaScript("localStorage.rivyttBrowserProbe='restart'");
+      await click('button[aria-label="New tab"]');
+      await wait('!document.querySelector(".chat-app-preview")');
+      await ev('document.querySelector(".project-browser-empty button").click();true');
+      const reopened=await previewFrame();
+      assert.equal(await reopened.executeJavaScript('localStorage.rivyttBrowserProbe'),'restart');
+    }
+    assert.equal(report.dialogs,0);
+    report.passed=true;
+    writeFileSync(smokeFile,JSON.stringify(report));app.exit();return;
+   }
    if(s.kind==='followup'){
     const {readFileSync}=require('node:fs'),{join}=require('node:path');
     const original=readFileSync(join(row().project,'index.html'),'utf8');
@@ -77,10 +94,14 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     assert.equal(await ev('document.querySelector(".main-tabs").getClientRects().length'),0);
     const savedRun=row().run.runId;
     const firstDelivery=row().delivery.id;
+    assert.equal(await preview.executeJavaScript("(localStorage.browserRegression='kept')"),'kept');
+    await ev('window.browserTab=document.querySelector(".project-browser [role=tab]");true');
     await submit('Rename the Tasks heading to My tasks. Keep the theme toggle and verify the app.');
     await wait('document.querySelector(".chat-delivery")?.dataset.deliveryId!=='+JSON.stringify(firstDelivery)+
       ' && document.querySelector(".chat-delivery")?.innerText.includes("Saved to your project")');
     const updated=await previewFrame();
+    assert.equal(await ev('window.browserTab===document.querySelector(".project-browser [role=tab]")'),true);
+    assert.equal(await updated.executeJavaScript('localStorage.browserRegression'),'kept');
     assert.equal(await updated.executeJavaScript('document.querySelector("h1").textContent'),'My tasks');
     assert.notEqual(row().run.runId,savedRun);
     assert.equal(row().completedRuns.at(-1).run.runId,savedRun);
@@ -140,8 +161,7 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
         })()`),true);
         assert.equal(require('electron').BrowserWindow.getAllWindows().length,before);
         await ev('localStorage.setItem("preview-storage-sentinel","kept");true');
-        await click('button[aria-label="Details"]');
-        await click('.flyout-options[aria-label=Details] button[aria-label="Hide preview"]');
+        await click('button[aria-label="Close browser"]');
         await wait('!document.querySelector(".chat-app-preview")');
         await wait('document.querySelector(".chat-delivery-preview")?.naturalHeight>0&&document.querySelector(".chat-delivery-preview").naturalHeight<500');
         assert.equal(await ev('localStorage.getItem("preview-storage-sentinel")'),'kept');

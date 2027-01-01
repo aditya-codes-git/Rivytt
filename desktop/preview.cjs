@@ -2,8 +2,10 @@ const {randomUUID}=require('node:crypto');
 const types={'index.html':'text/html','styles.css':'text/css','app.js':'text/javascript'};
 const hotTypes={'index.html':'text/html','styles.css':'text/css','main.ts':'text/javascript','@vite/client':'text/javascript','@vite/env':'text/javascript'};
 const scheme='rivytt-preview';
-function grant(bundle,now=Date.now,api,embedded=false){
-  const origin=scheme+'://'+randomUUID();
+function grant(bundle,now=Date.now,api,embedded=false,projectHost){
+  const origin=scheme+'://'+(projectHost||randomUUID());
+  const entry=origin+'/index.html';
+  const page=projectHost?entry+'?view='+randomUUID():entry;
   const assets=new Map();
   function replace(bundle){
   const next=new Map();
@@ -26,9 +28,11 @@ function grant(bundle,now=Date.now,api,embedded=false){
   for(const [path,file] of next)assets.set(path,file);
   }
   replace(bundle);
-  const expires=now()+(api?.stack?1200000:900000);
+  const expires=projectHost?Infinity:now()+(api?.stack?1200000:900000);
   const route=url=>api&&!api.next&&url.startsWith(origin+'/api/')&&/^\/api\/[a-zA-Z0-9_-]{1,64}$/.test(url.slice(origin.length));
   const asset=url=>{
+    if(projectHost&&url.startsWith(entry)&&url!==page)return;
+    if(projectHost&&url===page)return assets.get(entry);
     if(assets.has(url))return assets.get(url);
     if(api?.hot&&url.startsWith(origin+'/')&&/^\/(?:main\.ts|styles\.css)\?(?:import&)?t=\d{1,16}$/.test(url.slice(origin.length)))
       return assets.get(url.split('?')[0]);
@@ -57,7 +61,7 @@ function grant(bundle,now=Date.now,api,embedded=false){
       return new Response(result,{headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'"}});
     }catch{return new Response(null,{status:403});}
   }
-  return {url:origin+'/index.html',allowed,replace,revoke:()=>assets.clear(),respond:request=>{
+  return {url:page,origin,retained:Boolean(projectHost),allowed,replace,revoke:()=>assets.clear(),respond:request=>{
     const {url,method}=request;
     if(allowed(url)&&route(url))return respondApi(request);
     if(!allowed(url)||!['GET','HEAD'].includes(method))return new Response(null,{status:403});
@@ -76,15 +80,18 @@ function inlinePreview(clearStorage=()=>{}){
     clearTimeout(timer);
     const access=current;
     current=undefined;
-    access.revoke();clearStorage(access.url.slice(0,-'/index.html'.length));
+    access.revoke();
+    if(!access.retained)clearStorage(access.origin);
   }
   return {
-    open(bundle){
-      const access=grant(bundle,Date.now,undefined,true);
+    open(bundle,projectHost,api){
+      const access=grant(bundle,Date.now,api,true,projectHost);
       close();
       current=access;
-      timer=setTimeout(()=>close(access.url),900000);
-      timer.unref();
+      if(!access.retained){
+        timer=setTimeout(()=>close(access.url),900000);
+        timer.unref();
+      }
       return access.url;
     },
     close,

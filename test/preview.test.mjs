@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {grant} from '../desktop/preview.cjs';
+import {grant,inlinePreview} from '../desktop/preview.cjs';
 test('offline previews isolate sessions, content, methods, navigation and expiry',async()=>{
   let clock=0;
   const bundle={'index.html':'sample','styles.css':'','app.js':''};
@@ -32,4 +32,24 @@ test('private API bounds requests, rejects redirect-like routes and revokes outs
  assert.deepEqual(await response.json(),{ok:true});assert.equal(called,1);
  session.revoke();
  assert.equal((await session.respond(request('/api/demo','{}'))).status,403);
+});
+
+test('saved browser revisions share a project origin and reject stale leases and other projects',async()=>{
+ const cleared=[];
+ const previews=inlinePreview(origin=>cleared.push(origin));
+ const files={'index.html':'first','styles.css':'','app.js':''};
+ const first=previews.open(files,'todo-a');
+ const second=previews.open({...files,'index.html':'second'},'todo-a');
+ assert.notEqual(first,second);
+ assert.equal(new URL(first).host,new URL(second).host);
+ previews.close(first);
+ assert.equal(previews.page(first),false);
+ assert.equal(await previews.respond({url:second,method:'GET'}).text(),'second');
+ const another=previews.open(files,'todo-b');
+ assert.notEqual(new URL(second).host,new URL(another).host);
+ assert.equal(previews.allows(second),false);
+ const draft=previews.open(files);
+ assert.notEqual(new URL(draft).host,new URL(first).host);
+ previews.close(draft);
+ assert.equal(cleared.length,1);
 });

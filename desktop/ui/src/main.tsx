@@ -26,7 +26,7 @@ import { MessageView } from './MessageView';
 import { ChangeDiff } from './ChangeDiff';
 import {ContextSelection} from './ContextSelection';
 import {ProjectNavigation} from './ProjectNavigation';
-import {InlineAppPreview} from './InlineAppPreview';
+import {ProjectBrowser} from './ProjectBrowser';
 import type {SavedProject} from './types';
 import {PaneResizer} from './PaneResizer';
 import type {ContextRange} from './types';
@@ -132,6 +132,8 @@ function App() {
   const [capture,setCapture]=useState<{id:string;png:string}|null>(null);
   const [deliveryPreview,setDeliveryPreview]=useState<{id:string;png:string}|null>(null);
   const [collapsedPreview,setCollapsedPreview]=useState('');
+  const [browserExpanded,setBrowserExpanded]=useState(false),[manualBrowser,setManualBrowser]=useState('');
+  const [lastBrowserResult,setLastBrowserResult]=useState<{id:string;deliveryId:string;saved:boolean}>();
   const [palette,setPalette]=useState(false);
   const [pins,setPins]=useState<string[]>(()=>{
     try{const ids=JSON.parse(localStorage.getItem('rivytt-pins')||'[]');return Array.isArray(ids)?ids.filter(id=>typeof id==='string').slice(0,100):[];}catch{return [];}
@@ -616,7 +618,14 @@ function App() {
   }
   const openReview=(task:string)=>job('Loading exact review packet…',async()=>{if(conversation){const id=conversation.id,value=await call<Packet>('review-packet',{id,task});if(selected.current===id)setPacket(value);}});
   const delivery=conversation?.delivery;
-  const interactive=Boolean(conversation?.previewReady&&delivery&&delivery.id!==collapsedPreview);
+  const currentBrowserResult=conversation?.previewReady&&delivery?{id:conversation.id,deliveryId:delivery.id,saved:conversation.folderApplication?.state==='complete'}:undefined;
+  useEffect(()=>{
+    if(currentBrowserResult)setLastBrowserResult(currentBrowserResult);
+    if(conversation?.folderApplication?.state==='restored')setLastBrowserResult(undefined);
+  },[conversation?.id,conversation?.previewReady,conversation?.folderApplication?.state,delivery?.id]);
+  const browserResult=currentBrowserResult||(lastBrowserResult?.id===conversation?.id&&conversation?.folderApplication?.state!=='restored'?lastBrowserResult:undefined);
+  const interactive=Boolean(centerView==='Chat'&&conversation&&(manualBrowser===conversation.id||
+    browserResult&&browserResult.deliveryId!==collapsedPreview));
   useEffect(()=>{
     if(interactive||!conversation?.id||!conversation.browserApp||delivery?.state!=='complete'||
        conversation.folderApplication?.state==='restored')return;
@@ -812,6 +821,7 @@ function App() {
     {!sidebarCollapsed&&<PaneResizer side="navigation" minWidth={sidebarView==='source'?290:200} value={sidebarView==='source'?Math.max(290,navigationWidth):navigationWidth} onChange={setNavigationWidth} onResizing={setResizing}/>}
     {inspector&&centerView!=='Board'&&<PaneResizer side="details" value={detailsWidth} onChange={setDetailsWidth} onResizing={setResizing}/>}
     {((compact&&navigationOpen)||(inspector&&centerView!=='Board'))&&<div className="workspace-scrim" aria-hidden="true" onClick={()=>{setNavigationOpen(false);if(inspector)closeDetails();}}/>}
+    <div className="project-browser-split" data-browser={interactive} data-expanded={interactive&&browserExpanded}>
     <main className="conversation-panel" aria-label="Agent conversation" aria-busy={Boolean(loading)}>
       {!conversation&&centerView==='Chat'&&<div className="home-tools">
         <Flyout align="end" label={needs?'Notifications, '+needs+' need attention':'Notifications'} trigger={<><Icon name="bell" size={16}/>{needs>0&&<i/>}</>}>
@@ -834,9 +844,9 @@ function App() {
             </>}
             <button type="button" onClick={()=>openCenter('Board')}>Task board</button>
             {conversation.previewReady&&delivery&&<>
-              <button type="button" aria-label={interactive?'Hide preview':'Show preview'} onClick={()=>setCollapsedPreview(interactive?delivery.id:'')}>{interactive?'Hide preview':'Show preview'}</button>
               <button type="button" aria-label="Open app in a window" disabled={working} onClick={()=>void job('Opening preview...',async()=>{await call('preview-app',{id:conversation.id});})}>Open app in a window</button>
             </>}
+            {!conversation.importedScheduler&&<button type="button" onClick={()=>{openCenter('Chat');setCollapsedPreview('');setManualBrowser(conversation.id);}}>Open project browser</button>}
             {conversation.folderApplication?.state==='complete'&&
               <button type="button" disabled={working||!run?.git?.published} onClick={()=>void folderAction(true)}>Restore backup</button>}
           </Flyout>}
@@ -908,9 +918,9 @@ function App() {
           {delivery.state==='attention'&&<Button onClick={()=>openPanel('Agents')}>Inspect failure</Button>}
           {delivery.state==='complete'&&<>
             {!conversation.folderApplication&&!delivery.saveConflict&&<p>Your original files are unchanged.</p>}
-            {conversation.folderApplication?.state!=='restored'&&(interactive&&centerView==='Chat'?
-              <InlineAppPreview key={conversation.id+':'+delivery.id} id={conversation.id} deliveryId={delivery.id}/>:
-              deliveryPreview?.id===delivery.id&&<img className="chat-delivery-preview" src={deliveryPreview.png} alt="App preview before entering any data"/>)}
+            {conversation.previewReady&&!interactive&&<Button onClick={()=>setCollapsedPreview('')}>Open in browser</Button>}
+            {conversation.folderApplication?.state!=='restored'&&!interactive&&deliveryPreview?.id===delivery.id&&
+              <img className="chat-delivery-preview" src={deliveryPreview.png} alt="App preview before entering any data"/>}
             {conversation.folderMode&&!conversation.folderApplication&&!delivery.saveConflict&&<div className="actions">
               <Button className="primary" disabled={working||!run?.git?.published} onClick={()=>void folderAction()}>Apply to folder</Button>
             </div>}
@@ -1022,6 +1032,11 @@ function App() {
         </div>}
       </form>
     </main>
+    {interactive&&conversation&&<ProjectBrowser key={conversation.id} id={conversation.id} name={conversation.name}
+      deliveryId={browserResult?.deliveryId} saved={Boolean(browserResult?.saved)} expanded={browserExpanded}
+      onExpand={()=>setBrowserExpanded(value=>!value)}
+      onClose={()=>{setManualBrowser('');setBrowserExpanded(false);setCollapsedPreview(browserResult?.deliveryId||'');}}/>}
+    </div>
     <aside id="workspace-inspector" className="inspector" aria-label="Workspace inspector" aria-hidden={!inspector||centerView==='Board'} inert={!inspector||centerView==='Board'}><div className="inspector-surface"><div className="inspector-controls"><span>Workspace</span><Button className="icon-only" icon="expand" aria-label={wide?'Narrow inspector':'Widen inspector'} onClick={()=>setWide(previous=>!previous)}/><Button className="icon-only" icon="close" aria-label="Close inspector" onClick={closeDetails}/></div>
       <div className="inspector-tabs" data-tab={currentTab} role="tablist" aria-label="Inspect workspace">{availableTabs.map(({id,name})=><button key={id} data-tabkey={id} role="tab" tabIndex={currentTab===id?0:-1} aria-selected={currentTab===id} onClick={()=>setTab(id)} onKeyDown={event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const buttons=[...event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>('[role=tab]')];const index=buttons.indexOf(event.currentTarget);const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:(index+(event.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;setTab(buttons[next].dataset.tabkey!);buttons[next].focus();}}>{name}</button>)}</div>
       <div className="inspector-body" data-panel={currentTab} role="tabpanel" aria-label={availableTabs.find(item=>item.id===currentTab)?.name}>

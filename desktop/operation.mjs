@@ -218,6 +218,8 @@ process.on('message', async message => {
       result = { original: archive.manifest.original, kind: archive.manifest.kind, files: archive.manifest.files.length, bytes: archive.bytes };
     } else if (message.action === 'restore') {
       result = restoreArchive(message.path, message.destination,message.copyCompleted===true);
+    } else if(message.action==='browser-project-identity'){
+      result=realpathSync(message.repository);
     } else if (message.action === 'browser-preview'||message.action==='browser-candidate') {
       const run = readGitRun(message.path), journal = new IntegrationJournal(message.path), git = new Git(message.path, run.git, run.stamp);
       try {

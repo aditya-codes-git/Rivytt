@@ -160,7 +160,7 @@ module.exports = function workspace(services) {
     input=validateCommand(input);
     if(input.action==='history-delete')return deleteHistory(input);
     if(input.action==='inline-preview-close'){
-      if(typeof input.url!=='string'||!/^rivytt-preview:\/\/[0-9a-f-]{36}\/index\.html$/.test(input.url))
+      if(typeof input.url!=='string'||!/^rivytt-preview:\/\/[a-z0-9-]{1,63}\/index\.html(?:\?view=[0-9a-f-]{36})?$/.test(input.url))
         throw Error('Invalid app preview');
       services.inlinePreview?.close(input.url);
       return;
@@ -658,6 +658,11 @@ module.exports = function workspace(services) {
       try{return await dev(row,input);}finally{preparing.delete(row.id);}
     }
     if(action==='dev')return dev(row,input);
+    if(action==='browser-live'){
+      if(!['http://localhost:4173/','http://127.0.0.1:4173/'].includes(input.url))
+        throw Error('Open a verified app URL or this project’s private localhost:4173 server.');
+      return dev(row,{op:'browser'});
+    }
     if(action==='delivery-preview'){
       const draft=row.draft;
       const available=()=>row.delivery?.state==='complete'&&row.delivery.id===input.deliveryId&&
@@ -710,7 +715,12 @@ module.exports = function workspace(services) {
       const bundle = await operation({ action: 'browser-preview', path: run.path,commit,template:row.draft?.template,assets:row.draft?.assets,projects:services.projects });
       if(action==='inline-preview'){
         if(request!==inlineRequest||!available())throw Error('The verified preview changed');
-        return services.inlinePreview.open(bundle);
+        const saved=view(row).folderApplication?.state==='complete';
+        const root=saved?await operation({action:'browser-project-identity',repository:row.project}):undefined;
+        if(request!==inlineRequest||!available()||saved!==(view(row).folderApplication?.state==='complete'))throw Error('The verified preview changed');
+        const slug=root&&basename(root).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,30);
+        const host=root?(slug||'project')+'-'+createHash('sha256').update(process.platform==='win32'?root.toLowerCase():root).digest('hex').slice(0,24):undefined;
+        return services.inlinePreview.open(bundle,host);
       }
       await services.previewApp(bundle,png=>{
         if(row.run!==run)return;

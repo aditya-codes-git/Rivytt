@@ -19,6 +19,11 @@ function development(services,captures){
    const id=row.id;
    if(!row.project||row.importedScheduler)throw Error('Choose a local project.');
    const current=sessions.get(id);
+   if(op==='browser'){
+     if(!current?.live||!current.ready||!current.bundle||current.copy?.authorized&&!current.copy.authorized())
+       throw Error('Start or reconnect this project’s private server in Workspace.');
+     return services.inlinePreview.open(current.bundle,undefined,current.api);
+   }
    if(op==='revoke'){if(current?.live)await current.stop();return;}
    if(pending.has(id)&&op!=='status')throw Error('Preview operation in progress.');
    const view=()=>{

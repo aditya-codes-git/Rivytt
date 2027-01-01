@@ -592,8 +592,8 @@ async function start() {
     if(!event.isMainFrame&&!inlinePreview.page(event.url))event.preventDefault();
   });
   window.on('unresponsive', () => diagnostics.lifecycle('renderer-unresponsive'));
-  window.webContents.setWindowOpenHandler(({url}) => {
-    if (window.webContents.getURL() === workspacePage && /^https?:\/\//i.test(url)) {
+  window.webContents.setWindowOpenHandler(({url,referrer}) => {
+    if (window.webContents.getURL() === workspacePage && referrer?.url===workspacePage && /^https?:\/\//i.test(url)) {
       void shell.openExternal(url).catch(() => {});
     }
     return { action: 'deny' };
