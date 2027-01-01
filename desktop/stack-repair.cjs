@@ -30,7 +30,7 @@ async function proposeStackRepair({row,input,services,session,valid,profile,reci
  if(!await services.confirm('Ask '+recipient.name+' to repair the private expense preview?',
    summary(before)+'\n\n'+instruction+'\n\nOne call. Share only '+target+' and the synthetic steps. The live SQLite data, test output and other files stay local. Review the verified replacement before updating the preview.'))return;
  await guard();
- const after=await services.core.effect(row.id,'stack-browser-repair',async()=>{
+ const {text:after,finalReply}=await services.core.effect(row.id,'stack-browser-repair',async()=>{
    await guard();
    return services.operation({action:'private-edit',profile,source,instruction,revision:snapshot.revision,traceId:input.requestId},{signal});
  },input.requestId);
@@ -40,6 +40,6 @@ async function proposeStackRepair({row,input,services,session,valid,profile,reci
  await guard();
  if(!proof.passed)throw Error('The candidate failed the browser check. Private workspace unchanged.');
  const id=createHash('sha256').update(randomUUID()).digest('hex');
- return {id,base:snapshot.revision,path:target,before:source.text,after,evidence:[summary(before),summary(proof)]};
+ return {id,base:snapshot.revision,path:target,before:source.text,after,finalReply,evidence:[summary(before),summary(proof)]};
 }
 module.exports={proposeStackRepair};

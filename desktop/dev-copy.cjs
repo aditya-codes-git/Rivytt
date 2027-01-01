@@ -129,12 +129,13 @@ async function editCopy(row,services,entry,input,active){
    if(!await services.confirm('Edit '+path+' with '+profile.name+'?', 'Share only '+path+' at '+current.revision.slice(0,12)+' and this instruction for one proposal:\n'+text+'\nNo terminal history, test results or credentials. Review before delivery.'))return;
    const validate=()=>{guard();if(hash(services.profiles()[input.profile]||null)!==identity)throw Error('Recipient changed.');};
    validate();
-   text=await services.core.effect(row.id,'private-edit',async()=>{
+   const proposal=await services.core.effect(row.id,'private-edit',async()=>{
      validate();
      if((await entry.tree()).revision!==current.revision)throw Error('Revision changed before dispatch.');
      validate();
      return services.operation({action:'private-edit',profile,source,instruction:text,revision:current.revision,traceId:input.requestId});
    },input.requestId);
+   text=proposal.text;
    validate();
  }
  guard();

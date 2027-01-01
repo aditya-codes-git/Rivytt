@@ -7,6 +7,7 @@ import RunStore from '../desktop/store.cjs';
 import { guidedScope, inspectProject } from '../desktop/project.mjs';
 import { parseScope } from '../src/planner/draft.ts';
 import { discover } from '../src/planner/repository.ts';
+import { createHash } from 'node:crypto';
 
 function node(args, expected = 0) {
   const result = spawnSync(process.execPath, args, { encoding: 'utf8', windowsHide: true, timeout: 150000 });
@@ -25,6 +26,18 @@ function operation(message) {
     child.send(message);
   });
 }
+
+test('private edits keep Antigravity reply separate from replacement source', {timeout: 20000}, async () => {
+  const root = mkdtempSync(resolve('.desktop/private-edit-reply-'));
+  const result = await operation({action: 'private-edit', source: {path: 'app.js', text: '// Original'},
+    instruction: 'Fix app.js in the index.html preview', revision: 'fixture',
+    profile: {provider: 'antigravity', account: createHash('sha256').update('fixture@example.invalid').digest('hex'),
+      launcher: {executable: process.execPath, args: [resolve('test/p02-google.mjs'), join(root,'calls'), '--visual']}},
+  });
+  assert.equal(result.text, "document.querySelector('button').onclick=e=>e.target.textContent='Updated';");
+  assert.equal(result.finalReply, 'The button now shows **Updated** when clicked.');
+  assert.equal(readFileSync(join(root,'calls'),'utf8'),'1');
+});
 
 test('guided discovery, scope validation and persisted history preserve native capabilities', { timeout: 30000 }, () => {
   const directory = mkdtempSync(resolve('.desktop/discovery-')), owner = join(directory, 'owner');

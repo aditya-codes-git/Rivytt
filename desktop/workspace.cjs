@@ -610,8 +610,9 @@ module.exports = function workspace(services) {
             require('./stack-repair.cjs').proposeStackRepair(repairInputs(session,active)));
           if(!proposal)return false;
           conversations.message(row,'user',auto.text,'plan');
-          const note=conversations.message(row,'assistant','**Private repair verified**\n\nBefore · '+proposal.evidence[0]+
-            '\n\nAfter · '+proposal.evidence[1],'notice');
+          const note=conversations.message(row,'assistant',proposal.finalReply||('**Private repair verified**\n\nBefore · '+proposal.evidence[0]+
+            '\n\nAfter · '+proposal.evidence[1]),'notice');
+          note.provider=row.turn.provider;note.accountName=recipient.name;
           note.workspaceRepair=proposal.id;
           row.turn.status='complete';row.turn.stage='Private repair ready for review';
           return view(row);
@@ -629,7 +630,7 @@ module.exports = function workspace(services) {
           'Before · '+describe(evidence.before),'After · '+describe(evidence.after),
           'Review the correction before running independent checks.'].join('\n\n'):
           'Visual correction passed the selected click test. Review the change before running independent checks.';
-        const entry=conversations.message(row,'assistant',body,'plan');
+        const entry=conversations.message(row,'assistant',result.finalReply||body,'plan');
         if(evidence)entry.browserChecked=true;
         entry.plan={base:result.base,plan:result.plan,intents:result.intents,questions:[]};
         entry.status='complete';entry.revision=row.revision;entry.accountName=recipient.name;

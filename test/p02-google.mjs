@@ -59,8 +59,9 @@ if(process.argv.includes('--phase1')){
  console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify(response)}}));
 }else if(process.argv.includes('--visual')){
  if(!input.includes('index.html')||!input.includes('app.js')||input.includes('data:image')||input.includes('NO_SHARE'))throw Error('Invalid visual context');
- const task={id:'fix',goal:'Fix button',acceptance:['Button changes text'],dependsOn:[],readPaths:['app.js'],checks:['app.test.cjs'],edits:[{path:'app.js',after:"document.querySelector('button').onclick=e=>e.target.textContent='Updated';"}]};
- console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify({version:1,questions:[],tasks:[task]})}}));
+ const check=input.includes('private-preview')?'private-preview':'app.test.cjs';
+ const task={id:'fix',goal:'Fix button',acceptance:['Button changes text'],dependsOn:[],readPaths:['app.js'],checks:[check],edits:[{path:'app.js',after:"document.querySelector('button').onclick=e=>e.target.textContent='Updated';"}]};
+ console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify({version:1,questions:[],tasks:[task],finalReply:'The button now shows **Updated** when clicked.'})}}));
 }else if(process.argv.includes('--node')||process.argv.includes('--node-filter')){
  const filter=process.argv.includes('--node-filter');
  if(!input.includes('api.cjs')||!input.includes('ui.cjs')||input.includes('PRIVATE_CANARY'))throw Error('Unexpected scope');
