@@ -34,7 +34,8 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
  async function previewFrame(){
    await wait('document.querySelector(".chat-app-preview")?.src.startsWith("rivytt-preview:")');
    for(let i=0;i<50;i++){
-     const frame=wc.mainFrame.frames.find(item=>item.url.startsWith('rivytt-preview:'));
+     const url=await ev('document.querySelector(".chat-app-preview")?.src');
+     const frame=wc.mainFrame.frames.find(item=>item.url===url);
      if(frame&&await frame.executeJavaScript('document.readyState==="complete"').catch(()=>false))return frame;
      await delay(100);
    }
@@ -54,14 +55,14 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     const frame=await previewFrame();
     assert.equal(await ev('document.querySelector(".project-browser [role=tab]").textContent'),row().name);
     assert.equal(await frame.executeJavaScript('typeof window.rivyttDesktop'),'undefined');
-    if(s.reopen)assert.equal(await frame.executeJavaScript('localStorage.rivyttBrowserProbe'),'restart');
+    if(s.reopen)assert.equal(await frame.executeJavaScript('document.querySelector("#task-list").innerText.includes("Browser restart probe")'),true);
     else{
-      await frame.executeJavaScript("localStorage.rivyttBrowserProbe='restart'");
+      assert.equal(await frame.executeJavaScript("(()=>{document.querySelector('#task-input').value='Browser restart probe';document.querySelector('#task-save').click();return document.querySelector('#task-list').innerText.includes('Browser restart probe')})()"),true);
       await click('button[aria-label="New tab"]');
       await wait('!document.querySelector(".chat-app-preview")');
       await ev('document.querySelector(".project-browser-empty button").click();true');
       const reopened=await previewFrame();
-      assert.equal(await reopened.executeJavaScript('localStorage.rivyttBrowserProbe'),'restart');
+      assert.equal(await reopened.executeJavaScript('document.querySelector("#task-list").innerText.includes("Browser restart probe")'),true);
     }
     assert.equal(report.dialogs,0);
     report.passed=true;
@@ -94,11 +95,13 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     assert.equal(await ev('document.querySelector(".main-tabs").getClientRects().length'),0);
     const savedRun=row().run.runId;
     const firstDelivery=row().delivery.id;
+    const firstUrl=preview.url;
     assert.equal(await preview.executeJavaScript("(localStorage.browserRegression='kept')"),'kept');
     await ev('window.browserTab=document.querySelector(".project-browser [role=tab]");true');
     await submit('Rename the Tasks heading to My tasks. Keep the theme toggle and verify the app.');
     await wait('document.querySelector(".chat-delivery")?.dataset.deliveryId!=='+JSON.stringify(firstDelivery)+
       ' && document.querySelector(".chat-delivery")?.innerText.includes("Saved to your project")');
+    await wait('document.querySelector(".chat-app-preview")?.src && document.querySelector(".chat-app-preview").src!=='+JSON.stringify(firstUrl));
     const updated=await previewFrame();
     assert.equal(await ev('window.browserTab===document.querySelector(".project-browser [role=tab]")'),true);
     assert.equal(await updated.executeJavaScript('localStorage.browserRegression'),'kept');
