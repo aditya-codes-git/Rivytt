@@ -108,53 +108,74 @@ function contentBounds(){
  const bottom=Math.min(innerHeight,Math.ceil(Math.max(...boxes.map(rect=>rect.bottom)))+padding);
  return right-x>=160&&bottom-y>=100?{x,y,width:right-x,height:bottom-y}:null;
 }
-async function setViewport(wc,width){
- wc.debugger.attach();
- await wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
- await wc.loadURL(wc.getURL());
-}
 async function captureClean(wc){
- const bounds=await wc.executeJavaScriptInIsolatedWorld(999,[{code:'document.fonts.ready.then(() => ('+contentBounds.toString()+')())'}]);
+ // Font readiness can precede the first composited frame of a deferred script.
+ const bounds=await wc.executeJavaScriptInIsolatedWorld(999,[{code:'document.fonts.ready.then(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))).then(() => ('+contentBounds.toString()+')())'}]);
  const image=await wc.capturePage(bounds||undefined,{stayHidden:true,stayAwake:true});
  if(image.isEmpty())throw Error('Missing browser screenshot.');
  return image.toPNG();
 }
+// Restart a failed local navigation once in an empty partition. Never retry
+// a blocked action, page error, failed assertion, cancellation or model call.
+async function withViewport(services,bundle,width,signal,run){
+ for(let attempt=0;attempt<2;attempt++){
+  signal?.throwIfAborted();
+  let preview,unsafe=false,navigating=true;
+  const close=()=>{if(preview&&!preview.isDestroyed())preview.destroy();};
+  const log=level=>{if(['Browser error','Browser 3','Blocked request'].includes(level))unsafe=true;};
+  try{
+   preview=await services.previewApp(bundle,undefined,log,undefined,true,{width,height:800,emulate:true});
+   navigating=false;
+   signal?.throwIfAborted();
+   signal?.addEventListener('abort',close,{once:true});
+   const wc=preview.webContents,url=wc.getURL();
+   const reload=async()=>{
+    if(unsafe||url!==wc.getURL())throw Error('Preview navigation blocked.');
+    navigating=true;
+    await wc.loadURL(url);
+    navigating=false;
+   };
+   const result=await run(wc,reload,()=>unsafe||url!==wc.getURL());
+   signal?.throwIfAborted();
+   return result;
+  }catch(error){
+   signal?.throwIfAborted();
+   if(attempt||unsafe||!navigating||
+      !/^ERR_FAILED \(-2\) loading 'rivytt-preview:\/\/[0-9a-f-]{36}\/index\.html'$/.test(error.message))throw error;
+  }finally{signal?.removeEventListener('abort',close);close();}
+ }
+}
 async function deliveryPreview(services,files){
- const width=1100;
- const preview=await services.previewApp(previewBundle(files),undefined,undefined,undefined,true,{width,height:800});
- try{
-  await setViewport(preview.webContents,width);
-  return await captureClean(preview.webContents);
- }finally{if(!preview.isDestroyed())preview.destroy();}
+ return withViewport(services,previewBundle(files),1100,undefined,async(wc,_reload,unsafe)=>{
+  const png=await captureClean(wc);
+  if(unsafe())throw Error('Preview navigation blocked.');
+  return png;
+ });
 }
 async function verify(services,files,kind,signal){
  const bundle=previewBundle(files);
  const screenshots=[];
  for(const width of [390,1100]){
-  signal?.throwIfAborted();
-  let error=false;
-  const preview=await services.previewApp(bundle,undefined,level=>{if(['Browser error','Browser 3','Blocked request'].includes(level))error=true;},undefined,true,{width,height:800});
-  const wc=preview.webContents,close=()=>{if(!preview.isDestroyed())preview.destroy();};
-  signal?.addEventListener('abort',close,{once:true});
-  try{
-   await setViewport(wc,width);
+  const result=await withViewport(services,bundle,width,signal,async(wc,reload,unsafe)=>{
    const png=await captureClean(wc);
-   const key=randomUUID().slice(0,6),url=wc.getURL();
+   const key=randomUUID().slice(0,6);
    const generic=kind?.type==='behavior',interaction=kind==='interaction';
    for(let phase=0;phase<(generic?kind.cases.length:kind==='tip'||interaction?1:3);phase++){
     signal?.throwIfAborted();
     if(phase){
      if(generic)await wc.session.clearStorageData({storages:['localstorage','indexdb']});
-     await wc.loadURL(url);
+     await reload();
     }
     const code='('+exercise.toString()+')(...'+JSON.stringify([kind,phase,key,width])+')';
     const status=interaction?await require('./behavior.cjs').exercisePrimary(wc,width,signal):generic?await require('./behavior.cjs').exerciseCase(wc,kind.cases[phase],width,signal):
       await wc.executeJavaScriptInIsolatedWorld(999,[{code}]);
     if(status!=='ok')return {failure:(generic?'Case '+(phase+1)+': ':'')+status+' at '+width+'px'};
-    if(error||url!==wc.getURL())return {failure:'browser error or blocked request at '+width+'px'};
+    if(unsafe())return {failure:'browser error or blocked request at '+width+'px'};
    }
-   screenshots.push({width,png});
-  }finally{signal?.removeEventListener('abort',close);close();}
+   return {width,png};
+  });
+  if(result.failure)return result;
+  screenshots.push(result);
  }
  return {revision:fingerprint(files),screenshots};
 }

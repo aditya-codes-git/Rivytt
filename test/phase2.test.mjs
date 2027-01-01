@@ -4,7 +4,7 @@ import {mkdtempSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {assets,requested} from '../desktop/app-assets.cjs';
-import {select,qualify,fingerprint} from '../desktop/app-contract.cjs';
+import {select,qualify,fingerprint,verify} from '../desktop/app-contract.cjs';
 import {starterCheck,starterScope,appSeeds,validateStarterProposal} from '../desktop/bootstrap.mjs';
 import {grant} from '../desktop/preview.cjs';
 import {discoverAgent} from '../desktop/project.mjs';
@@ -46,6 +46,44 @@ test('scope is frozen before generation and browser assets stay inside it',async
  assert.notEqual(fingerprint(files),digest);
  preview.revoke();
  assert.equal((await preview.respond(new Request(url))).status,403);
+});
+
+test('only failed local navigation restarts a clean viewport and reruns every interaction',async()=>{
+ const files=Object.fromEntries(proposal(goal).tasks[0].edits.map(e=>[e.path,e.after]));
+ const local='rivytt-preview://82712630-dae3-4ab1-8104-b00d09c03c41/index.html';
+ for(const mode of ['first','reload','twice','blocked','cancel','wrong-origin','page']){
+  const controller=new AbortController(),opened=[],closed=[],exercised=[];
+  const fail=()=>{throw Error("ERR_FAILED (-2) loading '"+(mode==='wrong-origin'?'https://example.invalid/':local)+"'");};
+  const services={previewApp:async(_bundle,_attach,log,_api,hidden,viewport)=>{
+    assert.ok(hidden&&viewport.emulate);
+    const id=opened.push(viewport.width);
+    if(mode==='first'&&id===1)fail();
+    let destroyed=false;
+    return {isDestroyed:()=>destroyed,destroy(){destroyed=true;closed.push(id);},
+      webContents:{getURL:()=>local,loadURL:async()=>{
+        if(mode==='cancel')controller.abort();
+        if(mode==='blocked')log('Blocked request');
+        if(id===1||mode==='twice')fail();
+      },capturePage:async()=>({isEmpty:()=>false,toPNG:()=>Buffer.from('fixture')}),
+      executeJavaScriptInIsolatedWorld:async(_world,[{code}])=>{
+        if(code.startsWith('document.fonts')){assert.match(code,/requestAnimationFrame/);return null;}
+        exercised.push(id);
+        if(mode==='page')fail();
+        return 'ok';
+      }}};
+  }};
+  const run=verify(services,files,'ledger',controller.signal);
+  if(['first','reload'].includes(mode)){
+    assert.equal((await run).revision,fingerprint(files));
+    assert.deepEqual(opened,[390,390,1100]);
+    assert.deepEqual(exercised.slice(-6),[2,2,2,3,3,3]);
+    assert.deepEqual(closed,mode==='first'?[2,3]:[1,2,3]);
+  }else{
+    await assert.rejects(run,mode==='cancel'?/abort/i:/ERR_FAILED/);
+    assert.equal(opened.length,mode==='twice'?2:1);
+    assert.equal(closed.length,opened.length);
+  }
+ }
 });
 
 test('missing behavior exhausts one correction without approving a loaded page',async()=>{

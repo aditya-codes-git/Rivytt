@@ -170,6 +170,17 @@ async function previewApp(BrowserWindow,bundle,probe=false,attach,log=()=>{},api
     contents.on('will-navigate',(event,url)=>{if(url!==access.url)event.preventDefault();});
     contents.on('will-redirect',event=>event.preventDefault());
     await preview.loadURL(access.url);
+    // Chromium needs a committed document before accepting emulation commands.
+    // Native sizing normally suffices. Override only if the OS clamped the page.
+    if(hidden&&viewport?.emulate){
+      const [width,height]=await contents.executeJavaScriptInIsolatedWorld(999,[{code:'[innerWidth,innerHeight]'}]);
+      if(width!==viewport.width||height!==viewport.height){
+        contents.debugger.attach();
+        await contents.debugger.sendCommand('Emulation.setDeviceMetricsOverride',
+          {width:viewport.width,height:viewport.height,deviceScaleFactor:1,mobile:false});
+        await preview.loadURL(access.url);
+      }
+    }
     if(!probe){
       preview.replaceAssets=async next=>{invalidate();access.replace(next);await preview.loadURL(access.url);};
       if(api?.hot)preview.applyHotAssets=async(next,message)=>{
