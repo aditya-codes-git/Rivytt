@@ -102,6 +102,35 @@ test('local suggestion narrows disclosure, denial dispatches nothing and drift n
  f.state.answer='cancel';await f.send('Explain the filter');
  assert.equal(f.reviews.length,3);assert.equal(f.calls.length,1);
 });
+test('a folder overview finds local sources and waits for approval before using a provider',async t=>{
+ const f=setup(t);
+ const question='check what this folder has and then tell me what is it and how does it work?';
+ const send=()=>f.send(question,randomUUID(),'antigravity');
+ assert.equal(goals.classify(question.slice(0,-1)).intent,'ask');
+ assert.match((await send()).reason,/No eligible project sources/);
+ assert.equal(f.calls.length,0);
+ assert.equal(f.reviews.length,0);
+ writeFileSync(resolve(f.project,'README.md'),'# Offline to-do list');
+ writeFileSync(resolve(f.project,'index.html'),'<script src="app.js" defer></script>');
+ writeFileSync(resolve(f.project,'app.js'),'const tasks = [];');
+ writeFileSync(resolve(f.project,'.env'),'LOCAL_ONLY=1');
+ writeFileSync(resolve(f.project,'private.js'),'const hidden = true;');
+ f.row.contextExcluded=['private.js'];
+ f.state.answer='cancel';
+ await send();
+ assert.equal(f.calls.length,0);
+ assert.match(f.reviews[0][1],/README\.md/);
+ f.state.answer='once';
+ await send();
+ assert.equal(f.calls.length,1);
+ const {contextManifest,recipient}=f.calls[0];
+ assert.equal(recipient.id,'antigravity');
+ assert.deepEqual(contextManifest.ranges.map(r=>r.path).sort(),['README.md','app.js','index.html']);
+ assert.equal(validateContext(f.project,contextManifest,recipient).sources.length,3);
+ f.row.contextRequired=true;
+ assert.match((await send()).reason,/Approve project sources/);
+ assert.equal(f.calls.length,1);
+});
 test('an existing Node source and test can be approved together without a file picker',async t=>{
  const f=setup(t);
  writeFileSync(resolve(f.project,'price.cjs'),'module.exports = () => 2');

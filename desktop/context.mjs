@@ -179,9 +179,14 @@ export async function indexedSuggestions(project,query,excluded=[],recipient,sig
 export function suggestRanges(project,query,excluded=[]){
   return rankRanges(contextIndex(project,excluded),query);
 }
+export function asksForProjectOverview(query){
+  return /\b(?:this|current|open(?:ed)?|selected) (?:project|codebase|repository|repo|app|folder|directory|workspace)\b/i.test(query)&&
+    /\b(?:what|overview|summari[sz]e|explain|describe|purpose|how (?:does|it works?)|contents|list)\b/i.test(query);
+}
 function rankRanges(index,query,ranks,nodes){
   const words=[...new Set(String(query).toLowerCase().match(/[a-z][a-z0-9_]{2,}/g)||[])].filter(word=>!['the','and','with','where','does','this','happens','please'].includes(word)).slice(0,24);
-  const overview=/\b(project|codebase|repository|app)\b/i.test(query)&&/\b(about|overview|summari[sz]e|explain|purpose|what)\b/i.test(query);
+  const folderOverview=asksForProjectOverview(query);
+  const overview=folderOverview||/\b(project|codebase|repository|app)\b/i.test(query)&&/\b(about|overview|summari[sz]e|explain|purpose|what)\b/i.test(query);
   const overviewRank=path=>/(^|\/)readme(?:\.[^/]*)?$/i.test(path)?24:/(^|\/)(package\.json|pyproject\.toml|pom\.xml|cargo\.toml|go\.mod)$/i.test(path)?20:/(^|\/)(main|app|index)\.[^/]+$/i.test(path)?12:0;
   const manifest=path=>/(^|\/)(package\.json|pyproject\.toml|pom\.xml|cargo\.toml|go\.mod)$/i.test(path);
   const pathInQuery=path=>String(query).toLowerCase().includes(path.toLowerCase());
@@ -195,6 +200,7 @@ function rankRanges(index,query,ranks,nodes){
     const match=ranks?.get(entry.path),reasons=[...(match?.reasons||[])];
     let score=(match?.score||0)+words.reduce((n,word)=>n+(entry.path.toLowerCase().includes(word)?8:0),0);
     if(overview&&overviewRank(entry.path)){score+=overviewRank(entry.path);reasons.push('Project overview');}
+    else if(folderOverview){score+=entry.path.includes('/')?1:2;reasons.push('Project source');}
     if(diagnosticPaths.includes(entry.path)){score+=40;reasons.push('Path named in question');}
     if(manifest(entry.path)&&relatedPaths.has(entry.path.slice(0,entry.path.lastIndexOf('/')+1))){
       score+=18;reasons.push('Package dependencies for named path');

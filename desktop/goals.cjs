@@ -24,7 +24,7 @@ function classify(raw){
   const local=/\b(?:offline only|local[- ]only|no (?:cloud|providers?|models?|ai|network)|(?:don't|do not|dont|never) (?:send|share|upload|use))\b/.test(text);
   const thenAct=/^(?:please )?(?:review|inspect|analyse|analyze|check|test|plan)\b.*(?:\band (?:then )?|\bthen )(?:please )?(?:build|create|implement|fix|repair|add|update|change|refactor)\b/.test(text);
   const plan=!thenAct&&/^(?:please )?(?:(?:give|show|write|make|create|prepare) (?:me )?(?:an? |the )?(?:implementation |migration |project |step-by-step )?)?(?:plan(?:ning)?|roadmap|architecture|propose|design document|outline|strategy|steps to)\b/.test(text);
-  const question=!thenAct&&/^(?:please )?(?:what|which|how|why|when|where|is|does|explain|discuss|review|summari[sz]e|describe|tell me|compare|show me|inspect|analyse|analyze|can you explain)\b/.test(text);
+  const question=!thenAct&&/^(?:please )?(?:what|which|how|why|when|where|is|does|explain|discuss|review|summari[sz]e|describe|tell me|compare|show me|inspect|analyse|analyze|can you explain|check (?:what|how)|list (?:the )?(?:files|contents))\b/.test(text);
   const destructive=/\b(?:delet\w*|remove|wipe|drop|purge|destroy|reset|overwrite|discard|uninstall|deploy|publish|push|commit|merge|force|clean up|credentials?|secrets?)\b/.test(text);
   const change=/\b(?:build|make|create|add|implement|repair|fix|update|change|write|replace|modify|refactor|rename|generate|develop|correct|scaffold)\b/.test(text);
   const blocked=reason=>({intent:'blocked',reason,criterion:'Clarify the request before dispatch.'});
@@ -335,14 +335,22 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           }
         }
       }
-      if(!brief.reason&&brief.mode==='ask'&&!row.contextGrant&&!row.contextRequired&&
-        /\b(project|repository|codebase|reach(?:es)?|flows?|filter|files?|function|module|this app)\b/i.test(input.text)){
-        const suggestion=await operation({action:'context-suggest',repository,recipient:goal.recipient,query:input.text,excluded});
-        const ranges=suggestion.ranges.slice(0,3);
-        if(ranges.length){
-          brief.paths=ranges.map(r=>r.path+' L'+r.startLine+'–'+r.endLine);
-          scope=goal.scope=hash([base,ranges.map(r=>[r.path,r.fileHash,r.rangeHash])]);
-          goal.ranges=ranges;
+      if(!brief.reason&&brief.mode==='ask'&&repository){
+        const {asksForProjectOverview}=await import('./context.mjs');
+        const overview=asksForProjectOverview(input.text);
+        if(overview&&row.contextRequired&&!row.contextGrant?.ranges.length){
+          brief.reason='Approve project sources in Context before asking about this folder. No model request made.';
+        }else if(!row.contextGrant&&!row.contextRequired&&(overview||
+          /\b(project|repository|codebase|reach(?:es)?|flows?|filter|files?|function|module|this app)\b/i.test(input.text))){
+          const suggestion=await operation({action:'context-suggest',repository,recipient:goal.recipient,query:input.text,excluded});
+          const ranges=suggestion.ranges.slice(0,3);
+          if(ranges.length){
+            brief.paths=ranges.map(r=>r.path+' L'+r.startLine+'–'+r.endLine);
+            scope=goal.scope=hash([base,ranges.map(r=>[r.path,r.fileHash,r.rangeHash])]);
+            goal.ranges=ranges;
+          }else if(overview){
+            brief.reason='No eligible project sources found. The folder may be empty or its files excluded. No model request made.';
+          }
         }
       }
       if(input.model&&!defaultCodex&&goal.graph&&!goal.graph.plan)brief.reason='Choose a model through the project composer.';
@@ -373,7 +381,9 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
             await askInChat(row,cross?'Share this task with the team?':'Allow private edits and review?',
               [row.project,...goal.graph.lines].join('\n\n'),canRemember,goal.graph.overview):
           goal.graph?(await prompt('Approve private assignments once?', [row.project,...goal.graph.lines].join('\n\n'))?'once':'cancel'):
-          rule&&input.policy!=='ask'?'reuse':await allow('Allow '+goal.intent+' with '+goal.account+'?',details,canRemember);
+          rule&&input.policy!=='ask'?'reuse':goal.ranges&&input.deliver&&askInChat?
+            await askInChat(row,'Share project sources with '+goal.account+'?',details,canRemember):
+            await allow('Allow '+goal.intent+' with '+goal.account+'?',details,canRemember);
         if(!canRemember&&decision==='remember')decision='once';
         if(!['once','remember','reuse'].includes(decision))return {reason:'Canceled. Nothing sent.'};
         check();
