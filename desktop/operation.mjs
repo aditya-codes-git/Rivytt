@@ -319,7 +319,8 @@ process.on('message', async message => {
       const ask=async(input,signal,worker=message.profile,choice,review=false)=>{
         if(message.team&&!choice?.model)throw Error('Missing approved worker model.');
         const {model,effort}=choice||message;
-        if(worker?.provider!=='antigravity')return propose(input,model,{effort,launcher:worker?.launcher,profile:worker,signal,agentActions,review});
+        if(worker?.provider!=='antigravity')return propose(input,model,{effort,launcher:worker?.launcher,profile:worker,signal,agentActions,review,
+          scopedWorker:Boolean(message.team&&!review)});
         if(review)return (await generateGoogle({...input,instruction:reviewInstruction},reviewSchema,worker.account,
           {launcher:worker.launcher,model,effort,signal})).value;
         if(message.bootstrap&&!t&&!extra.length){

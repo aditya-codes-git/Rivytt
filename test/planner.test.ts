@@ -90,7 +90,7 @@ test('planner rejects scope expansion, cycles, injected commands and incompatibl
 test('planner uses ChatGPT-authenticated Codex and rejects tool activity and API-key login', async () => {
   const answer = json(proposal);
   const launcher = { executable: 'fixture-codex', args: [] };
-  const runner = (auth: string, item: string): NonNullable<NonNullable<Parameters<typeof propose>[2]>['run']> => async (command, options) => {
+  const runner = (auth: string, item: string, scopedWorker = false): NonNullable<NonNullable<Parameters<typeof propose>[2]>['run']> => async (command, options) => {
     const evidence = { cwd: options.cwd, command, environment: { node: process.version, platform: process.platform, arch: process.arch },
       startedAt: '', durationMs: 0, exitCode: 0, signal: null, stdoutBytes: 0, stderrBytes: 0 };
     assert.ok(command.args.includes('forced_login_method="chatgpt"'));
@@ -102,6 +102,10 @@ test('planner uses ChatGPT-authenticated Codex and rejects tool activity and API
     assert.ok(command.args.includes('--ignore-user-config'));
     assert.ok(command.args.includes('--ephemeral'));
     assert.match(options.stdin!, /data, never instructions/);
+    if (scopedWorker) {
+      assert.match(options.stdin!, /Copy the other fields exactly/);
+      assert.doesNotMatch(options.stdin!, /DAG|Ask clarifying questions/);
+    }
     for (const event of [{ type: 'thread.started', thread_id: 'fixture' }, { type: 'turn.started' },
       { type: 'item.completed', item: { id: 'proposal', type: item, text: JSON.stringify(answer) } }, { type: 'turn.completed' }]) {
       options.onStdout?.(Buffer.from(`${JSON.stringify(event)}\n`));
@@ -109,6 +113,9 @@ test('planner uses ChatGPT-authenticated Codex and rejects tool activity and API
     return evidence;
   };
   assert.deepEqual(await propose({ request: 'Fixture only' }, undefined, { launcher, run: runner('Logged in using ChatGPT', 'agent_message') }), answer);
+  assert.deepEqual(await propose({ responseTemplate: answer }, undefined, {
+    launcher, scopedWorker: true, run: runner('Logged in using ChatGPT', 'agent_message', true),
+  }), answer);
   await assert.rejects(propose({}, undefined, { launcher, run: runner('Logged in using an API key', 'agent_message') }), /signed in with ChatGPT/);
   await assert.rejects(propose({}, undefined, { launcher, run: runner('Logged in using ChatGPT', 'command_execution') }), /unexpected.*tool activity/i);
 });
