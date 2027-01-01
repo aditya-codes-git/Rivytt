@@ -845,7 +845,7 @@ function App() {
       <header className="conversation-head"><div className="task-breadcrumb"><Button className="project-picker" icon="folder" onClick={()=>setProjectPicker('browse')} disabled={working}>{conversation?.name||'Choose project'}</Button><span className="breadcrumb-divider">/</span><h1 title={conversation?.title}>{centerView==='Board'?'Task board':conversation?.title.split(/(?<=[.!?])\s|\n/)[0]||'Your workspace'}</h1>{repo?.branch&&centerView!=='Chat'&&<span className="branch-label" title={repo.branch}><Icon name="branches" size={14}/>{repo.branch.replace(/^refs\/heads\//,'')}</span>}</div>
         {centerView!=='Chat'&&<Button onClick={()=>openCenter('Chat')}>Back to chat</Button>}
         {conversation&&!conversation.standalone&&centerView!=='Board'&&
-          <Flyout label="Details" align="end" trigger={<>Details <Icon name="panel" size={14}/></>}>
+          <Flyout label="Details" align="end" overlay className="conversation-details" trigger={<><span>Details</span><Icon name="menu" size={15}/></>}>
             <button type="button" onClick={()=>openCenter('Changes')}>Changes</button>
             <button type="button" onClick={()=>openCenter('Checks')}>Checks</button>
             {!conversation.importedScheduler&&<>

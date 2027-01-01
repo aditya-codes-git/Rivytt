@@ -47,3 +47,7 @@
 .project-browser-split[data-browser=true]:not([data-expanded=true]){grid-template-columns:minmax(0,1fr)}
 .project-browser-split>.pane-resizer.browser{display:none}
 }
+.app .conversation-head>.conversation-details{flex:0 0 auto;margin-inline-start:auto}
+.app .conversation-details>.menu-trigger{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:29px;padding:4px 8px;border-radius:7px;color:var(--muted);white-space:nowrap}
+.app .conversation-details>.menu-trigger:hover:enabled,.app .conversation-details>.menu-trigger[aria-expanded=true]{color:var(--ink);background:var(--row-active)}
+.app>.flyout-overlay{z-index:90;min-width:176px}

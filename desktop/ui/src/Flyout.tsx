@@ -1,8 +1,9 @@
 import React,{useId,useRef,useState,useLayoutEffect} from 'react';
+import {createPortal} from 'react-dom';
 
-type Props={label:string;trigger:React.ReactNode;align?:'below'|'end'|'above';children:React.ReactNode;disabled?:boolean;className?:string};
+type Props={label:string;trigger:React.ReactNode;align?:'below'|'end'|'above';children:React.ReactNode;disabled?:boolean;className?:string;overlay?:boolean};
 
-export function Flyout({label,trigger,align='above',children,disabled,className=''}:Props){
+export function Flyout({label,trigger,align='above',children,disabled,className='',overlay=false}:Props){
   const id=useId(),[open,setOpen]=useState(false);
   const anchor=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{
@@ -24,6 +25,9 @@ export function Flyout({label,trigger,align='above',children,disabled,className=
     window.addEventListener('resize',position);
     return()=>{document.removeEventListener('pointerdown',outside,true);document.removeEventListener('focusin',outside);window.removeEventListener('resize',position);};
   },[open,align]);
+  const layer=overlay?anchor.current?.closest('.app'):null;
+  const options=open&&<div ref={panel} className={'flyout-options'+(overlay?' flyout-overlay':'')} role="group" aria-label={label} id={id}
+    onClick={e=>{if((e.target as Element).closest('button')){setOpen(false);anchor.current?.focus();}}}>{children}</div>;
   return <div className={'flyout '+className} onKeyDown={e=>{
     if(!open)return;
     if(e.key==='Escape'){e.preventDefault();e.stopPropagation();setOpen(false);anchor.current?.focus();}
@@ -37,7 +41,6 @@ export function Flyout({label,trigger,align='above',children,disabled,className=
   }}>
     <button ref={anchor} type="button" className="menu-trigger" aria-label={label} title={label} disabled={disabled}
       aria-expanded={open} aria-controls={open?id:undefined} onClick={()=>setOpen(!open)}>{trigger}</button>
-    {open&&<div ref={panel} className="flyout-options" role="group" aria-label={label} id={id}
-      onClick={e=>{if((e.target as Element).closest('button')){setOpen(false);anchor.current?.focus();}}}>{children}</div>}
+    {layer?createPortal(options,layer):options}
   </div>;
 }

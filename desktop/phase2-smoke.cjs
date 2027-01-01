@@ -77,6 +77,17 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
       await click('button[aria-label="Show browser"]');
       await wait('!document.querySelector("#project-browser").hidden');
       assert.equal((await previewFrame()).url,frame.url);
+      await ev(separator+'.dispatchEvent(new KeyboardEvent("keydown",{key:"End",bubbles:true}));true');
+      await click('button[aria-label="Details"]');
+      const option='[...document.querySelectorAll(\'.flyout-overlay[aria-label="Details"] button\')].find(item=>item.textContent==="Checks")';
+      await wait('Boolean('+option+')');
+      const hit=await ev('(()=>{const b='+option+',r=b.getBoundingClientRect(),x=Math.floor(r.left+r.width/2),y=Math.floor(r.top+r.height/2);return {x,y,reachable:b.contains(document.elementFromPoint(x,y))}})()');
+      assert.equal(hit.reachable,true,'Details option is clipped or covered');
+      wc.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,x:hit.x,y:hit.y});
+      wc.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,x:hit.x,y:hit.y});
+      await wait('!document.querySelector("#main-panel-Checks").hidden');
+      await click('#main-tab-Chat');
+      await previewFrame();
       await click('button[aria-label="New tab"]');
       await wait('!document.querySelector(".chat-app-preview")');
       await ev('document.querySelector(".project-browser-empty button").click();true');
