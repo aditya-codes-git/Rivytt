@@ -2,9 +2,11 @@ import {spawn} from 'node:child_process';
 import {closeSync,openSync,readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {createInterface} from 'node:readline';
+import {resolveCodexLauncher} from '../src/planner/provider.ts';
 
 const [config,...extra]=process.argv.slice(2);
-const {directory,limit,provider,launcher}=JSON.parse(readFileSync(config,'utf8'));
+const {directory,limit,provider,launcher:configured}=JSON.parse(readFileSync(config,'utf8'));
+const launcher=provider==='codex'?resolveCodexLauncher(configured):configured;
 const args=[...launcher.args,...extra];
 function reserve(){
   for(let slot=1;slot<=limit;slot++){
