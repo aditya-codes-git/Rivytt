@@ -104,7 +104,9 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,conversations})=>{
    assert.equal(await ev('document.querySelector("#main-panel-Chat").scrollWidth<=document.querySelector("#main-panel-Chat").clientWidth+1'),true);
    await capture('chat');
    await ev('document.querySelector(\'button[aria-label="Details"]\').click();true');
-   await ev('[...document.querySelectorAll(".flyout-options button")].find(b=>b.textContent==="Checks").click();true');
+   const checks='[...document.querySelectorAll(".flyout-options button")].find(button=>button.textContent.trim()==="Checks")';
+   await wait(checks);
+   await ev('('+checks+').click();true');
    await wait(shown);
    assert.equal(await ev(shown+'.querySelector("[title]").title'),team.reviewer);
    const detailButton=shown+'.querySelector("details summary")';

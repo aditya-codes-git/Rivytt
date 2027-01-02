@@ -6,6 +6,7 @@ import {join,resolve} from 'node:path';
 import Conversations from '../desktop/conversations.cjs';
 import {goal,projectFixture,fixtureProfiles} from './team-fixture.mjs';
 import {diagnose,runCandidate} from '../desktop/isolated-check.mjs';
+import {meter,pilotEnv} from './subscription-pilot.mjs';
 
 const [route,installed,...args]=process.argv.slice(2);
 const live=args.includes('--live'),cancel=args.includes('--cancel');
@@ -35,10 +36,11 @@ row.title='Fix checkout totals';
 conversations.save();
 const profiles=join(dir,'profiles.json');
 writeFileSync(config,JSON.stringify({teamDemo:true,id:row.id,goal,route,live,cancel}));
-writeFileSync(profiles,JSON.stringify(live?subscriptions():fixtureProfiles(dir,selected,route==='mixed'?'integration':'clean')));
-const env={...process.env,RIVYTT_DESKTOP_SMOKE:result,RIVYTT_WORKSPACE_SMOKE:'1',
+const accounts=live?subscriptions():fixtureProfiles(dir,selected,route==='mixed'?'integration':'clean');
+const observed=live||args.includes('--meter')?meter(root,accounts,5):null;
+writeFileSync(profiles,JSON.stringify(accounts));
+const env={...pilotEnv(),RIVYTT_DESKTOP_SMOKE:result,RIVYTT_WORKSPACE_SMOKE:'1',
  RIVYTT_DESKTOP_SETUP_FIXTURE:config,RIVYTT_CHECK_DOCKER:'1'};
-for(const key of Object.keys(env))if(/API_?KEY|GOOGLE_APPLICATION_CREDENTIALS|OPENAI_ACCESS_TOKEN|CODEX_HOME/i.test(key))delete env[key];
 try{
  const dev=!installed||installed==='--dev';
  const processResult=spawnSync(dev?resolve('node_modules/electron/dist/electron.exe'):installed,dev?['desktop/main.cjs']:[],{
@@ -46,6 +48,8 @@ try{
  if(processResult.error)throw processResult.error;
  const report=read(result);
  console.log(JSON.stringify(report));
+ const receipts=observed?.();
+ if(receipts)console.log(JSON.stringify({observed:receipts}));
  assert.ok(report.passed);
  assert.ok(dev||report.packaged);
  if(cancel){
@@ -54,6 +58,10 @@ try{
    assert.throws(()=>readFileSync(join(dir,'requests.jsonl')),{code:'ENOENT'});
    console.log('Canceled with the draft restored. No model calls.');
  }else{
+   if(receipts){
+     assert.equal(receipts.length,report.team.calls);
+     assert.deepEqual([...new Set(receipts.map(call=>call.provider))].sort(),[...selected].sort());
+   }
    if(!live){
      const trace=readFileSync(join(dir,'requests.jsonl'),'utf8').trim().split('\n').map(JSON.parse);
      assert.deepEqual([...new Set(trace.map(request=>request.provider))].sort(),selected.sort());

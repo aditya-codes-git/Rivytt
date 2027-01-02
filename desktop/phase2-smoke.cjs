@@ -368,24 +368,47 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     writeFileSync(smokeFile,JSON.stringify(report));app.exit();return;
    }
    if(s.kind==='handoff'){
-    const {readFileSync,readdirSync,unlinkSync}=require('node:fs'),{join}=require('node:path');
+    const {readFileSync,readdirSync,unlinkSync,existsSync}=require('node:fs'),{join,dirname}=require('node:path');
     const log=join(require('node:path').dirname(smokeFile),'calls.jsonl');
-    const calls=()=>readFileSync(log,'utf8').trim().split('\n').map(line=>JSON.parse(line));
+    const meter=join(dirname(smokeFile),'meter');
+    const calls=()=>s.live?(existsSync(meter)?readdirSync(meter).sort().map(file=>JSON.parse(readFileSync(join(meter,file),'utf8'))):[]):
+      readFileSync(log,'utf8').trim().split('\n').map(line=>JSON.parse(line));
+    const recipeText='document.querySelector("#recipes")?.innerText.includes("Lemon pasta")';
+    if(s.reopen){
+      const preview=await previewFrame();
+      assert.equal(await preview.executeJavaScript(recipeText),true);
+      assert.equal(conversations.rows.length,1);
+      assert.equal(row().delivery.state,'complete');
+      report.handoff={reopened:true,calls:calls().length};report.passed=true;
+      writeFileSync(smokeFile,JSON.stringify(report));app.exit();return;
+    }
+    report.timings=[];
+    let submitted;
+    async function measure(from){
+      const turn=row().turn?.id;
+      await wait('JSON.parse(localStorage.getItem("rivytt-ui-timing")||"[]").some(item=>item.requestId==='+JSON.stringify(turn)+'&&item.stage==="response-frame")');
+      const timings=await ev('JSON.parse(localStorage.getItem("rivytt-ui-timing")||"[]").filter(item=>item.requestId==='+JSON.stringify(turn)+')');
+      const message=row().messages.findLast(message=>message.handoff);
+      report.timings.push({phase:from,elapsedMs:Date.now()-submitted,bytes:message?.handoff?.bytes??0,output:row().turn?.output,
+        ui:Object.fromEntries(timings.map(item=>[item.stage,Math.round(item.ms)]))});
+    }
     const choose=async provider=>{
       await click('#account:enabled');
       await click('button[aria-label="Select '+provider+'"]:enabled');
       await click('#account[aria-expanded="true"]');
       await wait('!document.querySelector("#account-picker-panel")');
     };
-    const send=async text=>{await compose(text);await click('.send-button:enabled');};
+    const send=async text=>{await compose(text);submitted=Date.now();await click('.send-button:enabled');};
     await ev('window.rivyttDesktop.workspace('+JSON.stringify({action:'permissions-set',version:1,id:s.id,mode:'full'})+')');
     const [source,target]=s.providers;
     report.step='Discuss requirements';
     await choose(source);
     for(const prompt of ['Discuss an offline recipe organizer with ingredient search and favorites.',
-      'Keep version one simple. Save recipes across reload, use neutral colors, and do not create files yet.']){
+      'Keep version one simple. Save recipes across reload, use neutral colors, and do not create files yet.'+
+      (s.live?' For the eventual implementation, use the heading Recipes, a form with the required input #recipe and its submit button, and show recipes in #recipes. Keep it readable and dependency-free.':'')]){
       await send(prompt);
       await wait('document.querySelector("#composer").value===""&&document.querySelector(".conversation-panel").getAttribute("aria-busy")==="false"');
+      if(s.live)await measure('discussion');
     }
     assert.deepEqual(readdirSync(row().project),[]);
     assert.equal(calls().length,2);
@@ -415,6 +438,7 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     assert.equal(await first.executeJavaScript('document.querySelector("h1").textContent'),'Recipes');
     assert.equal(await first.executeJavaScript('(()=>{document.querySelector("#recipe").value="Lemon pasta";document.querySelector("form button").click();return document.querySelector("#recipes").innerText.includes("Lemon pasta")})()'),true);
     assert.equal(row().delivery.state,'complete');
+    if(s.live)await measure('build');
     assert.equal(calls().length,3);
     if(source===target){
       assert.equal(conversations.rows.length,1);
@@ -435,6 +459,7 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     const updated=await previewFrame();
     assert.equal(await updated.executeJavaScript('document.querySelector("h1").textContent'),'My Recipes');
     assert.equal(await updated.executeJavaScript('document.querySelector("#recipes").innerText.includes("Lemon pasta")'),true);
+    if(s.live)await measure('follow-up');
     assert.equal(conversations.rows.length,1);
     assert.equal(row().completedRuns.length,1);
     assert.equal(row().messages.filter(message=>message.role==='user').length,4);
