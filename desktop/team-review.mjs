@@ -3,6 +3,7 @@ import {safeText} from '../src/security.ts';
 import {reviewIds} from './agent-steps.cjs';
 import {modelLabel} from './team-route.mjs';
 import {providerFinalReply} from '../src/planner/draft.ts';
+import {attemptId} from './worker-graph.cjs';
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const exact=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(value)&&
@@ -47,7 +48,9 @@ export async function reviewCombined({team,workers,goal,ask,signal,guard,recordS
    if(!safeText(text)||requestBytes>Math.min(65536,profile.capabilities?.contextBytes??65536))
      throw Error('Combined review exceeds the approved context. Narrow the task.');
    const artifact=hash(files);
-   const lease={n:reviewIds[index],kind:'review',account:hash(profile.account),input:hash([reviewer,packet])};
+   const input=hash([reviewer,packet]),account=hash(profile.account);
+   const step={taskId:'combined-review',kind:'review',round:index,input};
+   const lease=team.version===2?{...step,account,attemptId:attemptId(step)}:{n:reviewIds[index],kind:'review',account,input};
    const label=modelLabel(reviewer);
    emit({stage:(index?'Rechecking corrections with ':'Reviewing combined changes with ')+label});
    await recordStep(lease);

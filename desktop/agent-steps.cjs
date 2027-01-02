@@ -10,7 +10,13 @@ const reviewIds=Object.freeze([15,16]);
 const repairClause='n IN ('+repairIds.join(',')+')';
 const reviewClause='n IN ('+reviewIds.join(',')+')';
 
-function teamGrant(plan,workers){
+function teamGrant(plan,workers,checkpoint){
+ if(plan.version===2){
+   if(checkpoint?.version!==2)throw Error('Missing stable team graph.');
+   const nodes=Object.fromEntries(checkpoint.order.map((id,i)=>[id,{after:checkpoint.nodes[id].after,
+     ...(plan.workers[i]?{account:digest(workers[i].account),repair:plan.repairs[i]}:{retained:!!checkpoint.nodes[id].receipt})}]));
+   return {version:2,nodes,reviewer:digest(workers[plan.reviewer.index].account),rounds:plan.reviewer.rounds};
+ }
  const allowed=plan.workers.flatMap((model,i)=>model?[{
    n:workerIds[i],account:digest(workers[i].account),repair:plan.repairs[i]
  }]:[]);
@@ -55,10 +61,12 @@ function journal(db){
  const corrections=db.prepare('SELECT request,instruction FROM agent_corrections_v1 WHERE task=? AND goal=? ORDER BY revision');
  db.exec('CREATE TEMP TABLE sealed_goals(task TEXT,goal TEXT,PRIMARY KEY(task,goal))');
  const workers=db.prepare("SELECT n,CASE WHEN "+reviewClause+" THEN 'review' WHEN "+repairClause+" THEN 'repair-worker' ELSE 'worker' END AS kind,input,started,finished,outcome FROM worker_leases_v1 WHERE task=? AND goal=? ORDER BY n");
+ const legacyActive=db.prepare("SELECT w.account FROM worker_leases_v1 w JOIN goals_v1 g ON w.task=g.task AND w.goal=g.id WHERE w.n IN ("+workerIds.concat(reviewIds).join(",")+") AND w.finished IS NULL AND g.state='reserved'");
+ const attempts=require('./worker-attempts.cjs')(db,()=>legacyActive.all());
  const find=db.prepare("SELECT state,summary FROM goals_v1 WHERE task=? AND id=?");
  const list=db.prepare("SELECT n,kind,input,started,finished,outcome FROM agent_steps_v1 WHERE task=? AND goal=? ORDER BY n");
  return (task,goal,step)=>{
-   if(!step)return list.all(task,goal).concat(workers.all(task,goal)).map(r=>({...r,outcome:r.outcome?JSON.parse(r.outcome):{status:'unconfirmed'}}));
+   if(!step)return list.all(task,goal).concat(workers.all(task,goal),attempts.read(task,goal)).map(({account,...r})=>({...r,outcome:r.outcome?JSON.parse(r.outcome):{status:'unconfirmed'}}));
    const {n,kind,input,outcome}=step;
    if(kind==='checkpoint'||kind==='steer'){
      const sealed=db.prepare('SELECT 1 FROM sealed_goals WHERE task=? AND goal=?');
@@ -72,7 +80,7 @@ function journal(db){
         !/^[0-9a-f-]{36}$/.test(step.request))throw Error('Malformed repair correction.');
      const prior=rows.find(row=>row.request===step.request);
      if(prior)return prior.instruction===step.instruction;
-     const receipts=[...list.all(task,goal),...workers.all(task,goal)].sort((a,b)=>a.started-b.started);
+     const receipts=[...list.all(task,goal),...workers.all(task,goal),...attempts.read(task,goal)].sort((a,b)=>a.started-b.started);
      if(sealed.get(task,goal)||!receipts.length||rows.length>=2||Date.now()-receipts[0].started>=deadlineMs||
         receipts.filter(row=>row.kind==='provider').length>=limits.provider)return false;
      db.prepare('INSERT INTO agent_corrections_v1 VALUES(?,?,?,?,?)').run(task,goal,rows.length+1,step.request,step.instruction);
@@ -82,6 +90,8 @@ function journal(db){
      const repair=kind==='repair-worker',review=kind==='review';
      const {account}=step;
      const reservation=find.get(task,goal);
+     const summary=reservation?.state==='reserved'?JSON.parse(reservation.summary):null;
+     if(summary?.teamGrant?.version===2)return attempts.record(task,goal,step,summary);
      if(reservation?.state!=='reserved'||!Number.isInteger(n)||!(review?reviewIds:repair?repairIds:workerIds).includes(n)||
        ![account,input].every(v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v)))throw Error('Invalid worker lease.');
      if(outcome){
@@ -91,8 +101,8 @@ function journal(db){
          !db.prepare('UPDATE worker_leases_v1 SET finished=?,outcome=? WHERE task=? AND goal=? AND n=? AND account=? AND input=? AND finished IS NULL')
          .run(Date.now(),JSON.stringify(outcome),task,goal,n,account,input).changes)throw Error('Stale worker result.');
      }else{
-       authorizeLease(JSON.parse(reservation.summary),workers.all(task,goal),step);
-       const active=db.prepare("SELECT w.account FROM worker_leases_v1 w JOIN goals_v1 g ON w.task=g.task AND w.goal=g.id WHERE w.n IN ("+workerIds.concat(reviewIds).join(",")+") AND w.finished IS NULL AND g.state='reserved'").all();
+       authorizeLease(summary,workers.all(task,goal),step);
+       const active=legacyActive.all().concat(attempts.active());
        if(repair){
          const parent=db.prepare('SELECT account,finished FROM worker_leases_v1 WHERE task=? AND goal=? AND n=?').get(task,goal,n-4);
          const prior=db.prepare('SELECT 1 FROM worker_leases_v1 WHERE task=? AND goal=? AND '+repairClause).get(task,goal);

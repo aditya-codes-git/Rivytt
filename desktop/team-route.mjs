@@ -1,4 +1,4 @@
-import {assign,routeIdentity} from './auto-graph.mjs';
+import {assign,capacityBlocked} from './auto-graph.mjs';
 
 // Model catalogs are bound to a profile by Core. Never use a name or effort
 // supplied by a different provider, or trust model suggestions in project files.
@@ -41,7 +41,7 @@ export async function planTeam({parts,profiles,primary,pinned,slots,history,opti
    if(!missing.length)break;
    for(const key of missing){
      const profile=active[key];
-     if(!profile||profile.available===false||options.capacity.has(routeIdentity(profile)))
+     if(!profile||profile.available===false||capacityBlocked(options.capacity,profile))
        throw Error('No available reviewer for the saved changes.');
      let list;
      try{list=choices(await catalog(profile),profile);}catch{list=[];}

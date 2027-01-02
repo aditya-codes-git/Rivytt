@@ -2,6 +2,7 @@ const {createHash}=require('node:crypto');
 const {readFileSync}=require('node:fs');
 const {join}=require('node:path');
 const handoffs=require('./handoff.cjs');
+const {slotsOf,partsOf,isAuto}=require('./worker-graph.cjs');
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const policyVersion=1;
 const buildRequest=/^(?:please )?(?:build|create|develop|make|implement|scaffold)\b/;
@@ -227,7 +228,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
       // A provider explicitly requested in the prompt may differ from the composer.
       if(input.lead&&input.lead!==goal.profile)input={...input,model:undefined,effort:undefined};
       const repository=row.project,excluded=row.contextExcluded||[];
-      if(!brief.reason&&brief.intent==='change'&&!row.leadCheckpoint?.auto&&row.leadCheckpoint)
+      if(!brief.reason&&brief.intent==='change'&&!isAuto(row.leadCheckpoint)&&row.leadCheckpoint)
         brief.reason='Resume the saved split first, or start a new task.';
       const defaultModel=profiles()[goal.profile]?.provider==='antigravity'?'gemini-4-hydrogen':'gpt-6.2-sol';
       const usesDefault=input.model===defaultModel&&input.effort==='medium';
@@ -267,7 +268,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           }
         }
       }
-      if(info&&!brief.reason&&!expenseGoal&&!handoff&&(row.leadCheckpoint?.auto||input.deliver&&info.checks?.length>=2||info.checks?.some((await import('./auto-graph.mjs')).integrationCheck))){
+      if(info&&!brief.reason&&!expenseGoal&&!handoff&&(isAuto(row.leadCheckpoint)||input.deliver&&info.checks?.length>=2||info.checks?.some((await import('./auto-graph.mjs')).integrationCheck))){
         const mapped=await operation({action:'auto-graph',repository,goal:input.text.trim(),recipient,excluded,allowUnitSuite:!!input.deliver});
         if(mapped){
           const {capacityAccounts}=await import('./auto-graph.mjs');
@@ -276,20 +277,24 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           const {parts,grant,selection}=mapped;
           if(row.executionGrant&&hash(row.selection)!==hash(selection))
             return {...brief,reason:'The proposed tasks differ from your approved scope. Review Context or start a new task.'};
-          const prior=row.leadCheckpoint?.auto?row.leadCheckpoint:undefined;
+          const prior=isAuto(row.leadCheckpoint)?row.leadCheckpoint:undefined;
           const all=structuredClone(profiles()),primary=all[goal.profile];
           const pinned=!!input.pin||!!providerConstraint(input.text)||!!row.executionGrant&&!prior||
             /\b(?:single|one|selected) (?:agent|account|provider|worker)(?: only)?\b/i.test(input.text);
-          const {slots}=prepareLead(input.text.trim(),parts,grant,primary,primary,prior,[]).checkpoint;
+          const v2=!prior||prior.version===2;
+          if((!v2||!input.deliver)&&parts.length>require('./agent-steps.cjs').workerIds.length)
+            return {...brief,reason:'This legacy run supports up to six modules. Start a new project chat to split a larger goal.'};
+          const slots=slotsOf(prepareLead(input.text.trim(),parts,grant,primary,primary,prior,[],v2?{version:2}:undefined).checkpoint);
           const capacity=capacityAccounts(prior,input.text.trim(),grant.splitBase);
           let route,plan;
           try{({route,plan}=await planTeam({parts,profiles:all,primary:goal.profile,pinned,history:row.routeHistory,slots,
-            options:{capacity,observations:row.routeSamples||[],teams:row.teamSamples||[]},input,
+            options:{capacity,observations:row.routeSamples||[],teams:row.teamSamples||[],...((!v2||!input.deliver)&&{accountLimit:2})},input,
             catalog:profile=>operation({action:'chat-capabilities',profile,traceId:id})}));}
           catch(error){if(!capacity.size)throw error;return {...brief,reason:pinned?
             'The pinned account reported capacity loss. Wait for its cooldown or explicitly choose another account.':
             'No qualified alternative is available within the account and call limits. The verified work is saved.'};}
           const workers=route.owners.map(key=>structuredClone(all[key]));
+          if(plan&&v2)plan.version=2;
           const lead=prepareLead(input.text.trim(),parts,grant,primary,primary,prior,workers,plan);
           const lines=parts.map(({path,after,check,request},i)=>{
             const reads=after.map(j=>parts[j].path);
@@ -322,7 +327,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           // Remember only the exact source snapshot, per-file recipients, read
           // edges, models and budget. Each request still gets a new plan digest.
           scope=goal.scope=plan?hash([base,grant,identities,route.owners,parts.map(p=>p.after),plan]):hash([base,lead.approval,route]);
-        }else if(row.leadCheckpoint?.auto||row.executionGrant?.splitBase){
+        }else if(isAuto(row.leadCheckpoint)||row.executionGrant?.splitBase){
           brief.reason='Restate all modules to revise the graph, or start a new task.';
         }
       }
@@ -427,7 +432,7 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
         }
         check();
         const trusted=input.deliver&&input.policy==='trusted'&&!goal.graph&&!goal.expenses&&!goal.proposed?.prepare;
-        const cross=goal.graph?.route.owners.some((key,i)=>key!==goal.profile&&!goal.graph.lead.checkpoint.slots[i]);
+        const cross=goal.graph?.route.owners.some((key,i)=>key!==goal.profile&&!slotsOf(goal.graph.lead.checkpoint)[i]);
         const canRemember=input.policy!=='ask'&&(goal.mode==='ask'||trusted||!!goal.graph?.plan||!!goal.handoff);
         if(trusted)scope=hash([scope,'trusted',goal.mode]);
         const rule=canRemember&&await call('goal-rule',{scope});
@@ -469,10 +474,10 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
       }
       const summary={...(input.permissionMode&&{permissionMode:input.permissionMode}),...(goal.deliver&&{delivery:'private-checks-v1'}),intent:brief.intent,reason:brief.reason,account:brief.account,criterion:brief.criterion,
         constraint:brief.constraint,checks:brief.checks,paths:brief.paths,requestId:id,objective:input.text.trim().slice(0,180),
-        at:Date.now(),...(goal.graph&&{assignments:goal.graph.lines}),budget:goal.graph?.plan?.budget??(goal.graph?goal.graph.lead.checkpoint.slots.filter(slot=>!slot).length+(goal.graph.lead.checkpoint.parts.some(part=>part.runtime)?1:0):goal.agent?3:goal.appContract?2:decision==='remember'?5:1),scope};
+        at:Date.now(),...(goal.graph&&{assignments:goal.graph.lines}),budget:goal.graph?.plan?.budget??(goal.graph?slotsOf(goal.graph.lead.checkpoint).filter(slot=>!slot).length+(partsOf(goal.graph.lead.checkpoint).some(part=>part.runtime)?1:0):goal.agent?3:goal.appContract?2:decision==='remember'?5:1),scope};
       if(goal.graph?.plan){
         summary.teamNames=goal.graph.names;
-        summary.teamGrant=require('./agent-steps.cjs').teamGrant(goal.graph.plan,goal.graph.workers);
+        summary.teamGrant=require('./agent-steps.cjs').teamGrant(goal.graph.plan,goal.graph.workers,goal.graph.lead.checkpoint);
       }
       const reserved=await call('goal-reserve',{scope,id,digest,summary,decision});
       if(reserved==='duplicate')return {reason:'Goal already recorded. Check history before sending another request.'};

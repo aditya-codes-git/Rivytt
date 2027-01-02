@@ -2,6 +2,7 @@ const {readdirSync}=require('node:fs');
 const {setTimeout:delay}=require('node:timers/promises');
 const {hash}=require('./goals.cjs');
 const {workerIds}=require('./agent-steps.cjs');
+const {partsOf,slotsOf,taskId}=require('./worker-graph.cjs');
 
 function scope(row){
   return hash([row.id,row.project,row.revision,row.contextRevision,row.draft?.hash,row.draft?.plan,row.draft?.base,row.draft?.directory,
@@ -45,22 +46,26 @@ function teamReceipt(result,graph,record){
   const steps=record?.steps||[];
   const reviews=steps.filter(step=>step.kind==='review');
   const last=reviews.at(-1)?.outcome;
+  const parts=partsOf(graph.lead.checkpoint),v2=graph.plan.version===2;
+  const retained=v2?slotsOf(graph.lead.checkpoint):[];
+  const attemptsFor=i=>steps.filter(step=>v2?step.taskId===taskId(parts[i]):step.n===workerIds[i]||step.n===workerIds[i]+4);
   const validWorkers=graph.plan.workers.every((setting,i)=>{
-    const attempts=steps.filter(step=>step.n===workerIds[i]||step.n===workerIds[i]+4);
+    const attempts=attemptsFor(i);
     if(!setting)return attempts.length===0;
     return attempts.some(step=>step.kind==='worker')&&attempts.every(({outcome})=>
       outcome?.status==='verified'&&outcome.provider===(graph.workers[i].provider||'codex')&&
       outcome.model===setting.model&&outcome.effort===setting.effort);
   });
-  const files=plan?.tasks.flatMap(task=>task.edits.map(edit=>({path:edit.path,text:edit.after})));
-  const paths=graph.lead.checkpoint.parts.map(p=>p.path);
+  const paths=parts.map(p=>p.path);
+  const edits=plan?.tasks.flatMap(task=>task.edits);
+  const files=edits&&paths.map(path=>edits.find(edit=>edit.path===path)).filter(Boolean).map(edit=>({path:edit.path,text:edit.after}));
   if(!files||!proof||proof.version!==1||record?.state!=='reserved'||steps.length>graph.plan.budget||
      !reviews.length||reviews.length!==proof.rounds||reviews.length>expected.rounds||
      !validWorkers||steps.some(step=>!step.finished)||last?.status!=='verified'||last.model!==expected.model||
      last.effort!==expected.effort||last.provider!==(graph.workers[expected.index].provider||'codex')||
      proof.model!==last.model||proof.provider!==last.provider||proof.effort!==last.effort||
      last.artifact!==proof.candidate||hash(files)!==last.artifact||
-     hash(files.map(file=>file.path))!==hash(paths)||proof.checks!==graph.checks.length||
+     edits.length!==paths.length||hash(files.map(file=>file.path))!==hash(paths)||proof.checks!==graph.checks.length||
      ![paths.length,paths.length+1].includes(proof.checks)||
      hash(plan.finalChecks)!==hash(graph.checks)||
      !Array.isArray(proof.corrected)||proof.corrected.some(path=>!paths.includes(path))||
@@ -68,8 +73,9 @@ function teamReceipt(result,graph,record){
   return {candidate:last.artifact,reviewer:last.model,effort:last.effort,provider:last.provider,
     modules:files.map(({path},i)=>{
       const setting=graph.plan.workers[i];
-      return {path,check:graph.checks[i],...(setting&&{provider:graph.workers[i].provider||'codex',...setting}),
-        repaired:steps.some(step=>step.kind==='repair-worker'&&step.n===workerIds[i]+4)};
+      const assignment=setting?{provider:graph.workers[i].provider||'codex',...setting}:retained[i]?.assignment;
+      return {path,check:graph.checks[i],...assignment,
+        ...(v2&&{taskId:taskId(parts[i])}),repaired:!!retained[i]?.repaired||attemptsFor(i).some(step=>step.kind==='repair-worker')};
     }),
     moduleChecksOnly:proof.checks===files.length,
     ...(proof.checks>files.length&&{integration:graph.checks.at(-1)}),

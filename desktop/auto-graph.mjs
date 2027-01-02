@@ -1,5 +1,5 @@
 import {posix} from 'node:path';
-import {workerIds} from './agent-steps.cjs';
+import {maxTasks} from './worker-graph.cjs';
 import {createHash} from 'node:crypto';
 import {checkSnapshot} from './context.mjs';
 import {inspectProject} from './project.mjs';
@@ -22,17 +22,19 @@ function pairedFiles(files,check,names,adapter){
 }
 
 export function validateGraph(parts,selection,allowUnitSuite=false){
+ const paths=[...selection.writePaths,...selection.checks].map(path=>path.toLowerCase());
+ const names=new Set(paths);
  const units=allowUnitSuite&&Array.isArray(parts)&&selection.checks.length===parts.length&&
    parts.every(p=>!p?.runtime&&/\.(?:test|spec)\.[cm]?js$/.test(p?.check)&&!integrationCheck(p.check));
- if(!Array.isArray(parts)||parts.length<2||parts.length>workerIds.length||(!units&&selection.checks.length!==parts.length+1)||
+ if(!Array.isArray(parts)||parts.length<2||parts.length>maxTasks||(!units&&selection.checks.length!==parts.length+1)||
    selection.writePaths.length!==parts.length||selection.allowDelete||selection.newPaths.length||selection.readPaths.length||
-   new Set([...selection.writePaths,...selection.checks].map(p=>p.toLowerCase())).size!==parts.length+selection.checks.length)
+   names.size!==paths.length||paths.some(path=>path.split('/').slice(0,-1).some((_,i)=>names.has(path.split('/').slice(0,i+1).join('/')))))
    throw Error('Conflicting ownership or missing integration test.');
  const done=new Set();
  function visit(i,stack){
    const p=parts[i];
    if(!Number.isInteger(i)||!p||p.path!==selection.writePaths[i]||p.check!==selection.checks[i]||
-     !p.request?.trim()||new Set(p.after).size!==p.after.length)throw Error('Invalid task or prerequisite.');
+     !p.request?.trim()||!Array.isArray(p.after)||new Set(p.after).size!==p.after.length)throw Error('Invalid task or prerequisite.');
    if(stack.has(i))throw Error('Dependency cycle. Review the shared interface.');
    if(done.has(i))return;
    for(const j of p.after)visit(j,new Set(stack).add(i));
@@ -69,7 +71,7 @@ export function discoverGraph(repository,goal,recipient,excluded=[],allowUnitSui
  }
  // Let a named, fully covered integration flow identify the change when no
  // individual module was requested. Never widen a single named target.
- if(integration.length&&!selected.length&&candidates.length>=2&&candidates.length<=workerIds.length&&candidates.every(c=>!c.adapter)){
+ if(integration.length&&!selected.length&&candidates.length>=2&&candidates.length<=maxTasks&&candidates.every(c=>!c.adapter)){
    const [test]=checkSnapshot(repository,[],integration[0],excluded);
    const label=test.text.match(/(?:\btest|require\(['"]node:test['"]\))\s*\(\s*['"]([^'"]+)/)?.[1];
    const labelWords=words(label||'').filter(w=>w.length>=5&&!['check','works','tests','should','integration','returns','correct','handles','fails','passes'].includes(w));
@@ -78,7 +80,7 @@ export function discoverGraph(repository,goal,recipient,excluded=[],allowUnitSui
      selected=candidates;
  }
  if(selected.length<2)return null;
- if(selected.length>workerIds.length)throw Error('Narrow Auto to two to six modules.');
+ if(selected.length>maxTasks)throw Error('Choose up to '+maxTasks+' independently checked modules.');
  selected.sort((a,b)=>a.path.localeCompare(b.path));
  const selection={writePaths:selected.map(p=>p.path),checks:[...selected.map(p=>p.check),...integration],readPaths:[],newPaths:[],allowDelete:false};
  const snap=checkSnapshot(repository,[...selection.checks.slice(1),...selection.writePaths],selection.checks[0],excluded);
@@ -141,10 +143,11 @@ export function discoverGraph(repository,goal,recipient,excluded=[],allowUnitSui
 }
 
 export const routeIdentity=profile=>hash([profile.provider||'codex',profile.account,profile.home,profile.credentials,profile.launcher]);
+export const capacityBlocked=(capacity,profile)=>capacity.has(routeIdentity(profile))||capacity.has(hash(profile.account));
 export const routeMatch=(profile,part)=>hash([routeIdentity(profile),part.runtime||'node',part.role,part.request,part.input,'buffered-default']);
 export const capacityAccounts=(checkpoint,goal,base,now=Date.now())=>new Set(
  checkpoint?.goal===goal&&checkpoint.base===base&&Array.isArray(checkpoint.capacity)?
-   checkpoint.capacity.filter(row=>row.until>now).map(row=>row.identity):[]
+   checkpoint.capacity.filter(row=>row.until>now).flatMap(row=>row.account?[row.identity,row.account]:[row.identity]):[]
 );
 // Compare only the same graph, approved identities and frozen inputs.
 export const teamKey=(parts,accounts)=>hash(['team-v1',parts,accounts.map(routeIdentity)]);
@@ -157,12 +160,14 @@ function matched(rows,profile,part){
 }
 
 // Account IDs come from the local profile store. Never take routing hints from a proposal.
-export function assign(parts,profiles,primary,pinned,history={},reuse=[],{capacity=new Set(),observations,teams=[],serial=false}={}){
+export function assign(parts,profiles,primary,pinned,history={},reuse=[],{capacity=new Set(),observations,teams=[],serial=false,accountLimit=maxTasks}={}){
  const candidates=Object.entries(profiles).filter(([key,p])=>p.account&&['antigravity','codex'].includes(p.provider||'codex')&&
-   (!pinned||key===primary)&&p.available!==false&&!capacity.has(routeIdentity(p)));
+   (!pinned||key===primary)&&p.available!==false&&!capacityBlocked(capacity,p));
  const owners=[],reasons=[];
+ let searches=0;
  const depends=(i,j)=>parts[i].after.some(k=>k===j||depends(k,j));
  function choose(i,used,remaining){
+   if(++searches>25000)throw Error('Could not resolve the assignment within the routing budget.');
    if(i===parts.length)return true;
    const p=parts[i];
    const bytes=Buffer.byteLength(p.request)+p.bytes+p.after.reduce((sum,j)=>sum+Math.max(parts[j].bytes,8192),0);
@@ -171,7 +176,7 @@ export function assign(parts,profiles,primary,pinned,history={},reuse=[],{capaci
    for(const [key,profile] of candidates){
      const cap=profile.capabilities||{},id=profile.account;
      const budget=remaining.get(id)??cap.remainingCalls;
-     if((!used.has(id)&&used.size>=(serial?1:2))||cap.patch===false||cap.roles&&!cap.roles.includes(p.role)||cap.runtimes&&!cap.runtimes.includes(p.runtime||'node')||
+     if((!used.has(id)&&used.size>=(serial?1:accountLimit))||cap.patch===false||cap.roles&&!cap.roles.includes(p.role)||cap.runtimes&&!cap.runtimes.includes(p.runtime||'node')||
        cap.contextBytes<bytes||budget!==undefined&&(!Number.isInteger(budget)||budget<=0))continue;
      const parallel=owners.slice(0,i).some((k,j)=>!reuse[j]&&profiles[k].account!==id&&!depends(i,j)&&!depends(j,i));
      const complementary=parallel&&owners.slice(0,i).some((k,j)=>!reuse[j]&&!depends(i,j)&&!depends(j,i)&&
@@ -198,8 +203,10 @@ export function assign(parts,profiles,primary,pinned,history={},reuse=[],{capaci
    const key=teamKey(parts,owners.map(k=>profiles[k]));
    const runs=teams.filter(sample=>sample.key===key);
    if(runs.length&&runs.reduce((total,row)=>total+row.overlapMs-row.integrationMs,0)<=0){
-     const single=assign(parts,profiles,primary,pinned,history,reuse,{capacity,observations,serial:true});
-     return {...single,reasons:single.reasons.map(reason=>'Overlap did not cover integration · '+reason)};
+     try{
+       const single=assign(parts,profiles,primary,pinned,history,reuse,{capacity,observations,serial:true,accountLimit});
+       return {...single,reasons:single.reasons.map(reason=>'Overlap did not cover integration · '+reason)};
+     }catch{/* The same scope may require multiple authorized identities even in serial. */}
    }
  }
  return {owners,reasons};

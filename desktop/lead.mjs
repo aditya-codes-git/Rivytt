@@ -4,6 +4,7 @@ import {observationKey,routeIdentity,routeMatch,teamKey} from './auto-graph.mjs'
 import {runCandidate} from './isolated-check.mjs';
 import {reviewCombined} from './team-review.mjs';
 import {providerFinalReply} from '../src/planner/draft.ts';
+import graph from './worker-graph.cjs';
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const identity=routeIdentity;
@@ -20,14 +21,23 @@ export function prepareLead(goal,parts,grant,profile,partner,prior,workers,team)
  const base=grant.splitBase;
  if(!base)throw Error('Approve a pinned split scope.');
  if(prior)verify(prior);
- const slots=parts.map((part,i)=>prior&&(prior.base===base||workers&&prior.auto&&part.input)&&prior.parts[i]&&hash(part)===hash(prior.parts[i])?prior.slots[i]:null);
+ const v2=prior?.version===2||!prior&&team?.version===2;
+ const planned=v2?graph.nodesFor(parts):null;
+ const slots=parts.map((part,i)=>{
+   if(!prior||!(prior.base===base||workers&&graph.isAuto(prior)&&part.input))return null;
+   if(!v2)return prior.parts[i]&&hash(part)===hash(prior.parts[i])?prior.slots[i]:null;
+   const key=planned.order[i],saved=prior.nodes[key];
+   if(!saved)return null;
+   const {receipt,...spec}=saved;
+   return hash(spec)===hash(planned.nodes[key])?receipt:null;
+ });
  for(let pass=0;pass<parts.length;pass++)
    parts.forEach(({after},i)=>{if(after.some(j=>!slots[j]))slots[i]=null;});
  if(prior?.failedCheck&&slots.every(Boolean))
    throw Error('Edit the responsible task before resuming. Its dependent tasks will also run again.');
  const owners=parts.map((_,i)=>identity(workers?.[i]||(i%2?partner:profile)));
  const capacity=prior?.goal===goal&&prior.base===base?prior.capacity:undefined;
- const checkpoint=seal({...(workers&&{auto:true}),goal,parts,base,slots,...(capacity?.length&&{capacity})});
+ const checkpoint=seal(graph.checkpointData({...(workers&&{auto:true}),goal,base,...(capacity?.length&&{capacity})},parts,slots,v2));
  return {checkpoint,approval:hash([grant,owners,checkpoint.digest,...(team?[team]:[])])};
 }
 
@@ -38,7 +48,15 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
  if(!lead.checkpoint)throw Error('Missing approved checkpoint.');
  const {checkpoint,approval}=prepareLead(goal,parts,executionGrant,profile,partner,lead.checkpoint,workers,message.team);
  if(approval!==lead.approval||base!==checkpoint.base)throw Error('Review worker recipients and handoffs again.');
- const slots=structuredClone(checkpoint.slots),ready=new Set(),attempted=new Set(),blocked=new Set();
+ const v2=checkpoint.version===2,ids=v2?checkpoint.order:parts.map((_,i)=>id(i));
+ const initialSlots=graph.slotsOf(checkpoint);
+ const slots=structuredClone(initialSlots),ready=new Set(),attempted=new Set(),blocked=new Set();
+ function leaseFor(i,kind,input){
+   const account=hash(owner(i).account);
+   if(!v2)return {n:workerIds[i]+(kind==='repair-worker'?4:0),kind,account,input};
+   const taskId=ids[i],step={taskId,kind,input};
+   return {...step,account,attemptId:graph.attemptId(step)};
+ }
  const capacity=[...(checkpoint.capacity||[])];
  const samples=new Map(),usage=new Map();
  // Measure adapter calls only. Local checks can overlap without any provider work.
@@ -54,7 +72,8 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
        return total+shared;
      },0))});
  }
- const save=(stage,failedCheck)=>emit({stage,checkpoint:seal({...(workers&&{auto:true}),goal:resumeGoal,parts,base,slots:[...slots],...(capacity.length&&{capacity:[...capacity]}),...(failedCheck&&{failedCheck})})});
+ const save=(stage,failedCheck)=>emit({stage,checkpoint:seal(graph.checkpointData({...(workers&&{auto:true}),goal:resumeGoal,base,
+   ...(capacity.length&&{capacity:[...capacity]}),...(failedCheck&&{failedCheck})},parts,[...slots],v2))});
  const paused=new Set(),controllers=parts.map(()=>new AbortController());
  const corrections=new Map();
  let resumeGoal=goal;
@@ -99,7 +118,7 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
    if(!workers||slots[i])return execute(i);
    guard();
    const part=parts[i],worker=owner(i);
-   const lease={n:workerIds[i],kind:'worker',account:hash(worker.account),input:hash([approval,part,part.after.map(j=>slots[j].digest)])};
+   const lease=leaseFor(i,'worker',hash([approval,part,part.after.map(j=>slots[j].digest)]));
    await recordStep(lease);
    let status='failed';
    try{
@@ -109,7 +128,7 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
      if(signal.aborted||paused.has(i))status='interrupted';
      const cpu=process.cpuUsage(cpuStart);
      const hostCpuMs=Math.round((cpu.user+cpu.system)/1000),hostPeakKiB=process.resourceUsage().maxRSS;
-     const outcome={status,hostCpuMs,hostPeakKiB,...(ready.has(i)&&{artifact:slots[i].digest}),...usage.get(lease.n)};
+     const outcome={status,hostCpuMs,hostPeakKiB,...(ready.has(i)&&{artifact:slots[i].digest}),...usage.get(ids[i])};
      await recordStep({...lease,outcome});
      emit({stage:label(i)+' · '+status,internal:true,observation:{key:observationKey(worker.account,part.role),delta:status==='verified'?1:-1,
        ...(samples.has(i)&&status!=='interrupted'&&{sample:{...samples.get(i),passed:status==='verified'}})}});
@@ -147,7 +166,7 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
      const bytes=Buffer.byteLength(JSON.stringify(body));
      if(bytes>Math.min(65536,worker.capabilities?.contextBytes??65536))throw Error('Worker context limit exceeded.');
      const started={at:performance.now(),overlap:0};
-     const key=workerIds[i]+(repair?4:0);
+     const key=ids[i]+(repair?':repair':'');
      activeCalls.add(started);
      try{
        response=await ask(body,scoped,worker,message.team?.workers[i]);
@@ -157,12 +176,12 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
        scoped.throwIfAborted();
        blocked.add(worker.account);
        if(workers&&error?.capacityBeforeOutput===true&&!repair){
-         capacityDenied=true;
+         capacityDenied=!v2;
          const account=identity(worker);
          const index=capacity.findIndex(row=>row.identity===account);
          if(index>=0)capacity.splice(index,1);
-         capacity.push({identity:account,until:Date.now()+600000});
-         if(capacity.length>8)capacity.shift();
+         capacity.push({identity:account,until:Date.now()+600000,...(v2&&{account:hash(worker.account)})});
+         if(capacity.length>graph.maxTasks)capacity.shift();
          failures.push(label(i)+' hit provider capacity. Resume to review an eligible alternative');
          save(label(i)+' · capacity denied. Approval required to resume');
        }else{
@@ -177,15 +196,19 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
      const t=response?.tasks?.[0];
      if(response?.version!==1||response.questions?.length!==0||response.tasks.length!==1||t?.edits?.length!==1||
        t.edits[0].path!==path||!Array.isArray(t.readPaths)||!t.readPaths.includes(path)||t.readPaths.some(p=>!readPaths.includes(p))||
-       t.checks?.length!==1||t.checks[0]!==test||t.dependsOn?.length!==0)
+       t.checks?.length!==1||t.checks[0]!==test||t.dependsOn?.length!==0||
+       v2&&(typeof t.edits[0].after!=='string'||Buffer.byteLength(t.edits[0].after)>8192))
        throw Error('Worker exceeded its approved scope.');
-     const task={...t,id:id(i),dependsOn:after.map(id),readPaths};
+     const task={...t,id:ids[i],dependsOn:after.map(j=>ids[j]),readPaths};
      const finalReply=providerFinalReply(response.finalReply);
-     return seal({owner:identity(worker),name:worker.name||id(i),task,inputs,...(finalReply&&{finalReply}),...(workers&&{base,artifact:hash(task.edits),check:test,interfacePath:path,questions:[]})});
+     const setting=message.team?.workers[i];
+     return seal({owner:identity(worker),name:worker.name||ids[i],task,inputs,...(finalReply&&{finalReply}),
+       ...(v2&&setting&&{assignment:{provider:worker.provider||'codex',model:setting.model,effort:setting.effort},repaired:repair}),
+       ...(workers&&{base,artifact:hash(task.edits),check:test,interfacePath:path,questions:[]})});
    }
    const task=slot.task;
-   if(task.id!==id(i)||task.edits.length!==1||task.edits[0].path!==path||hash(task.checks)!==hash([test])||
-     hash(task.dependsOn)!==hash(after.map(id))||hash(task.readPaths)!==hash(readPaths))throw Error('Invalid checkpoint scope.');
+   if(task.id!==ids[i]||task.edits.length!==1||task.edits[0].path!==path||hash(task.checks)!==hash([test])||
+     hash(task.dependsOn)!==hash(after.map(j=>ids[j]))||hash(task.readPaths)!==hash(readPaths))throw Error('Invalid checkpoint scope.');
    async function verifyCandidate(candidate){
      compile(proposal([...ready].map(j=>slots[j].task).concat(candidate.task)));
      const result=await check([original[i],{path,text:candidate.task.edits[0].after},...upstream],test,runtime,scoped,!!workers);
@@ -196,10 +219,10 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
    }
    let result=await verifyCandidate(slot);
    const budget=worker.capabilities?.remainingCalls;
-   if((message.team?message.team.repairs[i]:mixed)&&!checkpoint.slots[i]&&result.status==='failed'&&result.counts?.fail>0&&!repairUsed&&
-     (budget===undefined||budget>workers.filter((w,j)=>w.account===worker.account&&!checkpoint.slots[j]).length)){
+   if((message.team?message.team.repairs[i]:mixed)&&!initialSlots[i]&&result.status==='failed'&&result.counts?.fail>0&&!repairUsed&&
+     (budget===undefined||budget>workers.filter((w,j)=>w.account===worker.account&&!initialSlots[j]).length)){
      repairUsed=true;
-     const lease={n:workerIds[i]+4,kind:'repair-worker',account:hash(worker.account),input:hash([approval,slot.digest,'repair'])};
+     const lease=leaseFor(i,'repair-worker',hash([approval,slot.digest,'repair']));
      // Hold the original account lease until this attempt settles.
      await recordStep(lease);
      let status='failed';
@@ -212,7 +235,7 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
          if(result.status==='exited')status='verified';
        }
      }finally{
-       await recordStep({...lease,outcome:{status:signal.aborted?'interrupted':status,...usage.get(lease.n)}});
+       await recordStep({...lease,outcome:{status:signal.aborted?'interrupted':status,...usage.get(ids[i]+':repair')}});
      }
    }
    if(result.status!=='exited'){
@@ -228,14 +251,17 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
  // Release each account when its lease settles. Independent slow checks must not
  // delay a verified dependency chain on another account.
  const running=new Map(),settled=new Set();
+ let cursor=0;
  try{
    while(settled.size<parts.length||running.size){
      guard();
-     for(let i=0;i<parts.length&&!capacityDenied&&running.size<2;i++){
+     for(let step=0,start=cursor;step<parts.length&&!capacityDenied&&running.size<graph.maxActive;step++){
+       const i=(start+step)%parts.length;
        const account=owner(i).account;
        if(paused.has(i)||attempted.has(i)||running.has(account)||(!slots[i]&&blocked.has(account))||
           parts[i].after.some(j=>!settled.has(j)))continue;
        attempted.add(i);
+       if(v2)cursor=(i+1)%parts.length;
        running.set(account,work(i).then(()=>({i,account}),error=>({i,account,error})));
      }
      if(!running.size){
@@ -248,7 +274,7 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
      running.delete(account);
      if(paused.has(i))continue;
      if('error' in result){
-       if(!mixed||signal.aborted)throw result.error;
+       if((!mixed&&!v2)||signal.aborted)throw result.error;
        failures.push(label(i)+' blocked. Proposal or local verification exceeded the approved scope');
        emit({stage:label(i)+' · blocked'});
      }else if(ready.has(i))settled.add(i);
@@ -315,7 +341,7 @@ export async function runLead({message,parts,count,original,base,runtime,ask,com
    if(finalReply)draft.finalReply=finalReply;
  }
  guard();
- if(workers&&!checkpoint.slots.some(Boolean)&&!repairUsed&&!reviewProof?.corrected.length&&new Set(workers.map(w=>w.account)).size>1){
+ if(workers&&!initialSlots.some(Boolean)&&!repairUsed&&!reviewProof?.corrected.length&&new Set(workers.map(w=>w.account)).size>1){
    const overlapMs=Math.round([...usage.values()].reduce((sum,row)=>sum+row.overlapMs,0)/2);
    emit({stage:'Combined checks passed',internal:true,teamSample:{key:teamKey(parts,workers),overlapMs,integrationMs}});
  }

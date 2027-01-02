@@ -4,6 +4,7 @@ const { createHash,randomUUID } = require('node:crypto');
 const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 const historyPacket=require('./context-history.cjs');
 const handoffs=require('./handoff.cjs');
+const {partsOf,slotsOf}=require('./worker-graph.cjs');
 const { validateCommand } = require('./commands.cjs');
 const recipientFor=(id,profile)=>({id,name:profile.name||'Selected account',generation:createHash('sha256').update(JSON.stringify({provider:profile.provider||'codex',account:profile.account,home:profile.home,credentials:profile.credentials,launcher:profile.launcher})).digest('hex')});
 
@@ -1032,8 +1033,8 @@ module.exports = function workspace(services) {
       busy.add(row.id);
       const turn={id:input.requestId,controller:new AbortController(),cancelled:false};turns.set(row.id,turn);
       turn.steerable=!!auto?.agent;
-      if(auto?.graph)turn.workerPaths=lead.checkpoint.parts.map(p=>p.path);
-      const dispatched=auto?.graph?.workers.filter((_,index)=>!lead.checkpoint.slots[index]);
+      if(auto?.graph)turn.workerPaths=partsOf(lead.checkpoint).map(p=>p.path);
+      const dispatched=auto?.graph?.workers.filter((_,index)=>!slotsOf(lead.checkpoint)[index]);
       const routeNames=dispatched&&[...new Set(dispatched.map(worker=>worker.name))].filter(Boolean);
       const routeProviders=dispatched&&[...new Set(dispatched.map(worker=>worker.provider||'codex'))];
       const routeProvider=routeProviders?.length===1?routeProviders[0]:profile?.provider||'codex';

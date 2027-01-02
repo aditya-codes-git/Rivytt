@@ -22,6 +22,7 @@ export function TeamResult({team}:{team:TeamDelivery}){
         <span>{item.check}</span>
       </div>)}
       {team.integration&&<span>Integration · {team.integration}</span>}
+      {team.candidate&&<span title={team.candidate}>Reviewed revision · {team.candidate.slice(0,12)}</span>}
       <span>{team.calls} model requests, including review</span>
     </details>}
   </div>;

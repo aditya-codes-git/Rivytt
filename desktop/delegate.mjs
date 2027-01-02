@@ -4,6 +4,7 @@ import {runtimeFor,python} from './runtime-adapters.mjs';
 import {diagnose,runCandidate} from './isolated-check.mjs';
 import {createHash} from 'node:crypto';
 import {providerFinalReply} from '../src/planner/draft.ts';
+import {partsOf} from './worker-graph.cjs';
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function goalsFor(goal){
  const lines=goal.split(/\r?\n/).map(g=>g.trim()).filter(Boolean);
@@ -60,11 +61,11 @@ export function splitInputs(selection,goal){
 }
 export async function delegate(message,repo,ask,compile,signal,emit){
  if(message.localOnly||!message.partner||process.env.RIVYTT_CHECK_DOCKER==='0')throw Error('Delegation unavailable');
- const parts=message.workers?message.lead.checkpoint.parts:splitInputs(message.selection,message.goal);
+ const parts=message.workers?partsOf(message.lead.checkpoint):splitInputs(message.selection,message.goal);
  if(message.workers){
    const {validateGraph}=await import('./auto-graph.mjs');
    validateGraph(parts,message.selection,!!message.team);
-   if(parts.length!==message.workers.length||new Set(message.workers.map(w=>w.account)).size>2)throw Error('Invalid worker assignments.');
+   if(parts.length!==message.workers.length||message.lead.checkpoint.version!==2&&new Set(message.workers.map(w=>w.account)).size>2)throw Error('Invalid worker assignments.');
  }
  const count=message.selection.checks.length;
  const snapshot=()=>checkSnapshot(message.repository,[...message.selection.checks.slice(1),...message.selection.writePaths],parts[0].check,message.excluded);

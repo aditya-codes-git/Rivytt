@@ -1,6 +1,7 @@
 const { existsSync, readFileSync, writeFileSync, renameSync, statSync, openSync, closeSync, fsyncSync } = require('node:fs');
 const { randomUUID, createHash } = require('node:crypto');
 const { basename } = require('node:path');
+const {partsOf,slotsOf,isAuto}=require('./worker-graph.cjs');
 const projectKey = project => createHash('sha256').update(project).digest('hex').slice(0,20);
 
 module.exports = class Conversations {
@@ -91,9 +92,10 @@ module.exports = class Conversations {
     const { project, draft, run, pendingSubmission, folderRun, completedRuns,providerBinding,contextGrant,executionGrant,leadCheckpoint,routeHistory,routeSamples,teamSamples,graphNames,privateCopy,githubWatch,syncOrigin,queuedCommands,queue, ...view } = row;
     if(queue)view.queue=queue.map(({target,scope,permission,acceptedGrant,after,resumeAfter,...item})=>target?{...item,target:{profile:target.profile,name:target.name,model:target.model},canResume:Boolean(resumeAfter)}:item);
     const messages=row.messages.map(({contextReceipt,recipientId,recipientGeneration,contextKey,commandDigest,handoffOrigin,handoffIntent,...message})=>({...message,...(contextReceipt?{sources:contextReceipt.ranges.map(({id,path,startLine,endLine})=>({id,path,startLine,endLine}))}:{})}));
-    return { ...view,...(githubWatch&&{githubWatch:{enabled:githubWatch.enabled,owner:githubWatch.owner,goal:githubWatch.goal,criterion:githubWatch.criterion,latest:githubWatch.latest,reason:githubWatch.reason}}),...(leadCheckpoint&&{leadResume:{auto:leadCheckpoint.auto,...(leadCheckpoint.auto&&{tasks:leadCheckpoint.parts.map((part,i)=>({
-      path:part.path,check:part.check,after:part.after.map(j=>leadCheckpoint.parts[j].path),
-      name:leadCheckpoint.slots[i]?.name||graphNames?.[i],verified:!!leadCheckpoint.slots[i]}))}),goal:leadCheckpoint.goal,verified:leadCheckpoint.slots.filter(Boolean).length,total:leadCheckpoint.parts.length}}),messages, hasRun: Boolean(run), plan: draft ? { base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions } : undefined };
+    const parts=leadCheckpoint?partsOf(leadCheckpoint):[],slots=leadCheckpoint?slotsOf(leadCheckpoint):[];
+    return { ...view,...(githubWatch&&{githubWatch:{enabled:githubWatch.enabled,owner:githubWatch.owner,goal:githubWatch.goal,criterion:githubWatch.criterion,latest:githubWatch.latest,reason:githubWatch.reason}}),...(leadCheckpoint&&{leadResume:{auto:isAuto(leadCheckpoint),...(isAuto(leadCheckpoint)&&{tasks:parts.map((part,i)=>({
+      path:part.path,check:part.check,after:part.after.map(j=>parts[j].path),
+      name:slots[i]?.name||graphNames?.[i],verified:!!slots[i]}))}),goal:leadCheckpoint.goal,verified:slots.filter(Boolean).length,total:parts.length}}),messages, hasRun: Boolean(run), plan: draft ? { base: draft.base, plan: draft.plan, intents: draft.intents, questions: draft.questions } : undefined };
   }
   list() { return this.rows.map(row => ({ id: row.id, title: row.title, name: row.name, projectPath:row.importedScheduler?'':row.project,projectKey:projectKey(row.project||row.id),blocker:row.delivery?.state==='running'?undefined:row.delivery?.state==='attention'?'Checks':row.githubLink?.attention?'GitHub':row.leadCheckpoint&&!row.draft?'Resume split':row.lastCheck&&['failed','unconfirmed'].includes(row.lastCheck.status)?'Checks':
     row.pendingGoal?'Question':row.draft?.plan&&!row.run?'Review plan':row.turn?.status==='interrupted'?'Recovery':undefined,

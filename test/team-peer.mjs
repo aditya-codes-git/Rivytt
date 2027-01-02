@@ -7,7 +7,8 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 const [capture,provider,fault]=process.argv.slice(2);
 const google=provider==='antigravity';
-const email=provider+'@example.invalid';
+const graph=fault?.startsWith('graph-');
+const email=provider+(graph?'-'+fault:'')+'@example.invalid';
 const args=process.argv.slice(5);
 const emit=value=>console.log(JSON.stringify(value));
 const flag=key=>args[args.indexOf(key)+1];
@@ -35,10 +36,30 @@ else if(args.includes('app-server')){
   const model=flag('--model');
   assert.equal(model,google?'gemini-helium-'+(review?'high':'medium'):review?'gpt-6.3-astra':'gpt-6.2-sol');
   if(!google)assert.ok(args.includes('model_reasoning_effort="'+(review?'high':'medium')+'"'));
-  appendFileSync(capture,JSON.stringify({provider,model,review,bytes:Buffer.byteLength(input)})+'\n');
+  appendFileSync(capture,JSON.stringify({provider,model,review,bytes:Buffer.byteLength(input),
+    ...(graph&&{peer:fault,path:packet.scope?.writePaths[0]})})+'\n');
   const fixed="module.exports = cents => cents === 1 ? '1 cent' : cents + ' cents';\n";
   let response;
-  if(review){
+  if(graph&&review){
+    assert.equal(packet.files.length,7);
+    response=packet.checksPassed?{verdict:'pass',edits:[],finalReply:'Verified all seven inventory modules.'}:
+      {verdict:'repair',edits:[{path:'ui.cjs',after:'module.exports=count=>7+count;'}]};
+  }else if(graph){
+    const {readPaths,writePaths:[path],checks}=packet.scope;
+    assert.deepEqual(packet.sources.map(file=>file.path),readPaths);
+    const expected={ 'c.cjs':['b.cjs'], 'e.cjs':['a.cjs'], 'f.cjs':['d.cjs'] };
+    assert.deepEqual(readPaths,[path,...(expected[path]||[])]);
+    if(fault==='graph-deny'){
+      emit({event:'init',init:{permission_mode:'strict'}});
+      emit({event:'result',result:{status:'ERROR',error:{code:'RESOURCE_EXHAUSTED',message:'RESOURCE_EXHAUSTED'}}});
+      process.exit(0);
+    }
+    const value=['a','b','c','d','e','f','ui'].indexOf(path.split('.')[0])+1;
+    assert.ok(value>0);
+    response={version:1,questions:[],tasks:[{id:'inventory',goal:'Repair '+path,acceptance:['Pass its test'],dependsOn:[],
+      readPaths,checks,edits:[{path,after:'module.exports=()=>'+value+';'}]}]};
+    await delay(200);
+  }else if(review){
     assert.deepEqual(packet.files.map(file=>file.path),['service.cjs','ui.cjs']);
     if(fault==='unsafe')response={verdict:'repair',edits:[{path:'ui.test.cjs',after:'// skip'}]};
     else response=packet.checksPassed?{verdict:'pass',edits:[]}:{verdict:'repair',edits:[{path:'ui.cjs',after:fixed}]};
