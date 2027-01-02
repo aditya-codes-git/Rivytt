@@ -30,3 +30,9 @@ These live observations are too few for a live p95. Google has independent reque
 ## Installed fixture results
 
 The final packaged app passed 20 synthetic turns per provider. Acknowledgement p95 was 31 ms on both routes. First-delta-to-paint p95 was 44 ms for Antigravity and 91 ms for Codex. Each route also passed a stop during live output with the unsent draft and scroll position preserved. The Antigravity fixture performed one model lookup across the batch, with one generation per submitted turn.
+
+## Final installed subscription check
+
+The final build streamed text before completion on both subscriptions. Antigravity dispatched in 1,330 ms after model catalog reuse, compared with 7,661–7,883 ms in the installed baseline. First-delta paint took 27 ms after receipt, with the first text visible at 10,821 ms. Codex dispatched in 2,517 ms on a reconstructed session. First-delta paint took 32 ms after receipt, with text first visible at 5,728 ms. Codex recovered the missing Store executable through qualified CLI discovery using the existing subscription binding.
+
+The packaged queue and structured build regression also passed. It kept both provider destinations, resumed across two restarts, and saved the verified app once in the same folder.
