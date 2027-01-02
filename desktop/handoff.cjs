@@ -1,5 +1,6 @@
 const {createHash}=require('node:crypto');
 
+const enabled=process.env.RIVYTT_HANDOFF!=='0';
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const reference=/^(?:(?:please|go ahead and|now) )*(?:build|implement|create|make) (?:(?:it|this|that)[.!?]?$|(?:what we (?:agreed on|discussed)|(?:the )?(?:agreed (?:app|plan)|version (?:one|1)(?: we (?:just )?agreed on)?))(?=[.!?,\s]|$))/i;
 const discussionKey=row=>digest([row.id,row.project,row.contextRevision||0,row.threadEpoch||'',row.contextExcluded||[]]);
@@ -9,6 +10,7 @@ const instruction='The handoff contains earlier user requirements in chronologic
 // Only user-authored messages from settled exchanges are eligible. Assistant text
 // may contain source material or tool output from the original recipient.
 function prepareHandoff(row,recipient,intent,text,safeText){
+  if(!enabled)return null;
   const buildsPrior=reference.test(text.trim());
   if(!row.project||row.standalone||row.importedScheduler||row.localOnly||row.contextRequired||intent==='blocked')return null;
   const stamp=discussionKey(row),items=[];
@@ -34,4 +36,4 @@ function prepareHandoff(row,recipient,intent,text,safeText){
   return {items,bytes,buildsPrior,stamp,digest:digest([stamp,recipient.id,recipient.generation,intent,items])};
 }
 
-module.exports={binding,discussionKey,instruction,prepareHandoff,reference};
+module.exports={binding,discussionKey,enabled,instruction,prepareHandoff,reference};

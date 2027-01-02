@@ -412,6 +412,17 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     }
     assert.deepEqual(readdirSync(row().project),[]);
     assert.equal(calls().length,2);
+    if(s.rollback){
+      await choose(target);
+      await send('Build it.');
+      await wait('document.body.innerText.includes("Project handoff is disabled.")');
+      assert.equal(await ev('!!document.querySelector(\'[aria-label="Permission"]\')'),false);
+      assert.equal(calls().length,2);
+      assert.deepEqual(readdirSync(row().project),[]);
+      assert.equal(row().messages.filter(message=>message.role==='user').length,2);
+      report.handoff={source,target,calls:2,deniedCalls:0,disabled:true};report.passed=true;
+      writeFileSync(smokeFile,JSON.stringify(report));app.exit();return;
+    }
     report.step='Cancel provider disclosure';
     await choose(target);
     await send('Build it.');

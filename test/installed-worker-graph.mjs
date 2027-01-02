@@ -6,7 +6,7 @@ import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import Conversations from '../desktop/conversations.cjs';
 
-const [exe]=process.argv.slice(2);
+const [exe,...flags]=process.argv.slice(2);
 assert.ok(exe,'Pass an installed Rivytt executable or --dev');
 const dev=exe==='--dev', root=mkdtempSync(join(tmpdir(),'rivytt-worker-demo-'));
 const directory=join(root,'smoke-user-data'),project=join(root,'inventory');
@@ -38,16 +38,18 @@ const goal='Fix all failing modules and verify the inventory totals.';
 const config=join(root,'setup.json');
 const reports=[];
 console.log('Worker graph evidence '+root);
-for(const stage of ['pause','resume']){
+for(const stage of ['pause',...(flags.includes('--rollback')?['rollback']:[]),'resume']){
  const result=join(root,stage+'.json');
  writeFileSync(config,JSON.stringify({teamDemo:true,graphV2:true,stage,goal,id:row.id}));
  const env=Object.fromEntries(Object.entries(process.env).filter(([name])=>!/API_?KEY|GOOGLE_APPLICATION_CREDENTIALS|ACCESS_TOKEN|CODEX_HOME/i.test(name)));
+ if(stage==='rollback')env.RIVYTT_EXPANDED_WORKERS='0';
  execFileSync(dev?resolve('node_modules/electron/dist/electron.exe'):exe,dev?['desktop/main.cjs']:[],{
    timeout:440000,windowsHide:true,env:{...env,RIVYTT_DESKTOP_SMOKE:result,RIVYTT_WORKSPACE_SMOKE:'1',RIVYTT_DESKTOP_SETUP_FIXTURE:config,RIVYTT_CHECK_DOCKER:'1'}});
  const report=JSON.parse(readFileSync(result,'utf8'));
  assert.ok(report.passed,JSON.stringify(report));
  assert.equal(report.packaged,!dev);
- reports.push(report);
+ if(stage==='rollback')assert.equal(report.blocked,true);
+ else reports.push(report);
  console.log(JSON.stringify(report));
 }
 const calls=readFileSync(log,'utf8').trim().split('\n').map(JSON.parse);

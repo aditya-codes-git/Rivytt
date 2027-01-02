@@ -24,6 +24,7 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,conversations})=>{
     dialog.showMessageBox=async()=>{report.dialog=true;return {response:1};};
     await click('.project-group nav button:enabled');
     await wait('document.querySelector(".task-breadcrumb h1")?.textContent==="Fix inventory totals" && document.querySelector("#account")?.innerText.includes("6.2")');
+    const checkpoint=row().leadCheckpoint?.digest;
     const retained=stage==='resume'?slotsOf(row().leadCheckpoint).filter(Boolean).length:0;
     if(stage==='resume')assert.ok(retained>0&&retained<7);
     await ev(`(()=>{
@@ -32,6 +33,17 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,conversations})=>{
       input.dispatchEvent(new Event('input',{bubbles:true}));return true;
     })()`);
     await click('.send-button:enabled');
+    if(stage==='rollback'){
+      await wait('document.body.innerText.includes("Expanded workers are disabled.")');
+      assert.ok(checkpoint);
+      assert.equal(row().leadCheckpoint.digest,checkpoint);
+      assert.equal(await ev('!!'+decision),false);
+      report.blocked=true;
+      report.passed=true;
+      writeFileSync(smokeFile,JSON.stringify(report));
+      app.exit();
+      return;
+    }
     await wait(decision,90000);
     await click('.team-disclosure summary');
     const scope=await ev(decision+'.innerText');

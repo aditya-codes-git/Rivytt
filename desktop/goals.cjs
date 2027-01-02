@@ -5,6 +5,7 @@ const handoffs=require('./handoff.cjs');
 const {slotsOf,partsOf,isAuto}=require('./worker-graph.cjs');
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const policyVersion=1;
+const expandedWorkers=process.env.RIVYTT_EXPANDED_WORKERS!=='0';
 const buildRequest=/^(?:please )?(?:build|create|develop|make|implement|scaffold)\b/;
 
 function intentText(raw){
@@ -184,7 +185,8 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
     const {recipient,scope:base,...brief}=goal;
     const handoff=recipient&&input.deliver&&handoffs.prepareHandoff(currentRow,recipient,goal.intent,input.text,safeText);
     if(!brief.reason&&(handoff?.reason||goal.intent==='change'&&handoffs.reference.test(input.text.trim())&&!handoff))
-      brief.reason=handoff?.reason||'No eligible discussion is available for this build. Describe the app requirements in this chat.';
+      brief.reason=handoff?.reason||(handoffs.enabled?'No eligible discussion is available for this build. Describe the app requirements in this chat.':
+        'Project handoff is disabled. Describe the requirements in the current prompt.');
     if(goal.continuing)row={...currentRow,run:undefined,draft:undefined,executionGrant:undefined,leadCheckpoint:undefined,
       selection:{readPaths:[],writePaths:[],newPaths:[],checks:[],allowDelete:false}};
     let scope=base;
@@ -278,10 +280,12 @@ function coordinator({core,profiles,approveGoal,operation,confirm,askInChat},rec
           if(row.executionGrant&&hash(row.selection)!==hash(selection))
             return {...brief,reason:'The proposed tasks differ from your approved scope. Review Context or start a new task.'};
           const prior=isAuto(row.leadCheckpoint)?row.leadCheckpoint:undefined;
+          if(!expandedWorkers&&prior?.version===2)
+            return {...brief,reason:'Expanded workers are disabled. Restart with expanded workers enabled to resume saved work.'};
           const all=structuredClone(profiles()),primary=all[goal.profile];
           const pinned=!!input.pin||!!providerConstraint(input.text)||!!row.executionGrant&&!prior||
             /\b(?:single|one|selected) (?:agent|account|provider|worker)(?: only)?\b/i.test(input.text);
-          const v2=!prior||prior.version===2;
+          const v2=expandedWorkers&&(!prior||prior.version===2);
           if((!v2||!input.deliver)&&parts.length>require('./agent-steps.cjs').workerIds.length)
             return {...brief,reason:'This legacy run supports up to six modules. Start a new project chat to split a larger goal.'};
           const slots=slotsOf(prepareLead(input.text.trim(),parts,grant,primary,primary,prior,[],v2?{version:2}:undefined).checkpoint);

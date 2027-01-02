@@ -6,8 +6,9 @@ import {join,resolve} from 'node:path';
 import {meter,pilotEnv} from './subscription-pilot.mjs';
 
 const [exe,direction,...flags]=process.argv.slice(2);
-const live=flags.includes('--live'),metered=live||flags.includes('--meter');
+const live=flags.includes('--live'),metered=live||flags.includes('--meter'),rollback=flags.includes('--rollback');
 assert.ok(exe,'Pass the installed Rivytt executable');
+assert.ok(!rollback||!live,'Rollback uses offline providers.');
 if(live)assert.ok(exe!=='--dev'&&process.env.RIVYTT_HANDOFF_CALLS==='11','Use a frozen installed candidate and a fresh 11-request limit.');
 const orders=[['Antigravity','Codex'],['Codex','Antigravity'],['Codex','Codex']];
 assert.ok(direction===undefined||orders[Number(direction)],'Unknown direction');
@@ -33,10 +34,11 @@ for(const providers of direction?[orders[Number(direction)]]:orders){
   const observed=metered?meter(root,profiles,providers[0]===providers[1]?3:4):null;
   writeFileSync(accounts,JSON.stringify(profiles));
   const {id}=JSON.parse(readFileSync(setup));
-  writeFileSync(setup,JSON.stringify({id,phase2:true,kind:'handoff',providers,live}));
+  writeFileSync(setup,JSON.stringify({id,phase2:true,kind:'handoff',providers,live,rollback}));
   console.log('Handoff fixture '+root);
   const dev=exe==='--dev';
   const env={...pilotEnv(),RIVYTT_DESKTOP_SMOKE:result,RIVYTT_WORKSPACE_SMOKE:'1',RIVYTT_DESKTOP_SETUP_FIXTURE:setup};
+  if(rollback)env.RIVYTT_HANDOFF='0';
   try{
     const launch=()=>execFileSync(dev?resolve('node_modules/electron/dist/electron.exe'):exe,dev?['desktop/main.cjs']:[],
       {timeout:720000,windowsHide:true,env});
@@ -45,7 +47,8 @@ for(const providers of direction?[orders[Number(direction)]]:orders){
     if(!report.passed)throw Error(JSON.stringify({...report,observed:observed?.()}));
     assert.equal(report.packaged,!dev);
     const receipts=observed?.();
-    if(receipts)assert.deepEqual(receipts.map(call=>call.provider),[providers[0],providers[0],providers[1],...(providers[0]!==providers[1]?[providers[0]]:[])].map(provider=>provider.toLowerCase()));
+    const expected=rollback?[providers[0],providers[0]]:[providers[0],providers[0],providers[1],...(providers[0]!==providers[1]?[providers[0]]:[])];
+    if(receipts)assert.deepEqual(receipts.map(call=>call.provider),expected.map(provider=>provider.toLowerCase()));
     if(live||flags.includes('--reopen')){
       const restart=join(root,'restart.json');
       writeFileSync(setup,JSON.stringify({id,phase2:true,kind:'handoff',providers,live,reopen:true}));
