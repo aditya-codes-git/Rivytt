@@ -57,6 +57,13 @@ Run `node --test test/queued-turns.test.mjs test/p02-commands.test.mjs test/tran
 
 **Acceptance.** Prove a graph larger than six on offline peers before raising production concurrency. Reject cycles, stale input versions, illegal writes and overlapping edits without silent overwrites. Inject worker crash, capacity denial, cancellation and integration failure. Recover confirmed checkpoints and rerun only the invalidated dependency closure. Assert request caps, fair dispatch, bounded memory and no leaked worker context. Exercise a review correction and verify no reviewer can substitute for a failed independent check. Prove migration and rollback for older journals, including current two-provider runs.
 
+**Implementation and verification.** New supervised runs support up to 12 tasks with two simultaneous worker leases across the machine and one per account. Core records versioned task attempts and keeps prior journals readable. A capacity failure holds dependent work while eligible independent tasks continue. Resume rechecks retained work and dispatches only missing or invalidated tasks.
+
+- Run `node --test test/worker-graph.test.mjs` for the seven-task graph, three worker identities, scoped context, request caps, cancellation, crash, capacity denial, stale input, and review correction.
+- On a Docker-ready host, set `RIVYTT_CHECK_DOCKER=1` and run `node --test --test-concurrency=1 test/team-core.test.mjs test/t3.test.mjs` for the real isolated checks and integration failure cases.
+- Run `node test/installed-worker-graph.mjs <installed-executable>` for the two-launch Windows demo. It uses offline subscription peers, retains five verified tasks through restart, routes the two unfinished tasks to an eligible account, and asserts the corrected revision and receipts in Details.
+- Rollback was checked with the previous installed build’s archive and journal readers. The old reader preserves version 2 checkpoints and can read legacy receipts. Resume version 2 work using a build that understands the new graph.
+
 ## Phase 4 · Qualify the installed workflow
 
 **Visible demo.** On a clean Windows profile with subscription logins, complete the two-direction recipe app walkthrough, switch behind active work, reopen the same chat, and verify persisted app data. Run a separate mixed-provider repair fixture where at least one dependency and the combined check matter.

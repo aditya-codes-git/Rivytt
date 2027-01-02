@@ -143,13 +143,16 @@ test('Core fences unreleased prerequisites and stale results and preserves legac
  const [a,b]=parts.map(graph.taskId);
  const step=(taskId,input)=>{const value={taskId,kind:'worker',account:accountHash,input:hash(input)};return {...value,attemptId:graph.attemptId(value)};};
  const first=step(a,'first'),second=step(b,'second');
- h.apply({op:'goal-reserve',id,project:'fixture',scope:'scope',digest:id,decision:'once',summary:{budget:3,
+ h.apply({op:'goal-reserve',id,project:'fixture',scope:'scope',digest:id,decision:'once',summary:{budget:2,
    teamGrant:{version:2,nodes:{[a]:{account:accountHash,after:[]},[b]:{account:accountHash,after:[a]}},reviewer:accountHash,rounds:1}}});
  assert.throws(()=>h.step(id,second),/prerequisites/);
  h.step(id,first);
+ assert.throws(()=>h.step(id,first),/Account or worker slot already leased/);
  assert.throws(()=>h.step(id,{...first,input:hash('different'),outcome:{status:'verified'}}),/Invalid worker attempt/);
  h.step(id,{...first,outcome:{status:'verified'}});
  h.step(id,second);
+ const review={taskId:'combined-review',kind:'review',input:hash('combined'),account:accountHash};
+ assert.throws(()=>h.step(id,{...review,attemptId:graph.attemptId(review)}),/budget exhausted/);
  h.restart();
  assert.throws(()=>h.step(id,{...second,outcome:{status:'verified'}}),/Invalid worker lease/);
  assert.equal(h.step(id).find(row=>row.attemptId===second.attemptId).outcome.status,'unconfirmed');
