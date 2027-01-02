@@ -26,13 +26,17 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,conversations})=>{
  try{
    report.stage='opening';
    assert.equal(conversations.rows.length,1);
-   if(verify)assert.equal(row().delivery?.state,'complete');
+   if(verify)assert.ok(['running','complete'].includes(row().delivery?.state)&&row().draft?.team);
    else assert.ok(!row().messages.length&&!row().run&&!row().delivery);
    if(live)assert.ok(app.isPackaged&&process.env.RIVYTT_TEAM_CALLS==='5');
    dialog.showMessageBox=async()=>{report.dialogs++;return {response:1};};
    await wait('document.querySelector(".project-group nav button:enabled")');
    await ev('document.querySelector(".project-group nav button:enabled").click();true');
    const start=Date.now();
+   if(verify){
+     report.stage='reopening saved delivery';
+     await wait(ready,190000);
+   }
    if(!verify){
      report.stage='selecting account';
      await wait('document.querySelector(".task-breadcrumb h1")?.innerText==="Fix checkout totals" && document.querySelector("#composer:read-write") && document.querySelector("#account .sr-only")');

@@ -45,7 +45,7 @@ if(verify){
  assert.equal(read(config).route,route);
  assert.equal(read(join(root,'result.json')).decisions,1);
  assert.equal(row.project,project);
- assert.equal(row.delivery?.state,'complete');
+ assert.ok(['running','complete'].includes(row.delivery?.state)&&row.draft?.team,'No recoverable verified draft.');
 }else{
  row.title='Fix checkout totals';
  conversations.save();
@@ -91,6 +91,10 @@ try{
    }
    // A separate unseen set of inputs. Never execute generated JavaScript on the host.
    const saved=read(store).conversations[0];
+   if(env.RIVYTT_EXPANDED_WORKERS==='0'){
+     assert.ok(saved.leadCheckpoint&&saved.leadCheckpoint.version!==2);
+     assert.ok(report.team.modules.every(module=>!module.taskId));
+   }
    const files=saved.draft.plan.tasks.flatMap(t=>t.edits.map(({path,after})=>({path,text:after})));
    const probe={path:'extra.test.cjs',text:"require('node:test')('new inputs',()=>{const a=require('node:assert/strict'),total=require('./service.cjs'),label=require('./ui.cjs');for(const [p,n] of [[1,1],[4,0],[7,9],[123,45]]){a.equal(total(p,n),p*n);a.equal(label(total(p,n)),p*n===1?'1 cent':(p*n)+' cents')}});"};
    const signal=AbortSignal.timeout(60000);

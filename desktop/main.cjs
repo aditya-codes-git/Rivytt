@@ -1,12 +1,12 @@
 const { app, BrowserWindow, Tray, nativeImage, Menu, clipboard, dialog, session, ipcMain, shell, safeStorage } = require('electron');
 const { spawn, spawnSync } = require('node:child_process');
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const RunStore = require('./store.cjs');
 const Conversations = require('./conversations.cjs');
 const createWorkspace = require('./workspace.cjs');
 const { presentProfile, assertLoginIdentity } = require('./account-state.cjs');
-const { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, readdirSync } = require('node:fs');
-const { join, dirname } = require('node:path');
+const { existsSync, lstatSync, realpathSync, readFileSync, writeFileSync, mkdirSync, renameSync, readdirSync } = require('node:fs');
+const { basename, join, dirname } = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const previewService=require('./preview.cjs');
@@ -548,8 +548,33 @@ async function start() {
       if(row.draft?.browserProof)row.run.browserProof=row.draft.browserProof;
       if(!row.delivery)conversations.message(row, 'system', 'Recovered the approved private run after an interrupted submission. Choose Start work to continue.', 'run');
     } catch {
-      row.draft = undefined; row.revision++;
-      conversations.message(row, 'system', 'Private run creation was interrupted before a valid submission. Prepare a fresh plan; your checkout is preserved.', 'notice');
+      // A failed local submission does not invalidate the previously approved draft.
+      const draft=row.draft;
+      let resume=false;
+      try{
+        const projects=join(app.getPath('userData'),'projects');
+        if(row.delivery?.state==='running'&&draft?.directory&&dirname(draft.directory)===projects&&
+          /^[a-f\d-]{36}$/.test(basename(draft.directory))&&realpathSync(draft.directory)===draft.directory&&
+          path===join(draft.directory,'run')&&draft.file===join(draft.directory,'draft.json')&&
+          createHash('sha256').update(readFileSync(draft.file)).digest('hex')===draft.hash&&
+          row.pendingSubmission.base===draft.base&&
+          createHash('sha256').update(JSON.stringify(draft.plan)).digest('hex')===row.pendingSubmission.planHash){
+          if(existsSync(path)){
+            const identity=join(path,'run.json');
+            if(realpathSync(path)!==path||existsSync(identity)&&(!lstatSync(identity).isFile()||lstatSync(identity).size>0))
+              throw Error('Run identity needs inspection.');
+            renameSync(path,join(draft.directory,'incomplete-run-'+randomUUID()));
+          }
+          resume=true;
+        }
+      }catch{/* Preserve the approved draft and leave unclear run evidence for inspection. */}
+      if(!resume){
+        if(row.delivery?.state==='running'){
+          row.delivery.state='attention';
+          row.delivery.stage='Private run creation was interrupted. The approved draft is available in Changes.';
+        }
+        conversations.message(row, 'system', 'Private run creation was interrupted. Rivytt preserved the draft and checkout.', 'notice');
+      }
     }
     delete row.pendingSubmission; conversations.save();
   }
@@ -652,7 +677,10 @@ async function start() {
   if(smokeFile&&workspaceSmoke&&setupSmoke?.t13){await require('./t13-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.inventory){await require('./inventory-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,conversations});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.graphV2){await require('./worker-graph-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,conversations});return;}
-  if(smokeFile&&workspaceSmoke&&setupSmoke?.teamDemo){await require('./team-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,conversations});return;}
+  if(smokeFile&&workspaceSmoke&&setupSmoke?.teamDemo){
+    if(setupSmoke.verify)void workspace.resumeDeliveries();
+    await require('./team-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,conversations});return;
+  }
   if(smokeFile&&workspaceSmoke&&setupSmoke?.t11){await require('./t11-smoke.cjs')({window,dialog,ipcMain,app,smokeFile,setupSmoke,conversations});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.t10){await require('./t10-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,conversations});return;}
   if(smokeFile&&workspaceSmoke&&setupSmoke?.t9){await require('./t9-smoke.cjs')({window,dialog,app,smokeFile,setupSmoke,core});return;}
