@@ -16,5 +16,10 @@ export function meter(root,profiles,limit){
     writeFileSync(config,JSON.stringify({directory,limit,provider:profile.provider,launcher:profile.launcher}));
     profile.launcher={executable:process.execPath,args:[resolve('test/subscription-meter.mjs'),config]};
   }
-  return ()=>readdirSync(directory).sort().map(file=>JSON.parse(readFileSync(join(directory,file),'utf8')));
+  return ()=>receipts(root);
+}
+
+export function receipts(root){
+  const directory=join(root,'meter');
+  return readdirSync(directory).sort().map(file=>JSON.parse(readFileSync(join(directory,file),'utf8')));
 }

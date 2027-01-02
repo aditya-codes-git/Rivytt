@@ -5,10 +5,10 @@ const {writeFileSync}=require('node:fs');
 const {setTimeout:delay}=require('node:timers/promises');
 
 module.exports=async({window,dialog,app,smokeFile,setupSmoke,conversations})=>{
- const {id,route,live,goal}=setupSmoke,wc=window.webContents;
+ const {id,route,live,goal,verify}=setupSmoke,wc=window.webContents;
  const row=()=>conversations.get(id);
  const ev=script=>wc.executeJavaScript(script,true);
- const report={route,packaged:app.isPackaged,live,passed:false,dialogs:0,decisions:0};
+ const report={route,packaged:app.isPackaged,live,passed:false,dialogs:0,decisions:verify?1:0};
  const save=()=>writeFileSync(smokeFile,JSON.stringify(report,null,2));
  const capture=async suffix=>writeFileSync(smokeFile+'.'+suffix+'.png',(await wc.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
  const old=dialog.showMessageBox;
@@ -22,55 +22,58 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,conversations})=>{
  };
  const access='document.querySelector(".team-disclosure")';
  const shown='document.querySelector("#main-panel-Checks .team-result")';
- const ready='document.querySelector(".chat-delivery")?.innerText.includes("Ready in a private workspace")';
+ const ready='document.querySelector(".chat-delivery")?.dataset.deliveryState==="complete"';
  try{
    report.stage='opening';
    assert.equal(conversations.rows.length,1);
-   assert.ok(!row().messages.length&&!row().run&&!row().delivery);
+   if(verify)assert.equal(row().delivery?.state,'complete');
+   else assert.ok(!row().messages.length&&!row().run&&!row().delivery);
    if(live)assert.ok(app.isPackaged&&process.env.RIVYTT_TEAM_CALLS==='5');
    dialog.showMessageBox=async()=>{report.dialogs++;return {response:1};};
    await wait('document.querySelector(".project-group nav button:enabled")');
    await ev('document.querySelector(".project-group nav button:enabled").click();true');
-   report.stage='selecting account';
-   await wait('document.querySelector(".task-breadcrumb h1")?.innerText==="Fix checkout totals" && document.querySelector("#composer:read-write") && document.querySelector("#account .sr-only")');
-   if(route!=='antigravity')await wait('document.querySelector("#account").textContent.includes("6.2")');
-   report.stage='writing prompt';
-   await ev('(()=>{const box=document.querySelector("#composer");box.focus();Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(box,'+JSON.stringify(goal)+');box.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
-   await wait('document.querySelector(".send-button:enabled")');
-   report.stage='submitting';
    const start=Date.now();
-   await ev('document.querySelector(".send-button:enabled").click();true');
-   await wait(access+' || document.querySelector(".notice.error")',90000);
-   assert.ok(await ev('!!'+access));
-   await ev(access+'.querySelector("summary").click();true');
-   const detail=await ev(access+'.innerText');
-   assert.ok(detail.includes('service.cjs')&&detail.includes('ui.cjs')&&detail.includes('Review combined edits'));
-   assert.equal(detail.includes(' (Codex)'),route!=='antigravity');
-   assert.equal(detail.includes(' (Antigravity)'),route!=='codex');
-   assert.match(detail,/Up to [3-5] calls total/);
-   await ev(access+'.querySelector("summary").click();true');
-   await delay(250);
-   assert.equal(await ev('document.querySelectorAll(".message.user").length'),1);
-   assert.equal(await ev('document.querySelector("#composer").value'),'');
-   assert.equal(await ev('!!document.querySelector(".composer-project-row,.empty-thread")'),false);
-   await capture('scope');
-   if(setupSmoke.cancel){
-     assert.ok(!live);
-     report.stage='canceling scope';
-     await ev('document.querySelector(".execution-card .actions button:last-child").click();true');
-     await wait('!'+access+' && document.querySelector("#composer:read-write") && document.querySelector(".send-button:enabled")');
-     assert.equal(await ev('document.querySelector("#composer").value'),goal);
-     assert.equal(await ev('document.querySelectorAll(".message.user").length'),0);
-     assert.equal(row().messages.length,0);
-     assert.ok(!row().run&&!row().delivery&&!row().turn);
-     assert.equal(report.dialogs,0);
-     Object.assign(report,{passed:true,stage:'canceled',restored:true});
-     return;
+   if(!verify){
+     report.stage='selecting account';
+     await wait('document.querySelector(".task-breadcrumb h1")?.innerText==="Fix checkout totals" && document.querySelector("#composer:read-write") && document.querySelector("#account .sr-only")');
+     if(route!=='antigravity')await wait('document.querySelector("#account").textContent.includes("6.2")');
+     report.stage='writing prompt';
+     await ev('(()=>{const box=document.querySelector("#composer");box.focus();Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(box,'+JSON.stringify(goal)+');box.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+     await wait('document.querySelector(".send-button:enabled")');
+     report.stage='submitting';
+     await ev('document.querySelector(".send-button:enabled").click();true');
+     await wait(access+' || document.querySelector(".notice.error")',90000);
+     assert.ok(await ev('!!'+access));
+     await ev(access+'.querySelector("summary").click();true');
+     const detail=await ev(access+'.innerText');
+     assert.ok(detail.includes('service.cjs')&&detail.includes('ui.cjs')&&detail.includes('Review combined edits'));
+     assert.equal(detail.includes(' (Codex)'),route!=='antigravity');
+     assert.equal(detail.includes(' (Antigravity)'),route!=='codex');
+     assert.match(detail,/Up to [3-5] calls total/);
+     await ev(access+'.querySelector("summary").click();true');
+     await delay(250);
+     assert.equal(await ev('document.querySelectorAll(".message.user").length'),1);
+     assert.equal(await ev('document.querySelector("#composer").value'),'');
+     assert.equal(await ev('!!document.querySelector(".composer-project-row,.empty-thread")'),false);
+     await capture('scope');
+     if(setupSmoke.cancel){
+       assert.ok(!live);
+       report.stage='canceling scope';
+       await ev('document.querySelector(".execution-card .actions button:last-child").click();true');
+       await wait('!'+access+' && document.querySelector("#composer:read-write") && document.querySelector(".send-button:enabled")');
+       assert.equal(await ev('document.querySelector("#composer").value'),goal);
+       assert.equal(await ev('document.querySelectorAll(".message.user").length'),0);
+       assert.equal(row().messages.length,0);
+       assert.ok(!row().run&&!row().delivery&&!row().turn);
+       assert.equal(report.dialogs,0);
+       Object.assign(report,{passed:true,stage:'canceled',restored:true});
+       return;
+     }
+     report.decisions++;report.stage='verifying';save();
+     await ev('document.querySelector(".execution-card .actions .primary").click();true');
+     await wait('!'+access);
+     await wait(ready+' || '+access+' || document.querySelector(".notice.error")',live?820000:190000);
    }
-   report.decisions++;report.stage='verifying';save();
-   await ev('document.querySelector(".execution-card .actions .primary").click();true');
-   await wait('!'+access);
-   await wait(ready+' || '+access+' || document.querySelector(".notice.error")',live?820000:190000);
    report.stage='checking chat';
    assert.ok(await ev(ready));
    assert.equal(await ev('document.querySelector("#composer").value'),'');
@@ -129,7 +132,7 @@ module.exports=async({window,dialog,app,smokeFile,setupSmoke,conversations})=>{
    await wait('document.querySelector("#main-panel-Checks")?.innerText.trim()');
    await ev('document.querySelector("#main-tab-Chat").click();true');
    await wait(ready);
-   Object.assign(report,{passed:true,stage:'complete',elapsedMs:Date.now()-start,team,
+   Object.assign(report,{passed:true,stage:'complete',...(verify?{reopened:true}:{elapsedMs:Date.now()-start}),team,
      steps:steps.map(({kind,outcome})=>({kind,status:outcome.status,ms:outcome.adapterMs,overlap:outcome.overlapMs,
        provider:outcome.provider,model:outcome.model,effort:outcome.effort}))});
  }catch(error){
