@@ -56,6 +56,14 @@ export function findCodex(): Command {
   throw new InvalidInput('Install Codex CLI and run codex login with ChatGPT');
 }
 
+export function resolveCodexLauncher(launcher?:Command):Command {
+  if(!launcher)return findCodex();
+  const obsoleteStorePath=process.platform==='win32'&&
+    /\\WindowsApps\\OpenAI\.Codex_[^\\]+__2p2nqsd0c76g0\\app\\resources\\codex\.exe$/i.test(launcher.executable)&&
+    !existsSync(launcher.executable);
+  return obsoleteStorePath?findCodex():launcher;
+}
+
 export async function propose(context: unknown, model?: string, options: PlannerOptions = {}) {
   return generate(context, model, options, false);
 }
@@ -67,7 +75,7 @@ export async function reply(context: unknown, profile: CodexProfile, options: { 
 async function generate(context: unknown, model: string | undefined, options: PlannerOptions, conversation: boolean) {
   if (model !== undefined && !/^[a-zA-Z0-9._-]{1,100}$/.test(model)) throw new InvalidInput('Invalid planner model identifier');
   if(options.effort!==undefined&&(!model||!/^(none|minimal|low|medium|high|xhigh)$/.test(options.effort)))throw new InvalidInput('Invalid planner effort');
-  const launcher = options.launcher ?? findCodex();
+  const launcher = resolveCodexLauncher(options.launcher);
   const run = options.run ?? runProcess;
   const cwd = mkdtempSync(join(tmpdir(), 'rivytt-codex-planner-'));
   const env = chatgptEnvironment();

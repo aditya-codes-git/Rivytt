@@ -32,7 +32,7 @@ import { channel } from 'node:diagnostics_channel';
 import { CodexSessionHost } from '../src/planner/session-host.ts';
 import {workspaceMap} from './workspace-map.mjs';
 
-const timingStages=new Set(['auth-start','auth-ready','provider-start','provider-first-frame','provider-first-text','provider-complete','response-validated']);
+const timingStages=new Set(['auth-start','auth-ready','provider-start','provider-first-frame','provider-answer-step','provider-first-text','provider-complete','response-validated']);
 import {webSeeds,webBundle} from './node-web.mjs';
 import {templates,templateScope,generateTemplate,buildTemplate} from './templates.mjs';
 let interaction;
@@ -124,7 +124,7 @@ process.on('message', async message => {
     else if(message.action==='context-execution-approve')result=executionContextGrant(message.repository,message.selection,message.recipient);
     else if(message.action==='chat-capabilities'){
       if(!message.profile)throw new Error('Select a connected account');
-      if(message.profile.provider==='antigravity')result={version:1,transport:'restricted-cli',continuity:'reconstructed',versionLabel:'Antigravity',models:(await googleModels({launcher:message.profile.launcher,model:message.model,effort:message.effort,signal:cancellation.signal})).map(({variants,...model})=>model),reason:'Available models and efforts from the signed-in Antigravity CLI.'};
+      if(message.profile.provider==='antigravity')result={version:1,transport:'restricted-cli',continuity:'reconstructed',versionLabel:'Antigravity',models:await googleModels({launcher:message.profile.launcher,signal:cancellation.signal}),reason:'Available models and efforts from the signed-in Antigravity CLI.'};
       else {
         native??=new CodexSessionHost(message.profile,message.profile.launcher||findCodex());
         result=await native.capabilities();
@@ -144,18 +144,25 @@ process.on('message', async message => {
         ...(projectHandoff&&{projectHandoff}) };
       if(!safeText(JSON.stringify(context)))throw new Error('Discussion context contains credential-like data. Review the selection.');
       if(timingEnabled)emit({timing:'context-ready'});
+      let timer,last='',lastSent='',snapshotAt=0;
+      const flush=()=>{if(last&&last!==lastSent&&!cancellation.signal.aborted){lastSent=last;emit({snapshot:last,snapshotAt});}};
+      const update=text=>{
+        if(!text||text.length>12000||!safeText(text))return;
+        last=text;snapshotAt=Date.now();
+        if(!lastSent){flush();return;}
+        if(!timer)timer=setTimeout(()=>{timer=undefined;flush();},16);
+      };
+      try{
       if(message.profile.provider==='antigravity'){
-        const output=await generateGoogle(context,null,message.profile.account,{launcher:message.profile.launcher,model:message.model,effort:message.effort,signal:cancellation.signal});
+        const output=await generateGoogle(context,null,message.profile.account,{launcher:message.profile.launcher,model:message.model,effort:message.effort,
+          qualifiedModel:message.qualifiedGoogleModel,signal:cancellation.signal,update});
         result=output.value;
         if(!result||typeof result.answer!=='string'||Buffer.byteLength(result.answer)>googleDiscussionBytes||Object.keys(result).join(',')!=='answer'||!safeText(result.answer))throw new Error('Invalid Antigravity conversation response');
       }else if(message.persistent&&message.native!==false){
         native??=new CodexSessionHost(message.profile,message.profile.launcher||findCodex());
         const capabilities=await native.capabilities();
         if(capabilities.transport==='codex-app-server'){
-          let timer,last='',lastSent='';
-          const flush=()=>{if(last!==lastSent&&!cancellation.signal.aborted){lastSent=last;emit({snapshot:last});}};
-          try{result=await native.reply(context,{signal:cancellation.signal,model:message.model,effort:message.effort,session:session=>emit({session}),update:text=>{last=text;if(!lastSent){flush();return;}if(!timer)timer=setTimeout(()=>{timer=undefined;flush();},50);}});flush();}
-          finally{if(timer)clearTimeout(timer);}
+          result=await native.reply(context,{signal:cancellation.signal,model:message.model,effort:message.effort,session:session=>emit({session}),update});
         }else{
           if(message.model||message.effort)throw new Error('Custom model settings are unavailable on this CLI version');
           result=await reply(context,message.profile,{launcher:message.profile.launcher,model:message.model,effort:message.effort,signal:cancellation.signal});
@@ -165,6 +172,7 @@ process.on('message', async message => {
         if(message.model||message.effort)throw new Error('Custom model settings require a qualified native connection');
         result = await reply(context, message.profile,{launcher:message.profile.launcher,model:message.model,effort:message.effort,signal:cancellation.signal});
       }
+      }finally{if(timer)clearTimeout(timer);}
     } else if(message.action==='antigravity-account'){
       result=await readGoogleAccount();
     } else if(message.action==='antigravity-login-config'){

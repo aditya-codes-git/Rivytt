@@ -14,6 +14,13 @@ const passiveOperations=new Set(['regression-scope','repository-report','reposit
 const catalogs=new Map();
 const catalogLifetime=5*60*1000;
 function operation(message,options={}) {
+  if(message.action==='chat'&&message.profile?.provider==='antigravity'){
+    const key=createHash('sha256').update(JSON.stringify(message.profile)).digest('hex');
+    const cached=catalogs.get(key);
+    const model=cached?.expires>Date.now()?cached.googleModels?.find(item=>item.id===message.model):undefined;
+    const effort=message.effort||model?.efforts[0]||'';
+    return dispatch({...message,qualifiedGoogleModel:model?.variants[effort]},options);
+  }
   if(message.action!=='chat-capabilities')return dispatch(message,options);
   const key=createHash('sha256').update(JSON.stringify(message.profile)).digest('hex');
   const cached=catalogs.get(key);
@@ -22,6 +29,10 @@ function operation(message,options={}) {
   entry.promise=dispatch({...message,sessionId:'model-catalog'},options).then(result=>{
     if(result.models?.length)entry.expires=Date.now()+catalogLifetime;
     else if(catalogs.get(key)===entry)catalogs.delete(key);
+    if(message.profile?.provider==='antigravity'){
+      entry.googleModels=result.models;
+      return {...result,models:result.models.map(({variants,...model})=>model)};
+    }
     return result;
   },error=>{
     if(catalogs.get(key)===entry)catalogs.delete(key);
@@ -127,11 +138,11 @@ async function dispatch(message,options={}) {
         if(response.repair){if(!options.signal?.aborted)options.onProgress?.({repair:response.repair});return;}
         if(response.session){if(!options.signal?.aborted)options.onProgress?.({session:response.session});return;}
         if(typeof response.snapshot==='string'){
-          if(response.snapshot.length<=12000&&!options.signal?.aborted)options.onProgress?.({text:response.snapshot});
+          if(response.snapshot.length<=12000&&!options.signal?.aborted)options.onProgress?.({text:response.snapshot,snapshotAt:response.snapshotAt});
           return;
         }
         if(typeof response.timing==='string'){
-          if(stages.length<16&&/^(worker-ready|context-ready|auth-start|auth-ready|provider-start|provider-first-frame|provider-first-text|provider-complete|response-validated)$/.test(response.timing))stages.push({stage:response.timing,ms:performance.now()-started});
+          if(stages.length<16&&/^(worker-ready|context-ready|auth-start|auth-ready|provider-start|provider-first-frame|provider-answer-step|provider-first-text|provider-complete|response-validated)$/.test(response.timing))stages.push({stage:response.timing,ms:performance.now()-started});
           options.onProgress?.({stage:response.timing});
           return;
         }

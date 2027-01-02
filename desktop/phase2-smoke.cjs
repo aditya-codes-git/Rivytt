@@ -215,6 +215,77 @@ module.exports=async({window,app,dialog,smokeFile,setupSmoke:s,conversations})=>
     report.passed=true;
     writeFileSync(smokeFile,JSON.stringify(report));app.exit();return;
    }
+   if(s.kind==='streaming'){
+    const timings=()=>ev('JSON.parse(localStorage.getItem("rivytt-ui-timing")||"[]")');
+    report.samples=[];
+    for(const provider of [s.provider]){
+      await click('#account:enabled');
+      await click('button[aria-label="Select '+provider+'"]:enabled');
+      await click('#account[aria-expanded="true"]');
+      await wait('!document.querySelector("#account-picker-panel")');
+      if(provider==='Antigravity'&&!s.live)await wait('document.querySelector("#account")?.innerText.includes("Gemini Hydrogen")');
+      for(let i=0;i<(s.samples||1);i++){
+        const previous=row().turn?.id;
+        await compose(s.prompt||'Discuss fictional café menu ideas.');
+        await click('.send-button:enabled');
+        let sawPartial=false,request;
+        const end=Date.now()+160000;
+        while(Date.now()<end){
+          request=row().turn;
+          if(request?.id!==previous&&request?.status==='error')throw Error(request.stage);
+          if(request?.id!==previous&&request?.status==='complete')break;
+          if(await ev('Boolean(document.querySelector(".working-note")?.textContent.includes("Receiving response")&&document.querySelector(".message.assistant"))'))sawPartial=true;
+          await delay(15);
+        }
+        assert.equal(request?.status,'complete');
+        assert.notEqual(request?.id,previous);
+        const reply=row().messages.at(-1);
+        assert.match(reply.text,s.live?/STREAM_END/:provider==='Antigravity'?/STREAM_END/:/First answer|Second related answer/);
+        await wait('document.querySelector(".conversation-panel").getAttribute("aria-busy")==="false"');
+        await wait('JSON.parse(localStorage.getItem("rivytt-ui-timing")||"[]").some(r=>r.requestId==='+JSON.stringify(request.id)+'&&r.stage==="response-frame")');
+        const measured=(await timings()).filter(item=>item.requestId===request.id);
+        const stages=Object.fromEntries(measured.map(item=>[item.stage,Math.round(item.ms)]));
+        if(!s.live){
+          assert.ok(sawPartial&&reply.delivery.partial&&stages['partial-painted']<stages['response-frame'],JSON.stringify(stages));
+          assert.ok(Number.isFinite(stages['first-delta-to-paint'])&&Number.isFinite(stages['acknowledgement-painted']),JSON.stringify(stages));
+        }
+        const backend=JSON.parse(require('node:fs').readFileSync(require('node:path').join(require('node:path').dirname(smokeFile),'smoke-user-data','operation-timing.json'),'utf8')).find(item=>item.traceId===request.id);
+        const dispatch=backend?.stages.find(item=>item.stage==='provider-start');
+        report.samples.push({provider,sawPartial,connection:reply.delivery.connection,stages,
+          requestId:request.id,dispatchMs:dispatch&&measured[0]?.submittedAt?Math.round(backend.at-backend.totalMs+dispatch.ms-measured[0].submittedAt):undefined});
+      }
+    }
+    if(!s.live){
+      const p95=name=>{
+        const spans=report.samples.map(sample=>sample.stages[name]).sort((a,b)=>a-b);
+        return spans[Math.ceil(spans.length*0.95)-1];
+      };
+      report.p95={acknowledgement:p95('acknowledgement-painted'),firstDeltaToPaint:p95('first-delta-to-paint')};
+      assert.ok(report.p95.acknowledgement<100&&report.p95.firstDeltaToPaint<100,JSON.stringify(report.p95));
+      await compose('Discuss another fictional menu.');
+      await click('.send-button:enabled');
+      await wait('document.querySelector(".working-note")?.textContent.includes("Receiving response")');
+      if((s.samples||1)>4){
+        await ev('(()=>{const node=document.querySelector(".message-scroll");node.scrollTop=0;node.dispatchEvent(new Event("scroll"));})()');
+        await compose('Unsent follow-up');
+        await delay(100);
+        assert.equal(await ev('document.querySelector(".message-scroll").scrollTop'),0);
+        assert.equal(await ev('document.querySelector("#composer").value'),'Unsent follow-up');
+      }
+      await click('button[aria-label="Stop response"]:enabled');
+      await wait('document.querySelector(".reply-state")?.textContent.includes("Interrupted")');
+      assert.equal(row().turn.status,'interrupted');
+      assert.equal(row().messages.at(-1).status,'interrupted');
+      if((s.samples||1)>4)assert.equal(await ev('document.querySelector("#composer").value'),'Unsent follow-up');
+      report.stop=true;
+    }
+    if(!s.live&&s.provider==='Antigravity'){
+      const root=require('node:path').dirname(smokeFile);
+      assert.equal(Number(require('node:fs').readFileSync(require('node:path').join(root,'requests.txt.models'),'utf8')),1);
+      assert.equal(Number(require('node:fs').readFileSync(require('node:path').join(root,'requests.txt'),'utf8')),(s.samples||1)+1);
+    }
+    report.passed=true;writeFileSync(smokeFile,JSON.stringify(report));app.exit();return;
+   }
    if(s.kind==='queue-handoff'){
     const {readFileSync,readdirSync,existsSync}=require('node:fs'),{join,dirname}=require('node:path');
     const log=join(dirname(smokeFile),'calls.jsonl');

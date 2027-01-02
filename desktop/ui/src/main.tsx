@@ -180,9 +180,19 @@ function App() {
     if(selected.current===draft.id)setText(old=>old===draft.body?'':old);
   }
   React.useLayoutEffect(()=>{if(conversation)acknowledgePrompt(conversation);},[conversation]);
-  const activeTiming=useRef<{requestId:string;record:(stage:string)=>void;partial:boolean;received?:boolean}|null>(null);
-  useEffect(()=>{const trace=activeTiming.current;
-    if(trace&&conversation?.turn?.id===trace.requestId&&conversation.busy&&conversation.turn.output==='live'&&!trace.partial){trace.partial=true;requestAnimationFrame(()=>{trace.record('partial-response-frame');requestAnimationFrame(()=>trace.record('partial-painted'));});}
+  const activeTiming=useRef<{requestId:string;record:(stage:string,ms?:number)=>void;partial:boolean;received?:boolean}|null>(null);
+  React.useLayoutEffect(()=>{const trace=activeTiming.current;
+    if(trace&&conversation?.turn?.id===trace.requestId&&conversation.busy&&conversation.turn.output==='live'&&!trace.partial){
+      trace.partial=true;
+      const snapshotAt=conversation.turn.snapshotAt;
+      requestAnimationFrame(()=>{
+        trace.record('partial-response-frame');
+        requestAnimationFrame(()=>{
+          trace.record('partial-painted');
+          if(snapshotAt!==undefined)trace.record('first-delta-to-paint',Math.max(0,Date.now()-snapshotAt));
+        });
+      });
+    }
   },[conversation?.viewSequence,conversation?.turn?.output,conversation?.busy]);
   const [capabilities,setCapabilities]=useState<ProviderCapabilities|null>(null),[chosenModel,setModel]=useState(''),[chosenEffort,setEffort]=useState<SendCommand['effort']|''>('');
   const [connected,setConnected]=useState(localStorage.getItem('rivytt-connected')!=='off');
@@ -449,23 +459,20 @@ function App() {
     setConversation(result.conversation);setRepo(result.repository);setSelection(emptySelection);setRun(null);setPacket(null);setText(draft);setNavigationOpen(false);setTab('Summary');setCenterView('Chat');history.current={ids:[...history.current.ids.slice(0,history.current.at+1),id],at:history.current.at+1};refreshHistory(value=>value+1);await refreshList();focusView(id,version,'#composer');});}
   function beginTiming(requestId:string){
     const start=performance.now();
+    const submittedAt=Date.now();
     activeRequest.current=requestId;
-    const record=(stage:string)=>{
-      const ms=performance.now()-start;
+    const record=(stage:string,ms=performance.now()-start)=>{
       try{
         const rows=JSON.parse(localStorage.getItem('rivytt-ui-timing')||'[]');
-        localStorage.setItem('rivytt-ui-timing',JSON.stringify([...rows,{version:1,requestId,stage,ms}].slice(-100)));
+        localStorage.setItem('rivytt-ui-timing',JSON.stringify([...rows,{version:1,requestId,stage,ms,submittedAt}].slice(-100)));
       }catch{/* Diagnostics cannot block sending. */}
     };
     activeTiming.current={requestId,record,partial:false};
-    const painted=new Promise<void>(resolve=>{
-      const fallback=window.setTimeout(resolve,100);
-      requestAnimationFrame(()=>{
-        record('acknowledged-frame');
-        requestAnimationFrame(()=>{record('acknowledgement-painted');window.clearTimeout(fallback);resolve();});
-      });
+    requestAnimationFrame(()=>{
+      record('acknowledged-frame');
+      requestAnimationFrame(()=>record('acknowledgement-painted'));
     });
-    return {record,painted};
+    return {record};
   }
   async function send(correction?:{id:string;text:string},workerStop?:string){
     const body=workerStop?'Stop '+workerStop:correction?.text??composerText;
@@ -518,13 +525,12 @@ function App() {
     const savedSplit=conversation.leadResume&&!conversation.leadResume.auto&&body.trim()===conversation.leadResume.goal;
     if(!conversation.standalone&&!conversation.importedScheduler&&!savedSplit&&!correction){
       if(scopeDirty.current){setNotice('Review unsaved changes in Context before sending.');openPanel('Context');return;}
-      const id=conversation.id,requestId=crypto.randomUUID(),{record,painted}=beginTiming(requestId);
+      const id=conversation.id,requestId=crypto.randomUUID(),{record}=beginTiming(requestId);
       submitted.current={id,requestId,body};
       setPendingPrompt(submitted.current);
       sending.current=true;
       try{
         await job('Reviewing goal…',async()=>{
-          await painted;
           const result=await goalCall<Submission>({action:'goal-submit',version:1,deliver:true,policy:'auto',id,text:body,requestId,
             lead:explicitAccount,...(explicitAccount===profile&&model&&useNative?{model,effort:effort||undefined}:{})});
           record('response-received');
@@ -926,7 +932,7 @@ function App() {
               <div className="reply-error"><strong>Antigravity couldn’t complete this request</strong>
                 <p>Rivytt couldn’t verify the reply. Edit your prompt or try another account.</p>
                 <details><summary>Technical details</summary><MessageView text={message.text} formatted={false}/></details>
-              </div>:<MessageView collapsed={message.role==='user'} text={message.text} formatted={formatted&&message.role==='assistant'} citations={message.sources?JSON.stringify(message.sources):undefined} messageId={message.id} onCitation={openCitation}/>}
+              </div>:<MessageView collapsed={message.role==='user'} text={message.text} formatted={formatted&&message.role==='assistant'&&message.status!=='pending'} citations={message.sources?JSON.stringify(message.sources):undefined} messageId={message.id} onCitation={openCitation}/>}
             {message.id===latest?.id&&message.status==='error'&&!working&&<div className="reply-actions">
               {question?.role==='user'&&<Button disabled={Boolean(text)} title={text?'Save or clear your draft first':'Restore without sending'} onClick={()=>{
                 setText(question.text);

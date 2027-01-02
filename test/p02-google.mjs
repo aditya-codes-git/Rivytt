@@ -1,13 +1,27 @@
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 const state=process.argv[2];
-if(process.argv.includes('models')){console.log(process.argv.includes('--browser-followup')?'gemini-4-hydrogen-medium\tGemini Hydrogen (Medium)':'gemini-fixture-low\tFixture Gemini (Low)\ngemini-fixture-high\tFixture Gemini (High)');process.exit(0);}
+if(process.argv.includes('models')){
+ if(process.argv.includes('--stream-demo'))writeFileSync(state+'.models',String((existsSync(state+'.models')?Number(readFileSync(state+'.models','utf8')):0)+1));
+ console.log(process.argv.includes('--browser-followup')||process.argv.includes('--stream-demo')?'gemini-4-hydrogen-medium\tGemini Hydrogen (Medium)':'gemini-fixture-low\tFixture Gemini (Low)\ngemini-fixture-high\tFixture Gemini (High)');
+ process.exit(0);
+}
 if(process.argv.includes('--version')){console.log('1.6.3');process.exit(0);}
 if(process.argv.includes('login')){console.log('Signed in as '+(process.argv.includes('--other')?'other':'fixture')+'@example.invalid (Google OAuth).');process.exit(0);}
 for(const name of ['CODEX_HOME','OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY'])if(process.env[name])throw Error('Unexpected credential environment');
 let input='';for await(const chunk of process.stdin)input+=chunk;
 const count=(existsSync(state)?Number(readFileSync(state,'utf8')):0)+1;writeFileSync(state,String(count));
 console.log(JSON.stringify({event:'init',init:{permission_mode:'strict'}}));
-if(process.argv.includes('--phase1')){
+if(process.argv.includes('--stream-demo')){
+ if(process.argv[process.argv.indexOf('--model')+1]!=='gemini-4-hydrogen-medium')throw Error('Expected the qualified Hydrogen model');
+ const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ const step=(state,text_delta)=>console.log(JSON.stringify({event:'step_update',step_update:{step_type:'agent_response',step_index:1,state,text_delta}}));
+ step('ACTIVE','First reply segment. ');
+ await pause(250);
+ step('ACTIVE','Second reply segment. ');
+ await pause(650);
+ step('DONE','STREAM_END');
+ console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:'First reply segment. Second reply segment. STREAM_END'}}));
+}else if(process.argv.includes('--phase1')){
  const answer=input.includes('agent.protocol')?await (await import('./phase1-fixture.mjs')).peer(input,state+'.count'):{answer:'56 cents'};
  console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:JSON.stringify(answer)}}));
 }else if(process.argv.includes('--browser-followup')){

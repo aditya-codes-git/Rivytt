@@ -5,7 +5,7 @@ type Read=(id:string,cursor?:Cursor)=>Promise<Snapshot>;
 
 // Leading edge plus one trailing refresh. Continuous provider deltas never reset a pending timer.
 export function watchTranscript(selected:()=>string|null,read:Read,apply:(current:Conversation)=>void){
-  let timer:ReturnType<typeof setTimeout>|undefined,fetching=false,dirty=false,stopped=false;
+  let timer:ReturnType<typeof setTimeout>|undefined,scheduled=false,fetching=false,dirty=false,stopped=false;
   let previous:Snapshot|undefined;
   async function update(){
     timer=undefined;
@@ -33,7 +33,13 @@ export function watchTranscript(selected:()=>string|null,read:Read,apply:(curren
   function changed(id:string){
     if(stopped||id!==selected())return;
     if(fetching){dirty=true;return;}
-    if(!timer)timer=setTimeout(update,4);
+    if(!timer&&!scheduled){
+      scheduled=true;
+      queueMicrotask(()=>{
+        scheduled=false;
+        if(!stopped)void update();
+      });
+    }
   }
   return {changed,stop(){stopped=true;clearTimeout(timer);previous=undefined;}};
 }

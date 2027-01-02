@@ -9,7 +9,7 @@ import {chatgptEnvironment,chatgptLoginMethod,codexToolRestrictions} from '../co
 import {runProcess,terminateTree} from '../process.ts';
 import {safeText} from '../security.ts';
 import {timing} from '../timing.ts';
-import {findCodex} from './provider.ts';
+import {resolveCodexLauncher} from './provider.ts';
 
 export type Catalog={version:1;transport:string;continuity:string;versionLabel:string;models:{id:string;name:string;efforts:string[]}[];reason?:string};
 type Pending={resolve:(value:any)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>};
@@ -41,7 +41,7 @@ export class CodexSessionHost {
   private idleBytes=0;private disposing?:Promise<void>;
   private identityCheck?:Promise<void>;
   unresolved=false;
-  constructor(profile:CodexProfile,launcher:Command=findCodex()){this.profile=profile;this.launcher=launcher;}
+  constructor(profile:CodexProfile,launcher?:Command){this.profile=profile;this.launcher=resolveCodexLauncher(launcher);}
   async capabilities():Promise<Catalog>{
     if(this.closed)throw new Error('Provider connection closed. A new request must reconstruct context.');
     this.ready??=this.connect();return this.ready;
@@ -103,6 +103,7 @@ export class CodexSessionHost {
     if(message.method==='item/started'||message.method==='item/completed'){
       if(!['userMessage','agentMessage','reasoning','contextCompaction'].includes(p.item?.type)){this.fail(new Error('Unexpected provider tool activity'));return;}
       if(p.item.type==='agentMessage'){
+        if(message.method==='item/started')timing('provider-answer-step');
         if(active.item&&active.item!==p.item.id){this.fail(new Error('Multiple answer items are not supported'));return;}active.item=p.item.id;
         if(message.method==='item/completed'&&typeof p.item.text==='string')active.text=p.item.text;
       }

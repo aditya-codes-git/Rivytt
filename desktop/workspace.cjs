@@ -1081,11 +1081,12 @@ module.exports = function workspace(services) {
         if(typeof event.text==='string'&&pending&&event.text.length<=12000){
           turn.hadPartial=true;
           if(pending.delivery&&event.text.length)pending.delivery.partial=true;
-          pending.text=event.text;row.turn.output='live';row.turn.stage='Receiving provisional text';
-          if(!turn.savedAt||Date.now()-turn.savedAt>300){conversations.save();turn.savedAt=Date.now();}notify(row.id);return;
+          pending.text=event.text;row.turn.output='live';row.turn.stage='Receiving response';
+          if(Number.isSafeInteger(event.snapshotAt))row.turn.snapshotAt=event.snapshotAt;
+          notify(row.id);return;
         }
-        const stages={'worker-ready':'Starting provider operation','context-ready':'Approved context prepared','auth-start':'Checking selected account','auth-ready':'Selected account checked','provider-start':'Waiting for provider output','provider-first-frame':'Provider is responding','provider-complete':'Validating response','response-validated':'Response validated'};
-        if(stages[event.stage]&&row.turn.stage!==stages[event.stage]){row.turn.stage=stages[event.stage];if(event.stage==='provider-first-frame')conversations.save();notify(row.id);}
+        const stages={'worker-ready':'Starting provider operation','context-ready':'Approved context prepared','auth-start':'Checking selected account','auth-ready':'Selected account checked','provider-start':'Waiting for '+(routeProvider==='antigravity'?'Antigravity':'Codex'),'provider-first-frame':'Provider connection active','provider-answer-step':'Provider started a response','provider-complete':'Validating response','response-validated':'Response validated'};
+        if(stages[event.stage]&&row.turn.stage!==stages[event.stage]){row.turn.stage=stages[event.stage];notify(row.id);}
       }};
       let pending;
       try {

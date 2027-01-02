@@ -22,7 +22,7 @@ test('continuous events yield frames before the burst ends and settle exactly',a
     view.messages[1].text+='x';watcher.changed('task');t.mock.timers.tick(4);await Promise.resolve();
   }
   assert.ok(results.length>=20);
-  view.messages[1].status='complete';watcher.changed('task');t.mock.timers.tick(50);await Promise.resolve();
+  view.messages[1].status='complete';watcher.changed('task');await Promise.resolve();t.mock.timers.tick(50);await Promise.resolve();
   assert.deepEqual(results.at(-1),view);
   watcher.stop();
 });

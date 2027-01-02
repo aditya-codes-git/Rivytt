@@ -11,6 +11,29 @@ import { Journal } from '../src/scheduler/journal.ts';
 import { writeArtifact } from '../src/scheduler/artifacts.ts';
 
 const email='google-fixture@example.invalid',account=createHash('sha256').update(email).digest('hex');
+test('Antigravity emits only bounded discussion previews and validates the final response separately',()=>{
+  const previews=[],stream=new AntigravityEvents(text=>previews.push(text));
+  const send=(event,payload)=>stream.push(Buffer.from(JSON.stringify({event,[event]:payload})+'\n'));
+  send('init',{permission_mode:'strict'});
+  send('step_update',{step_type:'agent_response',step_index:1,state:'DONE',text_delta:'Completed without streaming.'});
+  assert.deepEqual(previews,[]);
+  send('step_update',{step_type:'agent_response',step_index:2,state:'ACTIVE',text_delta:'Reply café 😀 '});
+  send('step_update',{step_type:'agent_response',step_index:2,state:'ACTIVE',text_delta:'second '});
+  assert.deepEqual(previews,['Reply café 😀 ','Reply café 😀 second ']);
+  send('step_update',{step_type:'agent_response',step_index:2,state:'DONE',text_delta:'done.'});
+  send('step_update',{step_type:'agent_response',step_index:2,state:'DONE',text_delta:'duplicate '});
+  assert.equal(previews.length,2);
+  send('result',{status:'SUCCESS',response:'Verified final reply.'});
+  assert.deepEqual(stream.finish(true),{answer:'Verified final reply.'});
+  const unsafe=[];
+  const restricted=new AntigravityEvents(text=>unsafe.push(text));
+  const line=(event,value)=>Buffer.from(JSON.stringify({event,[event]:value})+'\n');
+  restricted.push(line('init',{permission_mode:'strict'}));
+  restricted.push(line('step_update',{step_type:'agent_response',state:'ACTIVE',step_index:1,text_delta:'Reply sk-test'}));
+  restricted.push(line('step_update',{step_type:'agent_response',state:'ACTIVE',step_index:1,text_delta:'0123456789abcdef0123456789 '}));
+  assert.deepEqual(unsafe,['Reply ']);
+  assert.throws(()=>restricted.push(line('step_update',{step_type:'tool',tool_name:'run_command'})),/forbidden/);
+});
 function fixture(){
   const root=mkdtempSync(resolve('.desktop/antigravity-contract-')),entry=join(root,'agy.mjs'),mode=join(root,'mode.json'),marker=join(root,'generation.json');
   writeFileSync(mode,'{}');
